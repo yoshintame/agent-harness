@@ -52,6 +52,10 @@ dependencies:
     registry: false
     transport: http
     url: https://mcp.linear.app/mcp
+  - name: atlassian
+    registry: false
+    transport: http
+    url: https://mcp.atlassian.com/v2/mcp?tools=all
   - name: raindrop
     registry: false
     transport: http
