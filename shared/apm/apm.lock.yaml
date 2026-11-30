@@ -778,25 +778,22 @@ dependencies:
 - repo_url: senate-exchange/ai-skills
   name: senate-skills
   host: github.com
-  resolved_commit: 233ebf3b3d1f81cf2ff2693de633223038f435ab
-  resolved_ref: v1.10.1
-  version: 1.10.1
+  resolved_commit: aeba2230fded57a1f526bc74414c7a78269343cd
+  resolved_ref: v1.11.0
+  version: 1.11.0
   package_type: marketplace_plugin
   deployed_files:
   - .agents/skills/senate-backlog-outline
   - .agents/skills/senate-backlog-outline/SKILL.md
   - .agents/skills/senate-business-docs
   - .agents/skills/senate-business-docs/SKILL.md
-  - .agents/skills/senate-code-to-jira-task
-  - .agents/skills/senate-code-to-jira-task/SKILL.md
   - .agents/skills/senate-dev-db-refresh
   - .agents/skills/senate-dev-db-refresh/SKILL.md
+  - .agents/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh
   - .agents/skills/senate-dev-db-refresh/scripts/prod-db-config.sh
   - .agents/skills/senate-docs-audit
   - .agents/skills/senate-docs-audit/SKILL.md
   - .agents/skills/senate-docs-audit/scripts/inventory.ts
-  - .agents/skills/senate-docs-to-jira-tasks
-  - .agents/skills/senate-docs-to-jira-tasks/SKILL.md
   - .agents/skills/senate-frontend-api
   - .agents/skills/senate-frontend-api/SKILL.md
   - .agents/skills/senate-frontend-review
@@ -844,16 +841,13 @@ dependencies:
   - .claude/skills/senate-backlog-outline/SKILL.md
   - .claude/skills/senate-business-docs
   - .claude/skills/senate-business-docs/SKILL.md
-  - .claude/skills/senate-code-to-jira-task
-  - .claude/skills/senate-code-to-jira-task/SKILL.md
   - .claude/skills/senate-dev-db-refresh
   - .claude/skills/senate-dev-db-refresh/SKILL.md
+  - .claude/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh
   - .claude/skills/senate-dev-db-refresh/scripts/prod-db-config.sh
   - .claude/skills/senate-docs-audit
   - .claude/skills/senate-docs-audit/SKILL.md
   - .claude/skills/senate-docs-audit/scripts/inventory.ts
-  - .claude/skills/senate-docs-to-jira-tasks
-  - .claude/skills/senate-docs-to-jira-tasks/SKILL.md
   - .claude/skills/senate-frontend-api
   - .claude/skills/senate-frontend-api/SKILL.md
   - .claude/skills/senate-frontend-review
@@ -900,12 +894,11 @@ dependencies:
   deployed_file_hashes:
     .agents/skills/senate-backlog-outline/SKILL.md: sha256:0c0b537fc32480e19cde973a14a386a704c1307a53ce739543feff8cbef47547
     .agents/skills/senate-business-docs/SKILL.md: sha256:d31067d02a4116581a185b8c6eafd4ec574137aa720abb2d224bdf98a86b16a1
-    .agents/skills/senate-code-to-jira-task/SKILL.md: sha256:f1e9dad16b490ad80300b429ae8c2b28ae456dbfc864ce211c7b17c4053d1cdc
-    .agents/skills/senate-dev-db-refresh/SKILL.md: sha256:1fc3b94cd6b53e270e5aa4af6c014c499f461803e4aec2ebb40a6c19af9991f9
-    .agents/skills/senate-dev-db-refresh/scripts/prod-db-config.sh: sha256:81212194edf341e52afe8c22f8fc9c450c3c1ffd184022f5077ad54819be9439
+    .agents/skills/senate-dev-db-refresh/SKILL.md: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
+    .agents/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh: sha256:60838f0d754ea1a334111de7c8e1d1e4df8b84dfc00b004da7a9166d2411a1fb
+    .agents/skills/senate-dev-db-refresh/scripts/prod-db-config.sh: sha256:cf92416cfa52738fcd15b7c63a5a2b49854b8e917bca9a3d2e1c2af20c848a18
     .agents/skills/senate-docs-audit/SKILL.md: sha256:c97ab6ba82214831fd1f283469f4aafc18c6658f7995440ebd7392ad1996c427
     .agents/skills/senate-docs-audit/scripts/inventory.ts: sha256:dd7d9f6a6d26ecf83ce6f4b44277b97fa56896f7834172514d8723a991cd26c5
-    .agents/skills/senate-docs-to-jira-tasks/SKILL.md: sha256:860a61928726f76a1aa99fca432c5e59e3a85aebe82b1e5883c2dc8b76580e43
     .agents/skills/senate-frontend-api/SKILL.md: sha256:84ac336a766b11c6e344e4150c54bce9c551959e46915030d2a24d0ada555579
     .agents/skills/senate-frontend-review/SKILL.md: sha256:3f6f71189db86e3a02170769691124469ddb92a69392a560441d3a64a7494560
     .agents/skills/senate-frontend-ui/SKILL.md: sha256:07385425d90f8d1d7b0dd4775889aebebd725b9a36ef8c8b6a4c27d22faf5fcd
@@ -936,12 +929,11 @@ dependencies:
     .agents/skills/senate-vault/SKILL.md: sha256:b43f6645d82836eed0c81c8d8613ef6f9219c55bab764c26982a62d20c409fd3
     .claude/skills/senate-backlog-outline/SKILL.md: sha256:0c0b537fc32480e19cde973a14a386a704c1307a53ce739543feff8cbef47547
     .claude/skills/senate-business-docs/SKILL.md: sha256:d31067d02a4116581a185b8c6eafd4ec574137aa720abb2d224bdf98a86b16a1
-    .claude/skills/senate-code-to-jira-task/SKILL.md: sha256:f1e9dad16b490ad80300b429ae8c2b28ae456dbfc864ce211c7b17c4053d1cdc
-    .claude/skills/senate-dev-db-refresh/SKILL.md: sha256:1fc3b94cd6b53e270e5aa4af6c014c499f461803e4aec2ebb40a6c19af9991f9
-    .claude/skills/senate-dev-db-refresh/scripts/prod-db-config.sh: sha256:81212194edf341e52afe8c22f8fc9c450c3c1ffd184022f5077ad54819be9439
+    .claude/skills/senate-dev-db-refresh/SKILL.md: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
+    .claude/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh: sha256:60838f0d754ea1a334111de7c8e1d1e4df8b84dfc00b004da7a9166d2411a1fb
+    .claude/skills/senate-dev-db-refresh/scripts/prod-db-config.sh: sha256:cf92416cfa52738fcd15b7c63a5a2b49854b8e917bca9a3d2e1c2af20c848a18
     .claude/skills/senate-docs-audit/SKILL.md: sha256:c97ab6ba82214831fd1f283469f4aafc18c6658f7995440ebd7392ad1996c427
     .claude/skills/senate-docs-audit/scripts/inventory.ts: sha256:dd7d9f6a6d26ecf83ce6f4b44277b97fa56896f7834172514d8723a991cd26c5
-    .claude/skills/senate-docs-to-jira-tasks/SKILL.md: sha256:860a61928726f76a1aa99fca432c5e59e3a85aebe82b1e5883c2dc8b76580e43
     .claude/skills/senate-frontend-api/SKILL.md: sha256:84ac336a766b11c6e344e4150c54bce9c551959e46915030d2a24d0ada555579
     .claude/skills/senate-frontend-review/SKILL.md: sha256:3f6f71189db86e3a02170769691124469ddb92a69392a560441d3a64a7494560
     .claude/skills/senate-frontend-ui/SKILL.md: sha256:07385425d90f8d1d7b0dd4775889aebebd725b9a36ef8c8b6a4c27d22faf5fcd
@@ -970,10 +962,10 @@ dependencies:
     .claude/skills/senate-ts-react-style/references/typescript.md: sha256:4c624040b42b2c23ffc669515dbc55ba9e5fa6cd4bcf3d58989f360a0b2c517a
     .claude/skills/senate-update-docs-from-changes/SKILL.md: sha256:9680c572f2472c3b1d86e9e091f850a20a38aa8731a5093ea6774e945f8936b7
     .claude/skills/senate-vault/SKILL.md: sha256:b43f6645d82836eed0c81c8d8613ef6f9219c55bab764c26982a62d20c409fd3
-  content_hash: sha256:558efd4dc025ce5e040e50243ee84eb637bcd0dd3badbbdfd88821e0a88563c0
+  content_hash: sha256:014e7f3ac5e243049a3501d96723ad53925892365e0e409c2f32138df79141ee
   constraint: ^1.1.0
-  resolved_tag: v1.10.1
-  resolved_at: '2026-11-23T10:55:10+00:00'
+  resolved_tag: v1.11.0
+  resolved_at: '2026-11-30T03:23:52+00:00'
   declared_license: UNLICENSED
 - repo_url: yoshintame/agent-harness
   name: agent-harness
@@ -4505,24 +4497,6 @@ deployments:
   content_hash: sha256:d31067d02a4116581a185b8c6eafd4ec574137aa720abb2d224bdf98a86b16a1
 - kind: project-relative
   target: claude
-  value: .claude/skills/senate-code-to-jira-task
-  runtime: null
-  scope: project
-  owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/senate-code-to-jira-task/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:f1e9dad16b490ad80300b429ae8c2b28ae456dbfc864ce211c7b17c4053d1cdc
-- kind: project-relative
-  target: claude
   value: .claude/skills/senate-dev-db-refresh
   runtime: null
   scope: project
@@ -4538,7 +4512,16 @@ deployments:
   owners:
   - senate-exchange/ai-skills
   active_owner: senate-exchange/ai-skills
-  content_hash: sha256:1fc3b94cd6b53e270e5aa4af6c014c499f461803e4aec2ebb40a6c19af9991f9
+  content_hash: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
+- kind: project-relative
+  target: claude
+  value: .claude/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh
+  runtime: null
+  scope: project
+  owners:
+  - senate-exchange/ai-skills
+  active_owner: senate-exchange/ai-skills
+  content_hash: sha256:60838f0d754ea1a334111de7c8e1d1e4df8b84dfc00b004da7a9166d2411a1fb
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-dev-db-refresh/scripts/prod-db-config.sh
@@ -4547,7 +4530,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills
   active_owner: senate-exchange/ai-skills
-  content_hash: sha256:81212194edf341e52afe8c22f8fc9c450c3c1ffd184022f5077ad54819be9439
+  content_hash: sha256:cf92416cfa52738fcd15b7c63a5a2b49854b8e917bca9a3d2e1c2af20c848a18
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-docs-audit
@@ -4575,24 +4558,6 @@ deployments:
   - senate-exchange/ai-skills
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:dd7d9f6a6d26ecf83ce6f4b44277b97fa56896f7834172514d8723a991cd26c5
-- kind: project-relative
-  target: claude
-  value: .claude/skills/senate-docs-to-jira-tasks
-  runtime: null
-  scope: project
-  owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/senate-docs-to-jira-tasks/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:860a61928726f76a1aa99fca432c5e59e3a85aebe82b1e5883c2dc8b76580e43
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-frontend-api
@@ -5791,7 +5756,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/actualize
   runtime: null
   scope: project
@@ -5800,7 +5765,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/actualize/SKILL.md
   runtime: null
   scope: project
@@ -5809,7 +5774,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:34c619c0fb744f7f97aeaeb0e917217500b0c3eb9b49bdd5ddcf54772ae1f2fe
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/ai-attack-audit
   runtime: null
   scope: project
@@ -5818,7 +5783,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/ai-attack-audit/SKILL.md
   runtime: null
   scope: project
@@ -5827,7 +5792,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:1604e8859fc020a6096d28ecdbf8592b5257d6db7421b5a35e248dcccc827a16
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/ai-attack-audit/scripts/scan.ts
   runtime: null
   scope: project
@@ -5836,7 +5801,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:13c60d04f88cef1dc7f13526cf8348751477290057b727d437c93a1b4054c059
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/analyze-friction
   runtime: null
   scope: project
@@ -5845,7 +5810,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/analyze-friction/SKILL.md
   runtime: null
   scope: project
@@ -5854,7 +5819,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:709b58d90a40391b98e389734213264725dee86eafb7c31146a1af4450988689
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/analyze-friction/assets/friction.sql
   runtime: null
   scope: project
@@ -5863,7 +5828,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:7d2d487b12a2c3dc1d4d33620c8d1c9dc7cc598908915bf0cdf8fd48089231d4
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/analyze-friction/scripts/decompose.py
   runtime: null
   scope: project
@@ -5872,7 +5837,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:6a7119cbe7965af58643ec04e3f2ff3c7ff2bed2f41e266f691e6cb92c34bca2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/analyze-friction/scripts/miner.ts
   runtime: null
   scope: project
@@ -5881,7 +5846,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:7f1b7bb4ba30599395040d26c78fef89cb2f250bdb4473b5f44dff97dd08abcc
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/analyze-permissions
   runtime: null
   scope: project
@@ -5890,7 +5855,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/analyze-permissions/SKILL.md
   runtime: null
   scope: project
@@ -5899,7 +5864,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:b6babc9329cfca9e3646371086f5b47d3482a0387b0f24178fb664eb882321ef
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/analyze-permissions/scripts/analyze-permissions.py
   runtime: null
   scope: project
@@ -5908,7 +5873,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:d06a735cf0431a0d18dd26c45399400c61a809a31bbd97dd051168353c1fa426
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/artifact
   runtime: null
   scope: project
@@ -5917,7 +5882,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/artifact/SKILL.md
   runtime: null
   scope: project
@@ -5926,7 +5891,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:abd91bd1da8de99ba097b71c0f9e6cc2024c93a83d76753673eaabba107c3fad
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/artifact/agents/artifact-publisher.json
   runtime: null
   scope: project
@@ -5935,7 +5900,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:42f8b7a030736c0ace737019e7a6c96ef78931125b630f72b3b0d5fa58d758d3
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/artifact/scripts/artifact-publish
   runtime: null
   scope: project
@@ -5944,7 +5909,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:903f60305a1635e77200c40150809437fa5162b4ccc4c1b385cb8ba564373308
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/brew-cask
   runtime: null
   scope: project
@@ -5953,7 +5918,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/brew-cask/SKILL.md
   runtime: null
   scope: project
@@ -5962,7 +5927,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:f13b235e1643b9b12397bce9320893b6b82565c4a9479d6cb4704927fc5804a2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/cc-fork
   runtime: null
   scope: project
@@ -5971,7 +5936,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/cc-fork-recover
   runtime: null
   scope: project
@@ -5980,7 +5945,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/cc-fork-recover/SKILL.md
   runtime: null
   scope: project
@@ -5989,7 +5954,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:b3c0c9055e3ae2b3ac3b3c9110717046a08b03a443ab051a058241a2ce3d9aa1
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/cc-fork-recover/scripts/cc-fork-recover
   runtime: null
   scope: project
@@ -5998,7 +5963,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:2c386c7bf857a8162c90bc23390dfc51c4c2fd3d9ab21b90b3497e062a40ae8f
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/cc-fork/SKILL.md
   runtime: null
   scope: project
@@ -6007,7 +5972,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:34d0a6c1472352d48cb4c933788a2a06858224e703ff412a6098269b4511969c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/cc-fork/scripts/cc-fork
   runtime: null
   scope: project
@@ -6016,7 +5981,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:a3cd73f406f59034abb085b6aa78739c4f1d40a79ea96e85bcc874b0736d9b01
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/cc-model-reset
   runtime: null
   scope: project
@@ -6025,7 +5990,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/cc-model-reset/SKILL.md
   runtime: null
   scope: project
@@ -6034,7 +5999,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:a287ad877f6bf4e350bcb3e8e9d51ce82a96473ba774c476309641015e2217aa
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/chromatic
   runtime: null
   scope: project
@@ -6043,7 +6008,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/chromatic/SKILL.md
   runtime: null
   scope: project
@@ -6052,7 +6017,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:2bc299293e0da93daa5d9f43ee0b807c939ae72231ec0ed5aa2848625be2672a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/chromatic/scripts/build.ts
   runtime: null
   scope: project
@@ -6061,7 +6026,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:320be93892b52543cc868fb5ba6fa1312482adf659289d50a7f82fe51a00222f
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/chromatic/scripts/chromatic.ts
   runtime: null
   scope: project
@@ -6070,7 +6035,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:9f5b0b4afe8e66e8f512fa4f43f5f6bdea0bb401f9876bfeab1a48a53d477ccd
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/chromatic/scripts/login.ts
   runtime: null
   scope: project
@@ -6079,7 +6044,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:88701cf7b8c0ebe4a6ee7303ceb24d4b2372b38b856e33327817e7782470911c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/chromatic/scripts/pairs.ts
   runtime: null
   scope: project
@@ -6088,7 +6053,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:2c07f4420b8935a400c652471c453d7b1597b966d6e7e42a7381b0fee8fa7553
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/chrome-devtools-cli
   runtime: null
   scope: project
@@ -6097,7 +6062,7 @@ deployments:
   active_owner: chromedevtools/chrome-devtools-mcp/skills/chrome-devtools-cli
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/chrome-devtools-cli/SKILL.md
   runtime: null
   scope: project
@@ -6106,7 +6071,7 @@ deployments:
   active_owner: chromedevtools/chrome-devtools-mcp/skills/chrome-devtools-cli
   content_hash: sha256:6e55a0a67f665c3e0b7774b8652d1bb7a45c4a8f784164eba06b5e7d80f1c5c1
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/chrome-devtools-cli/references/installation.md
   runtime: null
   scope: project
@@ -6115,7 +6080,7 @@ deployments:
   active_owner: chromedevtools/chrome-devtools-mcp/skills/chrome-devtools-cli
   content_hash: sha256:e1517c49bfd8f22117fcd2cfb2193e082d0e8d0f96d0675619c346f48a1b6e32
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/create-skill
   runtime: null
   scope: project
@@ -6124,7 +6089,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/create-skill/SKILL.md
   runtime: null
   scope: project
@@ -6133,7 +6098,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:20b71f8096a1d7bf0e692bf6acae05c093a7304fe0f99c015056971acc6b5d95
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/create-skill/scripts/slop-lint.ts
   runtime: null
   scope: project
@@ -6142,7 +6107,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:3c7792eb313fd4d5756f71bf580867a2bbe6813ef75458275ac4c797b249dfbc
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research
   runtime: null
   scope: project
@@ -6151,7 +6116,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/SKILL.md
   runtime: null
   scope: project
@@ -6160,7 +6125,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:322e0ec23c055ee662743b53cd83a28abd233584ef818837bcd2ecff5ae70aca
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/references/choice.md
   runtime: null
   scope: project
@@ -6169,7 +6134,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:bb9470a85a677acf287242457bfce2d19f050133ce1707011fc37459819c5ab3
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/references/corpus-market.md
   runtime: null
   scope: project
@@ -6178,7 +6143,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:e251626fdf7d3cc192f00876c05cde93225b36677b5d088faf8a61ba4689da1a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/references/corpus-software.md
   runtime: null
   scope: project
@@ -6187,7 +6152,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:1c2231b2229ddd4347f4e566bf9ff614d525854c9ced9f741b3d85db6d2b3eb1
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/references/evidence.md
   runtime: null
   scope: project
@@ -6196,7 +6161,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:fb31c7ebac3df971a0eebb269b62d123c44e9490d4e540da4073c0c12c561b3a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/lib/chrome.ts
   runtime: null
   scope: project
@@ -6205,7 +6170,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:c48989a00324c5c2930144f5033443e1fa6055f680692e14b021eabca434a077
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/lib/cleanup.ts
   runtime: null
   scope: project
@@ -6214,7 +6179,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:310bc115218603cee797417f5c1982ee0d62ea9d9d5df1a000d6f6cafcd1ed71
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/lib/cli.ts
   runtime: null
   scope: project
@@ -6223,7 +6188,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:278f78e72d69f9344d41e608ad7f28fc87d5615a656ddc605825cd3de8920896
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/lib/desktop.ts
   runtime: null
   scope: project
@@ -6232,7 +6197,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:a31c4fd19f3e8c0b258d665141f8ea468898e281ff486d419c96e817fef89560
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/lib/http.ts
   runtime: null
   scope: project
@@ -6241,7 +6206,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:0ffc48b5c8f674cd2a190d52e725ad2aca05d19c5ba9e7b917f3fad072d7ea93
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/lib/index.ts
   runtime: null
   scope: project
@@ -6250,7 +6215,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:e26686469ad83476118c8815b6d53fcc1a335f5ed74a668b56066417aeb1dd69
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/lib/lock.ts
   runtime: null
   scope: project
@@ -6259,7 +6224,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:4d9f6539f26fdea91cc36c537bbd327c2aa4ed964fa494a66461c6543ba838dd
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/lib/process.ts
   runtime: null
   scope: project
@@ -6268,7 +6233,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:56b2a33955789527335cff387908e783ed49db38181832fdb6c05e0742a6c063
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/lib/text.ts
   runtime: null
   scope: project
@@ -6277,7 +6242,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:cc10c035f471cadc2a8ef391db4a5331a5101477b5a4dfda6d1fe4a5baad1b7b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/reddit/arctic.ts
   runtime: null
   scope: project
@@ -6286,7 +6251,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:a1343542d1f342f4eed6601d7574cd7e3ad6a53212d6e40a87973493ded0f5d7
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/reddit/browser.ts
   runtime: null
   scope: project
@@ -6295,7 +6260,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:2859982a38234a294d7c71aad7f605f780ac22357246fd8a19cc847e1b743e79
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/reddit/cache.ts
   runtime: null
   scope: project
@@ -6304,7 +6269,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:af4c9d0225f0bee74384e04f3d2f4d7011bb77e883910fb9bae39352d45eb3e2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/reddit/collect.ts
   runtime: null
   scope: project
@@ -6313,7 +6278,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:292e3ce5ed65feaefbf802f5e0f2895162410de979e61ca7c1476dbbf342bf7f
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/reddit/human-fix.ts
   runtime: null
   scope: project
@@ -6322,7 +6287,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:cc9bf8107ee911a68e513cf997c378c54e000ed115ec212e85a775c6f7018043
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/reddit/index.ts
   runtime: null
   scope: project
@@ -6331,7 +6296,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:4544a3e7826159171536c63f310f76ae2307f8c5608ea3aee5256c8dc290f093
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/reddit/page.ts
   runtime: null
   scope: project
@@ -6340,7 +6305,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:91c629a37823e9d1604d329c404caf0392f943af44e5471e13713e72ddb7c265
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/reddit/query.ts
   runtime: null
   scope: project
@@ -6349,7 +6314,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:973257ed1a819d23c4d613e36780939fb6ffd6715fa358984c5dbf151d5fb977
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/reddit/session.ts
   runtime: null
   scope: project
@@ -6358,7 +6323,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:13a4fd6ad261f54b16e1ad16f7ad8e96b73308958ccd877297f8867d6cc813cb
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/reddit/thread.ts
   runtime: null
   scope: project
@@ -6367,7 +6332,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:8c2d652c170a42f73814ebbeeb7e1d4451a84b483726aec731972ed3387af706
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/search-discourse.ts
   runtime: null
   scope: project
@@ -6376,7 +6341,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:ad6586dc9cadcfbf24baed2fce73c7c722369088468971081bdf8c5eea1b6c1f
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/search-github.ts
   runtime: null
   scope: project
@@ -6385,7 +6350,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:f0f4a32704ef0f228e672098c36bc4533c6b36dea0d2538e632317aad55a6dee
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/search-hn.ts
   runtime: null
   scope: project
@@ -6394,7 +6359,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:199e4bb20e20a58776328f8f84bf117dc1a0ad9df3982dd3d218d941d9864fd6
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/deep-research/scripts/search-reddit.ts
   runtime: null
   scope: project
@@ -6403,7 +6368,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:786d461e805a0c3ffb774742b990e5732ca44f6528e0d5b135df660c799b9c67
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/delete-session
   runtime: null
   scope: project
@@ -6412,7 +6377,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/delete-session/SKILL.md
   runtime: null
   scope: project
@@ -6421,7 +6386,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:e9be2afa9ff776274f6005c619f9baf23198ff195fe2bec4d14baec158036d63
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/delete-session/scripts/delete-session.ts
   runtime: null
   scope: project
@@ -6430,7 +6395,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:b11cb4e420172080cac91513c5d6be09c438aa939ca658096e510b76de942968
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/desvio-update
   runtime: null
   scope: project
@@ -6439,7 +6404,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/desvio-update/SKILL.md
   runtime: null
   scope: project
@@ -6448,7 +6413,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:4f6bc21a80c17c8090891445a4bb2e89d8733d5fb2ee1da814a6210c210ef7ab
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/disk-layout
   runtime: null
   scope: project
@@ -6457,7 +6422,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/disk-layout/SKILL.md
   runtime: null
   scope: project
@@ -6466,7 +6431,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:93bb40d002232ee18da2dccb903210b0e2978fa9538e10087c7ca44a5ac34cb2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx
   runtime: null
   scope: project
@@ -6475,7 +6440,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/LICENSE.txt
   runtime: null
   scope: project
@@ -6484,7 +6449,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:79f6d8f5b427252fa3b1c11ecdbdb6bf610b944f7530b4de78f770f38741cfaa
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/SKILL.md
   runtime: null
   scope: project
@@ -6493,7 +6458,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:8017469ea95fb7d28225c62daf8e2f3492a7b516fc64c18c28977cbf8980b7fe
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/__init__.py
   runtime: null
   scope: project
@@ -6502,7 +6467,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/accept_changes.py
   runtime: null
   scope: project
@@ -6511,7 +6476,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0c991d2bc7304a1248e9f3bf9b1498f0b6e76641fc457e7cbd73c99b4eef3a74
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/comment.py
   runtime: null
   scope: project
@@ -6520,7 +6485,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:37d116e5f56bb142b208c6c6a4bbcf960495abf470ddb7c6675ccfac864ba3d7
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/merge_runs.py
   runtime: null
   scope: project
@@ -6529,7 +6494,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3ab367fd7fba4647943d0aa5e65203b15458551410f5ffc821d902616a4b9f40
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/helpers/__init__.py
   runtime: null
   scope: project
@@ -6538,7 +6503,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:678e42456d9e10923c8b9a93691cdd993de3433448a184fa72a0c31f4ae086d5
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/helpers/pptx_chart.py
   runtime: null
   scope: project
@@ -6547,7 +6512,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:47ac266f7d39d11ede6bb0d1f3a19d801394fd2964636f1b48beb701f1832964
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/helpers/pptx_slide.py
   runtime: null
   scope: project
@@ -6556,7 +6521,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:7b9f69b4a5bd6a2d9eabf9e0e3e796d7a421373145f6a8cd11f60b7ba2d6a5d0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/helpers/pptx_theme.py
   runtime: null
   scope: project
@@ -6565,7 +6530,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:ebb54c56e9c13807f5f98f0cae22d47cdd0162da8525eaa664e3f2c8c8d6bb03
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chart.xsd
   runtime: null
   scope: project
@@ -6574,7 +6539,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:41b93bd8857cc68b1e43be2806a872d736a9bdd6566900062d8fdb57d7bbb354
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chartDrawing.xsd
   runtime: null
   scope: project
@@ -6583,7 +6548,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3fd0586f2637b98bb9886f0e0b67d89e1cc987c2d158cc7deb5f5b9890ced412
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-diagram.xsd
   runtime: null
   scope: project
@@ -6592,7 +6557,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:29b254ee0d10414a8504b5a08149c7baec35a60d5ff607d6b3f492aa36815f40
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-lockedCanvas.xsd
   runtime: null
   scope: project
@@ -6601,7 +6566,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:5cb76dabd8b97d1e9308a1700b90c20139be4d50792d21a7f09789f5cccd6026
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-main.xsd
   runtime: null
   scope: project
@@ -6610,7 +6575,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:5375417f0f5394b8dd1a7035b9679151f19a6b65df309dec10cfb4a420cb00e9
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-picture.xsd
   runtime: null
   scope: project
@@ -6619,7 +6584,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:5d389d42befbebd91945d620242347caecd3367f9a3a7cf8d97949507ae1f53c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-spreadsheetDrawing.xsd
   runtime: null
   scope: project
@@ -6628,7 +6593,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:b4532b6d258832953fbb3ee4c711f4fe25d3faf46a10644b2505f17010d01e88
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-wordprocessingDrawing.xsd
   runtime: null
   scope: project
@@ -6637,7 +6602,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:bdad416b096b61d37b71603b2c949484f9070c830bdaeba93bf35e15c8900614
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/pml.xsd
   runtime: null
   scope: project
@@ -6646,7 +6611,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:d173c3e5d61e42e2e3a97226c632fd2ab7cc481fc4e492365b87024ab546daff
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-additionalCharacteristics.xsd
   runtime: null
   scope: project
@@ -6655,7 +6620,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3c6709101c6aaa82888df5d8795c33f9e857196790eb320d9194e64be2b6bdd8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-bibliography.xsd
   runtime: null
   scope: project
@@ -6664,7 +6629,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0b364451dc36a48dd6dae0f3b6ada05fd9b71e5208211f8ee5537d7e51a587e2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-commonSimpleTypes.xsd
   runtime: null
   scope: project
@@ -6673,7 +6638,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:e2abacbb9a55ce1365f8961bc1b1395bbc811e512b111000d8c333f98458dece
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlDataProperties.xsd
   runtime: null
   scope: project
@@ -6682,7 +6647,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0ef4bb354ff44b923564c4ddbdda5987919d220225129ec94614a618ceafc281
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlSchemaProperties.xsd
   runtime: null
   scope: project
@@ -6691,7 +6656,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0d103b99a4a8652f8871552a69d42d2a3760ac6a5e3ef02d979c4273257ff6a4
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesCustom.xsd
   runtime: null
   scope: project
@@ -6700,7 +6665,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:9c085407751b9061c1f996f6c39ce58451be22a8d334f09175f0e89e42736285
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesExtended.xsd
   runtime: null
   scope: project
@@ -6709,7 +6674,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:bc92e36ccd233722d4c5869bec71ddc7b12e2df56059942cce5a39065cc9c368
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesVariantTypes.xsd
   runtime: null
   scope: project
@@ -6718,7 +6683,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:7b5b7413e2c895b1e148e82e292a117d53c7ec65b0696c992edca57b61b4a74b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-math.xsd
   runtime: null
   scope: project
@@ -6727,7 +6692,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3213ef1631606250f5010b42cad7ef716f7c59426367798e33c374c0ec391d3a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-relationshipReference.xsd
   runtime: null
   scope: project
@@ -6736,7 +6701,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:12264f3c03d738311cd9237d212f1c07479e70f0cbe1ae725d29b36539aef637
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/sml.xsd
   runtime: null
   scope: project
@@ -6745,7 +6710,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:beffeed56945c22a77440122c8bdc426f3fcbe7f3b12ea0976c770d1f8d54578
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-main.xsd
   runtime: null
   scope: project
@@ -6754,7 +6719,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:f5ee623b08b6a66935e5aced2f5d8ad0fc71bf9e8e833cd490150c0fa94b8763
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-officeDrawing.xsd
   runtime: null
   scope: project
@@ -6763,7 +6728,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:585bedc1313b40888dcc544cb74cd939a105ee674f3b1d3aa1cc6d34f70ff155
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-presentationDrawing.xsd
   runtime: null
   scope: project
@@ -6772,7 +6737,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:133c9f64a5c5d573b78d0a474122b22506d8eadb5e063f67cdbbb8fa2f161d0e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-spreadsheetDrawing.xsd
   runtime: null
   scope: project
@@ -6781,7 +6746,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:6bdeb169c3717eb01108853bd9fc5a3750fb1fa5b82abbdd854d49855a40f519
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-wordprocessingDrawing.xsd
   runtime: null
   scope: project
@@ -6790,7 +6755,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:475dcae1e7d1ea46232db6f8481040c15e53a52a3c256831d3df204212b0e831
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/wml.xsd
   runtime: null
   scope: project
@@ -6799,7 +6764,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:c2dd9f61f892deae6acd8d20771ea79b12018af25f3bf8d06639c8542d218cfd
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/xml.xsd
   runtime: null
   scope: project
@@ -6808,7 +6773,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:a539aa2fb154fa50e0f5cc97e6ad7cbc66f8ec3e3746f61ec6a8b0d5d15ecdf2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-contentTypes.xsd
   runtime: null
   scope: project
@@ -6817,7 +6782,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:9e0b7209fc69ab11987900404540969976000c5ebe4d4f58c43dc3842886bf3a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-coreProperties.xsd
   runtime: null
   scope: project
@@ -6826,7 +6791,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:451958454e8588dfc7cd945981ada142ca06ff3307937f5700df059c2b307fa8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-digSig.xsd
   runtime: null
   scope: project
@@ -6835,7 +6800,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:6de111e11403f7cd49027400755bae0ea1cabef2815f09bd40a24f0017613b24
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-relationships.xsd
   runtime: null
   scope: project
@@ -6844,7 +6809,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:f565adfef5a502044abc3a9153e157edc25af78304d335994afb958874b15e26
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/mce/mc.xsd
   runtime: null
   scope: project
@@ -6853,7 +6818,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3a37e461ecf5a8670fdec34029703401f8728ab9c96ec1739a6ae58d55212413
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/microsoft/wml-2010.xsd
   runtime: null
   scope: project
@@ -6862,7 +6827,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:568b26ee156cb9549aa439ca2158965f77b7c1602b7e0316f40ac6cf586e35f2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/microsoft/wml-2012.xsd
   runtime: null
   scope: project
@@ -6871,7 +6836,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0fa75578a000439a7988ba0c59fdc69f774bbd416cbacc14d07125b3f686cb74
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/microsoft/wml-2018.xsd
   runtime: null
   scope: project
@@ -6880,7 +6845,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:be0ff793a22dd31384650c3a4da14c2fa8062751c2e97b0e5ee852bda13c60ad
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/microsoft/wml-cex-2018.xsd
   runtime: null
   scope: project
@@ -6889,7 +6854,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:fddc2b880cabb9005aebbc7e783e53c19fec1c03df7d0e2f2076a33a0fdfd081
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/microsoft/wml-cid-2016.xsd
   runtime: null
   scope: project
@@ -6898,7 +6863,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:127ca209fa73d7cb708449cb355c871867948a96e4a74f7bf5811ef62d17991d
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/microsoft/wml-sdtdatahash-2020.xsd
   runtime: null
   scope: project
@@ -6907,7 +6872,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:842e7163409c8d74f4d7088a8bc99500d80bc75332681a0980055b08f374a604
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/schemas/microsoft/wml-symex-2015.xsd
   runtime: null
   scope: project
@@ -6916,7 +6881,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:16f6f8072249f431370723c2cd8974672e0d9c897e00e97dd918079df934871b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/soffice.py
   runtime: null
   scope: project
@@ -6925,7 +6890,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:df2c8d7249c132a4512d744482e4b5ed0ecbe885f0bcfb1295e7e6a7ced0432c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/validate.py
   runtime: null
   scope: project
@@ -6934,7 +6899,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:346a4c89d92fff55e610f11efda48c30228815b29bdb10b987e48f7af70acf1e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/validators/__init__.py
   runtime: null
   scope: project
@@ -6943,7 +6908,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:83e0f035c5abea238d3f2c3968afbd511ed022b527b7c9cb60a9434cc34ff987
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/validators/base.py
   runtime: null
   scope: project
@@ -6952,7 +6917,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:f818ea28c793ba42960fa4498265e2632a62c86f7b5d6aff6fa89dacc02d59ea
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/validators/docx.py
   runtime: null
   scope: project
@@ -6961,7 +6926,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:93d3444c0ef3f043d21a2285c46d2cda478426b930dc33dcf3b11265935517b5
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/validators/pptx.py
   runtime: null
   scope: project
@@ -6970,7 +6935,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:17eadad2b7a8374ccbe4cda45693bcd6a36f9d61a7d60f9c9ceef9464dec8299
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/office/validators/redlining.py
   runtime: null
   scope: project
@@ -6979,7 +6944,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:ed50d0885eee4b9c387f546b059bcaed64086815880a5167336244f93e305123
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/templates/comments.xml
   runtime: null
   scope: project
@@ -6988,7 +6953,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:a08ba83ee8790ac9e3dc61921f4988f19edd7e06ac09d6f1897a877c1581818d
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/templates/commentsExtended.xml
   runtime: null
   scope: project
@@ -6997,7 +6962,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:544eeecfeceed4b468fff163cd9c366d33641c8b8ab691ce002576197846afe8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/templates/commentsExtensible.xml
   runtime: null
   scope: project
@@ -7006,7 +6971,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:bad10b3283e6ad6e7ef6d1ca5169683721ed690ee331282c65df04017e080631
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/templates/commentsIds.xml
   runtime: null
   scope: project
@@ -7015,7 +6980,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:db20f9616e004ec42ef736e80c2384e45db0f8d1194d31dc8b37c7d6ecdd6420
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/docx/scripts/templates/people.xml
   runtime: null
   scope: project
@@ -7024,7 +6989,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:056f63aa1197fd8c9dda980c9f1b9ff016fd5fa4a462df8aec5f384f39d23e37
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/done
   runtime: null
   scope: project
@@ -7033,7 +6998,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/done/SKILL.md
   runtime: null
   scope: project
@@ -7042,7 +7007,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:f997690acfc1cbf6f43a23549c52e2076128cb542297cc72640afe5bfab4b499
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts
   runtime: null
   scope: project
@@ -7051,7 +7016,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts/SKILL.md
   runtime: null
   scope: project
@@ -7060,7 +7025,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:384d59c20dbfb9e64fe9469e25196d239099d1c9de5b0fcd7b39b3de1a246e31
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts/references/concurrency-and-resources.md
   runtime: null
   scope: project
@@ -7069,7 +7034,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:1f55aa15a5d12679eed72ecc86516d70a99a7dae7f95dbf21121280cd461bc5c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts/references/config-and-logging.md
   runtime: null
   scope: project
@@ -7078,7 +7043,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:757289c3d7c2010b785cd0645f4df1c4d50f9729a89d8673d68c3695b7bc53d0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts/references/effect-stdlib-first.md
   runtime: null
   scope: project
@@ -7087,7 +7052,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:9adca13e50ea369be3277e9b1e226e3fc36ea5b267081a71a78560f6fada5b90
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts/references/effect-stdlib-first.pdf
   runtime: null
   scope: project
@@ -7096,7 +7061,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:1938e4363c16ef3a0b301976a9398649c20992fca0afe5ed91e126e3c75706a7
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts/references/errors.md
   runtime: null
   scope: project
@@ -7105,7 +7070,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:eb024bd49b896c8ceb88dc37145cb188e9d0ae7049214dae4631f20cd2d81a14
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts/references/pattern-matching.md
   runtime: null
   scope: project
@@ -7114,7 +7079,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:570304281abe918f5b2c29d77044a0b2efff447de27313b2fa1ae2b6938dbdf4
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts/references/schema-and-boundaries.md
   runtime: null
   scope: project
@@ -7123,7 +7088,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:015708f5f18378f7e541a1b8dc791932dd3b178c4545abb5d3dd65231d4dd743
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts/references/services-and-layers.md
   runtime: null
   scope: project
@@ -7132,7 +7097,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:0fe693d194bc9f0a73341539dc977a4c387439684cae6f0855831b4b2c7d030f
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/effect-ts/references/testing.md
   runtime: null
   scope: project
@@ -7141,7 +7106,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:eac4a1acfd96b12b5dca07933bf42d162b626da2e30a4831dd967303797efcdd
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/extract
   runtime: null
   scope: project
@@ -7150,7 +7115,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/extract/SKILL.md
   runtime: null
   scope: project
@@ -7159,7 +7124,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:4dbdb01f3573267f0c51fe262c8b50961ba31b449b0a4083620360b4a11bdacb
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/extract/references/types.md
   runtime: null
   scope: project
@@ -7168,7 +7133,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:60213ec3f45b738c180cc66cfe05b228335d47e7baf7a8eca944282ebff93f7e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/extract/scripts/history-lint.ts
   runtime: null
   scope: project
@@ -7177,7 +7142,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:a751f07080de402780c1a5c98597ec0323918b9a37910347e8815ab5727945fd
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/find-session
   runtime: null
   scope: project
@@ -7186,7 +7151,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/find-session/SKILL.md
   runtime: null
   scope: project
@@ -7195,7 +7160,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:8c16f797121bc1b51ba0462ea9c81f1feda05bddfef25f4291f00adc3e8abc50
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/find-session/assets/cc.sql
   runtime: null
   scope: project
@@ -7204,7 +7169,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:95e3f9b22b837d4c6b32dd9df97bc50808421afdf9e24e6fcf9ba191f21ae6a8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/find-session/scripts/open-session.ts
   runtime: null
   scope: project
@@ -7213,7 +7178,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:5f935ff44a1beb8fe1290321e70b60b3ec707ec87ed23b1fa27b4a4b250f175e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/find-session/scripts/search.ts
   runtime: null
   scope: project
@@ -7222,7 +7187,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:70716dd5b8ef11e1c43f23cfd8416451233fe7f6a6917343cc38748c2e3852ec
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/find-session/scripts/session-meta.ts
   runtime: null
   scope: project
@@ -7231,7 +7196,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:9223fb2a702939663ddd19f3cff1785697efa7fcf2d8aac24e66d9a08793abbd
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/find-skills
   runtime: null
   scope: project
@@ -7240,7 +7205,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/find-skills/SKILL.md
   runtime: null
   scope: project
@@ -7249,7 +7214,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:124ebf5e19c69060565591ebbfbbe1c82bd36a1f32514a122688c1fb4af70839
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/find-skills/scripts/list-skills.ts
   runtime: null
   scope: project
@@ -7258,7 +7223,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:4cc5c7212e721ab5e8d50b7f88c5a8f26a66726e85788703c970a84747d81fe0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/git-commit
   runtime: null
   scope: project
@@ -7267,7 +7232,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/git-commit/SKILL.md
   runtime: null
   scope: project
@@ -7276,7 +7241,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:781afe7329ea0d02e336d5fb4315c92064a5fa6a0a0d989dad5b1c6f0c73e4ad
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/git-commit/scripts/gather-context.sh
   runtime: null
   scope: project
@@ -7285,7 +7250,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:5084a571b338e79234b5376fb7f1ae3f639130b1513284102a040098335ac9ce
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/git-commit/scripts/git-commit-atomic
   runtime: null
   scope: project
@@ -7294,7 +7259,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:5e7e2bef2c2546910dafe7f39a3e6187139e6e4a92dc89d227663576253c4452
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/git-commit/scripts/git-commit-context
   runtime: null
   scope: project
@@ -7303,7 +7268,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:b140aa713df8c174e80ab08284f8e8230d5ea46b2d411e4bffa762f7c2efc717
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/git-review
   runtime: null
   scope: project
@@ -7312,7 +7277,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/git-review/SKILL.md
   runtime: null
   scope: project
@@ -7321,7 +7286,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:9d5da2b8fdc3711b6d4b701c54d3bffae3ca077fc9eb21158f6006c6e1bcf350
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/git-review/scripts/git-review.ts
   runtime: null
   scope: project
@@ -7330,7 +7295,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:e55b54a42f630574b4742a94f7d272d4890a7d8ab53791f44b6ac0ca51736e5c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/handoff-create
   runtime: null
   scope: project
@@ -7339,7 +7304,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/handoff-create-independent-deep-research
   runtime: null
   scope: project
@@ -7348,7 +7313,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/handoff-create-independent-deep-research/SKILL.md
   runtime: null
   scope: project
@@ -7357,7 +7322,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:1e1c18f5ae63e8868edcbec3c532f5eee999f0338408d637b9198369c477264b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/handoff-create/SKILL.md
   runtime: null
   scope: project
@@ -7366,7 +7331,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:e6c7f6430efe05d0efb12e7ac1f7b91c2d37a13008fa40502cf8dac3741040fc
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/handoff-create/scripts/handoff-create.ts
   runtime: null
   scope: project
@@ -7375,7 +7340,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:706b41212808be3ec9333f8f61a3ad69d32b28dd36b21615df7caee05f4f369d
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/handoff-pickup
   runtime: null
   scope: project
@@ -7384,7 +7349,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/handoff-pickup/SKILL.md
   runtime: null
   scope: project
@@ -7393,7 +7358,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:5b67cd3c11d1f45345cf7257015957dd7248348a5563da751dd3ce24d37e4fd5
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/handoff-pickup/scripts/handoff-pickup.ts
   runtime: null
   scope: project
@@ -7402,7 +7367,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:f2d99a24a9634aa2239c7f612ea3a23e7d0184bd29af478dcb697e3fce450e0b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/homelab-add-service
   runtime: null
   scope: project
@@ -7411,7 +7376,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/homelab-add-service/SKILL.md
   runtime: null
   scope: project
@@ -7420,7 +7385,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:0c95a4ec5184b69137083a2c8c33d63b145d74e5870cc022f8698bc2152a148f
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/homelab-add-service/references/examples.md
   runtime: null
   scope: project
@@ -7429,7 +7394,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:abc689bfa64554546323385bdb93a1b89c50e710738d9c5a444278bdf931055f
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/homelab-add-service/scripts/compose-to-homelab.ts
   runtime: null
   scope: project
@@ -7438,7 +7403,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:8b8e89f9db9c02496cbf8576101fa85ccd65952b2ab2438d2e34549285fe8233
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/homelab-add-service/scripts/convert.ts
   runtime: null
   scope: project
@@ -7447,7 +7412,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:92617eaa4641a990319d71cc7394f7417da85e2e59e2a2c5472ff614992f1ba0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/homelab-deploy
   runtime: null
   scope: project
@@ -7456,7 +7421,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/homelab-deploy/SKILL.md
   runtime: null
   scope: project
@@ -7465,7 +7430,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:490134dadf01bf74b95ca3b3a3ad565e7b94b1fd21543c4df1a678807540220f
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/keybind
   runtime: null
   scope: project
@@ -7474,7 +7439,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/keybind/SKILL.md
   runtime: null
   scope: project
@@ -7483,7 +7448,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:e24f11028f81e4309c02b512ff3a263701a5e1b26cbd79d404bf4556c2ee7d94
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/keyswitcher-update
   runtime: null
   scope: project
@@ -7492,7 +7457,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/keyswitcher-update/SKILL.md
   runtime: null
   scope: project
@@ -7501,7 +7466,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:2f7a416b4717ae2b248cdf4a0fca4e486acbcebefb27935a96ed241b0fe728d8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/keyswitcher-update/references/signing-cert.md
   runtime: null
   scope: project
@@ -7510,7 +7475,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:ccc28a89411fe8de367c1b57cf3f1fc392ae41c0367d58855b1856231cc89e2d
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/keyswitcher-update/references/threat-model.md
   runtime: null
   scope: project
@@ -7519,7 +7484,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:898a0a5c906ab485ef170c19ce6f2c7284d4cd16ff4319283e4d32024ba5a9ca
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/keyswitcher-update/scripts/create-signing-cert.sh
   runtime: null
   scope: project
@@ -7528,7 +7493,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:6664217d4da2c7d716e10726cabbec1abc0e025cd3644e1c60acce5fc477cf35
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/mac-diagnose
   runtime: null
   scope: project
@@ -7537,7 +7502,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/mac-diagnose/SKILL.md
   runtime: null
   scope: project
@@ -7546,7 +7511,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:7113fe11d8933b765f89c77da3f62d9a977d84113af1d45bc98ce8b8db93e2b6
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/maintenance-cleanup
   runtime: null
   scope: project
@@ -7555,7 +7520,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/maintenance-cleanup/SKILL.md
   runtime: null
   scope: project
@@ -7564,7 +7529,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:895a377135aac799d308a5905e1c56f5db0fad4e5d7689850517bda84f1ed1d0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/maintenance-cleanup/scripts/scan.ts
   runtime: null
   scope: project
@@ -7573,7 +7538,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:c9e2ecc277bd1792b8d3658ef920abf5dfab0bb6cdf78e25593f09f242402306
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/meeting-transcribe
   runtime: null
   scope: project
@@ -7582,7 +7547,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/meeting-transcribe/SKILL.md
   runtime: null
   scope: project
@@ -7591,7 +7556,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:268a9710d9321e381e1d44ed78dbe3924d9354f0377bf12a9c9614353ce66202
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/mobx-keystone
   runtime: null
   scope: project
@@ -7600,7 +7565,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/mobx-keystone/SKILL.md
   runtime: null
   scope: project
@@ -7609,7 +7574,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:cb4909f95f54a386ad5591c65afbf47361d6d9c59520d6a5a060a6155907955e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/nix-style
   runtime: null
   scope: project
@@ -7618,7 +7583,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/nix-style/SKILL.md
   runtime: null
   scope: project
@@ -7627,7 +7592,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:b1471fc9389401d6d30796676fe943d0981bbeb3dba32d11ece407c9b36fd03a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/obsidian-vault
   runtime: null
   scope: project
@@ -7636,7 +7601,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/obsidian-vault/SKILL.md
   runtime: null
   scope: project
@@ -7645,7 +7610,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:553820f589cb1e7048df7561118ab4b5967a5fc00619d9c29c55b985cfd3e7ae
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/op-secrets
   runtime: null
   scope: project
@@ -7654,7 +7619,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/op-secrets/SKILL.md
   runtime: null
   scope: project
@@ -7663,7 +7628,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:582417430cac68fb998b62b7ed7c3c45844b9943a7cfaa5cf423342a49258ee4
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/op-secrets/scripts/op-meta.ts
   runtime: null
   scope: project
@@ -7672,7 +7637,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:d7e9b4bc981eb5e93689cd70facd73f47d5a8278c682a6762fbf791fec6b4749
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/paseo-import
   runtime: null
   scope: project
@@ -7681,7 +7646,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/paseo-import/SKILL.md
   runtime: null
   scope: project
@@ -7690,7 +7655,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:90b6491b9158c77fc0c8ac9e7f601e0034834b3d6a97e518889064c71f776632
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/paseo-import/scripts/deferred-import.ts
   runtime: null
   scope: project
@@ -7699,7 +7664,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:868f258276c0d2cd3384a605a7afe903c48155aefbdc9d4c1b9e878e47e77961
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/paseo-import/scripts/import-current-session.ts
   runtime: null
   scope: project
@@ -7708,7 +7673,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:3c498d25c9edba6babc0c9db91ac078a6268139550ab3332a61977b47b454a6a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/paused
   runtime: null
   scope: project
@@ -7717,7 +7682,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/paused/SKILL.md
   runtime: null
   scope: project
@@ -7726,7 +7691,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:dfe68a7d9a2b603fbd0884c9181408b2a2e6b019002f222608982706509874e0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf
   runtime: null
   scope: project
@@ -7735,7 +7700,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/LICENSE.txt
   runtime: null
   scope: project
@@ -7744,7 +7709,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:79f6d8f5b427252fa3b1c11ecdbdb6bf610b944f7530b4de78f770f38741cfaa
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/SKILL.md
   runtime: null
   scope: project
@@ -7753,7 +7718,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:9f78b8359fbd4943ad260a7a1e436e5a96503406d6c34e99f69223d647d85b9c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/forms.md
   runtime: null
   scope: project
@@ -7762,7 +7727,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:9530b3f57034792e0242a3abfe8b3c296466329551916f2ff6c5a70db78f7e44
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/reference.md
   runtime: null
   scope: project
@@ -7771,7 +7736,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:03a5f964f8abecbbe156f363356e927e864d7ee964f1012c84ee1bfc8acbeb95
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/scripts/check_bounding_boxes.py
   runtime: null
   scope: project
@@ -7780,7 +7745,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0ced522402dd7b3c82a0be9518cf4e485fa9cc0467d7beab6ddb04cb36fcc3e1
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/scripts/check_fillable_fields.py
   runtime: null
   scope: project
@@ -7789,7 +7754,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:1fe10b9980a5493c9bbec8c20630c603eaa475b45403751c08f26738736647b8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/scripts/convert_pdf_to_images.py
   runtime: null
   scope: project
@@ -7798,7 +7763,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:7f58e292a67e18a8ff000d30bad2469389546731f7e8a698cc1d0aed001ea15d
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/scripts/create_validation_image.py
   runtime: null
   scope: project
@@ -7807,7 +7772,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:8fa9fd7962c9f940045b81cf6b991e7c1057c1838e3f9cc6d305007a222ffebf
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/scripts/extract_form_field_info.py
   runtime: null
   scope: project
@@ -7816,7 +7781,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:bb235b36f497bbb1c7c6821cecf527bbba7213520de11219da99f7b13a38c109
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/scripts/extract_form_structure.py
   runtime: null
   scope: project
@@ -7825,7 +7790,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:6814e3fe8f78c2b16d766c132b5a727ff7a31b71d76a7d46bd6e40fe50bc97c5
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/scripts/fill_fillable_fields.py
   runtime: null
   scope: project
@@ -7834,7 +7799,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:d140872c2e92e41b1e05370ae8d270c5b7f5ebdf55d9905f03bc974a9c708ff5
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pdf/scripts/fill_pdf_form_with_annotations.py
   runtime: null
   scope: project
@@ -7843,7 +7808,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:8a56e063a49ed53c0b0e1d312ecf8023af76816ed139486ec3b539873de202fd
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx
   runtime: null
   scope: project
@@ -7852,7 +7817,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/LICENSE.txt
   runtime: null
   scope: project
@@ -7861,7 +7826,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:79f6d8f5b427252fa3b1c11ecdbdb6bf610b944f7530b4de78f770f38741cfaa
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/SKILL.md
   runtime: null
   scope: project
@@ -7870,7 +7835,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:a7ff03e2c85b636f55232a6b1555f5dd90216b7a1a359ab289d8364e6acbc6a0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/__init__.py
   runtime: null
   scope: project
@@ -7879,7 +7844,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/add_slide.py
   runtime: null
   scope: project
@@ -7888,7 +7853,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3922f819ee1f6b8bdc6aa146d1a86de70640f5f919321fe3f01a764482ff69c9
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/clean.py
   runtime: null
   scope: project
@@ -7897,7 +7862,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:5c808cd4dff7e02661ef3c68b5917f4e25097cc6610c92a3a7df4a6366a5c3c1
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/helpers/__init__.py
   runtime: null
   scope: project
@@ -7906,7 +7871,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:678e42456d9e10923c8b9a93691cdd993de3433448a184fa72a0c31f4ae086d5
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/helpers/pptx_chart.py
   runtime: null
   scope: project
@@ -7915,7 +7880,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:47ac266f7d39d11ede6bb0d1f3a19d801394fd2964636f1b48beb701f1832964
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/helpers/pptx_slide.py
   runtime: null
   scope: project
@@ -7924,7 +7889,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:7b9f69b4a5bd6a2d9eabf9e0e3e796d7a421373145f6a8cd11f60b7ba2d6a5d0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/helpers/pptx_theme.py
   runtime: null
   scope: project
@@ -7933,7 +7898,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:ebb54c56e9c13807f5f98f0cae22d47cdd0162da8525eaa664e3f2c8c8d6bb03
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chart.xsd
   runtime: null
   scope: project
@@ -7942,7 +7907,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:41b93bd8857cc68b1e43be2806a872d736a9bdd6566900062d8fdb57d7bbb354
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chartDrawing.xsd
   runtime: null
   scope: project
@@ -7951,7 +7916,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3fd0586f2637b98bb9886f0e0b67d89e1cc987c2d158cc7deb5f5b9890ced412
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-diagram.xsd
   runtime: null
   scope: project
@@ -7960,7 +7925,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:29b254ee0d10414a8504b5a08149c7baec35a60d5ff607d6b3f492aa36815f40
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-lockedCanvas.xsd
   runtime: null
   scope: project
@@ -7969,7 +7934,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:5cb76dabd8b97d1e9308a1700b90c20139be4d50792d21a7f09789f5cccd6026
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-main.xsd
   runtime: null
   scope: project
@@ -7978,7 +7943,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:5375417f0f5394b8dd1a7035b9679151f19a6b65df309dec10cfb4a420cb00e9
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-picture.xsd
   runtime: null
   scope: project
@@ -7987,7 +7952,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:5d389d42befbebd91945d620242347caecd3367f9a3a7cf8d97949507ae1f53c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-spreadsheetDrawing.xsd
   runtime: null
   scope: project
@@ -7996,7 +7961,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:b4532b6d258832953fbb3ee4c711f4fe25d3faf46a10644b2505f17010d01e88
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-wordprocessingDrawing.xsd
   runtime: null
   scope: project
@@ -8005,7 +7970,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:bdad416b096b61d37b71603b2c949484f9070c830bdaeba93bf35e15c8900614
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/pml.xsd
   runtime: null
   scope: project
@@ -8014,7 +7979,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:d173c3e5d61e42e2e3a97226c632fd2ab7cc481fc4e492365b87024ab546daff
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-additionalCharacteristics.xsd
   runtime: null
   scope: project
@@ -8023,7 +7988,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3c6709101c6aaa82888df5d8795c33f9e857196790eb320d9194e64be2b6bdd8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-bibliography.xsd
   runtime: null
   scope: project
@@ -8032,7 +7997,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0b364451dc36a48dd6dae0f3b6ada05fd9b71e5208211f8ee5537d7e51a587e2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-commonSimpleTypes.xsd
   runtime: null
   scope: project
@@ -8041,7 +8006,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:e2abacbb9a55ce1365f8961bc1b1395bbc811e512b111000d8c333f98458dece
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlDataProperties.xsd
   runtime: null
   scope: project
@@ -8050,7 +8015,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0ef4bb354ff44b923564c4ddbdda5987919d220225129ec94614a618ceafc281
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlSchemaProperties.xsd
   runtime: null
   scope: project
@@ -8059,7 +8024,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0d103b99a4a8652f8871552a69d42d2a3760ac6a5e3ef02d979c4273257ff6a4
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesCustom.xsd
   runtime: null
   scope: project
@@ -8068,7 +8033,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:9c085407751b9061c1f996f6c39ce58451be22a8d334f09175f0e89e42736285
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesExtended.xsd
   runtime: null
   scope: project
@@ -8077,7 +8042,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:bc92e36ccd233722d4c5869bec71ddc7b12e2df56059942cce5a39065cc9c368
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesVariantTypes.xsd
   runtime: null
   scope: project
@@ -8086,7 +8051,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:7b5b7413e2c895b1e148e82e292a117d53c7ec65b0696c992edca57b61b4a74b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-math.xsd
   runtime: null
   scope: project
@@ -8095,7 +8060,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3213ef1631606250f5010b42cad7ef716f7c59426367798e33c374c0ec391d3a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-relationshipReference.xsd
   runtime: null
   scope: project
@@ -8104,7 +8069,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:12264f3c03d738311cd9237d212f1c07479e70f0cbe1ae725d29b36539aef637
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/sml.xsd
   runtime: null
   scope: project
@@ -8113,7 +8078,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:beffeed56945c22a77440122c8bdc426f3fcbe7f3b12ea0976c770d1f8d54578
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-main.xsd
   runtime: null
   scope: project
@@ -8122,7 +8087,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:f5ee623b08b6a66935e5aced2f5d8ad0fc71bf9e8e833cd490150c0fa94b8763
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-officeDrawing.xsd
   runtime: null
   scope: project
@@ -8131,7 +8096,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:585bedc1313b40888dcc544cb74cd939a105ee674f3b1d3aa1cc6d34f70ff155
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-presentationDrawing.xsd
   runtime: null
   scope: project
@@ -8140,7 +8105,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:133c9f64a5c5d573b78d0a474122b22506d8eadb5e063f67cdbbb8fa2f161d0e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-spreadsheetDrawing.xsd
   runtime: null
   scope: project
@@ -8149,7 +8114,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:6bdeb169c3717eb01108853bd9fc5a3750fb1fa5b82abbdd854d49855a40f519
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-wordprocessingDrawing.xsd
   runtime: null
   scope: project
@@ -8158,7 +8123,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:475dcae1e7d1ea46232db6f8481040c15e53a52a3c256831d3df204212b0e831
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/wml.xsd
   runtime: null
   scope: project
@@ -8167,7 +8132,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:c2dd9f61f892deae6acd8d20771ea79b12018af25f3bf8d06639c8542d218cfd
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/xml.xsd
   runtime: null
   scope: project
@@ -8176,7 +8141,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:a539aa2fb154fa50e0f5cc97e6ad7cbc66f8ec3e3746f61ec6a8b0d5d15ecdf2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-contentTypes.xsd
   runtime: null
   scope: project
@@ -8185,7 +8150,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:9e0b7209fc69ab11987900404540969976000c5ebe4d4f58c43dc3842886bf3a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-coreProperties.xsd
   runtime: null
   scope: project
@@ -8194,7 +8159,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:451958454e8588dfc7cd945981ada142ca06ff3307937f5700df059c2b307fa8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-digSig.xsd
   runtime: null
   scope: project
@@ -8203,7 +8168,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:6de111e11403f7cd49027400755bae0ea1cabef2815f09bd40a24f0017613b24
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-relationships.xsd
   runtime: null
   scope: project
@@ -8212,7 +8177,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:f565adfef5a502044abc3a9153e157edc25af78304d335994afb958874b15e26
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/mce/mc.xsd
   runtime: null
   scope: project
@@ -8221,7 +8186,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3a37e461ecf5a8670fdec34029703401f8728ab9c96ec1739a6ae58d55212413
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/microsoft/wml-2010.xsd
   runtime: null
   scope: project
@@ -8230,7 +8195,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:568b26ee156cb9549aa439ca2158965f77b7c1602b7e0316f40ac6cf586e35f2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/microsoft/wml-2012.xsd
   runtime: null
   scope: project
@@ -8239,7 +8204,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0fa75578a000439a7988ba0c59fdc69f774bbd416cbacc14d07125b3f686cb74
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/microsoft/wml-2018.xsd
   runtime: null
   scope: project
@@ -8248,7 +8213,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:be0ff793a22dd31384650c3a4da14c2fa8062751c2e97b0e5ee852bda13c60ad
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/microsoft/wml-cex-2018.xsd
   runtime: null
   scope: project
@@ -8257,7 +8222,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:fddc2b880cabb9005aebbc7e783e53c19fec1c03df7d0e2f2076a33a0fdfd081
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/microsoft/wml-cid-2016.xsd
   runtime: null
   scope: project
@@ -8266,7 +8231,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:127ca209fa73d7cb708449cb355c871867948a96e4a74f7bf5811ef62d17991d
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/microsoft/wml-sdtdatahash-2020.xsd
   runtime: null
   scope: project
@@ -8275,7 +8240,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:842e7163409c8d74f4d7088a8bc99500d80bc75332681a0980055b08f374a604
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/schemas/microsoft/wml-symex-2015.xsd
   runtime: null
   scope: project
@@ -8284,7 +8249,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:16f6f8072249f431370723c2cd8974672e0d9c897e00e97dd918079df934871b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/soffice.py
   runtime: null
   scope: project
@@ -8293,7 +8258,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:df2c8d7249c132a4512d744482e4b5ed0ecbe885f0bcfb1295e7e6a7ced0432c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/validate.py
   runtime: null
   scope: project
@@ -8302,7 +8267,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:346a4c89d92fff55e610f11efda48c30228815b29bdb10b987e48f7af70acf1e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/validators/__init__.py
   runtime: null
   scope: project
@@ -8311,7 +8276,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:83e0f035c5abea238d3f2c3968afbd511ed022b527b7c9cb60a9434cc34ff987
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/validators/base.py
   runtime: null
   scope: project
@@ -8320,7 +8285,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:f818ea28c793ba42960fa4498265e2632a62c86f7b5d6aff6fa89dacc02d59ea
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/validators/docx.py
   runtime: null
   scope: project
@@ -8329,7 +8294,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:93d3444c0ef3f043d21a2285c46d2cda478426b930dc33dcf3b11265935517b5
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/validators/pptx.py
   runtime: null
   scope: project
@@ -8338,7 +8303,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:17eadad2b7a8374ccbe4cda45693bcd6a36f9d61a7d60f9c9ceef9464dec8299
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/office/validators/redlining.py
   runtime: null
   scope: project
@@ -8347,7 +8312,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:ed50d0885eee4b9c387f546b059bcaed64086815880a5167336244f93e305123
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/pptx/scripts/thumbnail.py
   runtime: null
   scope: project
@@ -8356,7 +8321,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:94ef83a84346aa2d63913de0d42bb2fe902ccdc17bfac6130096ca758381793c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/refactor
   runtime: null
   scope: project
@@ -8365,7 +8330,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/refactor/SKILL.md
   runtime: null
   scope: project
@@ -8374,7 +8339,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:58cf1513fbba56e773b5bfd88c7af9fab7994d0d003295e54766bcf91141f186
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/refactor/references/duplicated-services.md
   runtime: null
   scope: project
@@ -8383,7 +8348,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:5f1e583b81b963167199c289aaafb80de9f3f104841e982d9a2a337f8f033b42
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/refactor/references/repeated-io.md
   runtime: null
   scope: project
@@ -8392,7 +8357,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:b61a9177a97148ab6de40ae9b72104d8c8c481aebf829afa2deba001bc04af11
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/refactor/references/single-pass-classification.md
   runtime: null
   scope: project
@@ -8401,7 +8366,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:008b7fad2e9703521543dbbf06ea046706b517ebf59e8c2dc025399cc29e4527
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rename-session
   runtime: null
   scope: project
@@ -8410,7 +8375,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rename-session/SKILL.md
   runtime: null
   scope: project
@@ -8419,7 +8384,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:fcaabc14e6d2c8f4b4aa71a75f3c115e75dc97cd32dbe47d116ae8056473b559
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rename-session/scripts/append-custom-title.ts
   runtime: null
   scope: project
@@ -8428,7 +8393,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:a2604f96f46eb07816c00b0d2ad2afe09d0305d6cca5de407ea68ad1d2d022c5
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rename-workspace
   runtime: null
   scope: project
@@ -8437,7 +8402,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rename-workspace/SKILL.md
   runtime: null
   scope: project
@@ -8446,7 +8411,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:c3498ea8c88e4353b06c824bd4ae38f04b566bec31cf514ba3a94c2b0b98bc47
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rename-workspace/scripts/rename-workspace.ts
   runtime: null
   scope: project
@@ -8455,7 +8420,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:2925f3aab0091c9342b5d5a6176292e55514aad10fe2407f5adface021022081
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/reset-sessions
   runtime: null
   scope: project
@@ -8464,7 +8429,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/reset-sessions/SKILL.md
   runtime: null
   scope: project
@@ -8473,7 +8438,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:ffecd41eccd4be5a06b554af47b4f45b76ad1c3575c3d1648b8e899e1262e046
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/reset-sessions/scripts/lib.ts
   runtime: null
   scope: project
@@ -8482,7 +8447,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:b6864f5d3e9a944b6351d3d32a4210abf400cdc29912c3fef8e35fe9243f6dd2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/reset-sessions/scripts/reset-sessions.ts
   runtime: null
   scope: project
@@ -8491,7 +8456,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:e4b0d28d867e733feb393e970a4922658d1013b4bd985030567c5f28610ea654
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/reset-sessions/scripts/session-reaper.ts
   runtime: null
   scope: project
@@ -8500,7 +8465,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:c3e7d3fffffb680e520c0719350f3be8693c5acef8983eb6f9e0c3e2dce9c3b3
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rewrite
   runtime: null
   scope: project
@@ -8509,7 +8474,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rewrite-audit
   runtime: null
   scope: project
@@ -8518,7 +8483,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rewrite-audit/SKILL.md
   runtime: null
   scope: project
@@ -8527,7 +8492,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:caa4fecc562932858ef1e128db2d44682802b572374350515d1f6004fbc68267
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rewrite-audit/scripts/audit-map.ts
   runtime: null
   scope: project
@@ -8536,7 +8501,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:5aac9a3dbd3993d400d7c20b83c4eda52f638d63580066055a5dacf13b372a14
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/rewrite/SKILL.md
   runtime: null
   scope: project
@@ -8545,7 +8510,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:d15ae6b7c227fbbda931149721e3c0ae442b99594d63ca765e26e7749b35403a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-backlog-outline
   runtime: null
   scope: project
@@ -8554,7 +8519,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-backlog-outline/SKILL.md
   runtime: null
   scope: project
@@ -8563,7 +8528,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:0c0b537fc32480e19cde973a14a386a704c1307a53ce739543feff8cbef47547
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-business-docs
   runtime: null
   scope: project
@@ -8572,7 +8537,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-business-docs/SKILL.md
   runtime: null
   scope: project
@@ -8581,25 +8546,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:d31067d02a4116581a185b8c6eafd4ec574137aa720abb2d224bdf98a86b16a1
 - kind: project-relative
-  target: codex
-  value: .agents/skills/senate-code-to-jira-task
-  runtime: null
-  scope: project
-  owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/senate-code-to-jira-task/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:f1e9dad16b490ad80300b429ae8c2b28ae456dbfc864ce211c7b17c4053d1cdc
-- kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-dev-db-refresh
   runtime: null
   scope: project
@@ -8608,25 +8555,34 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-dev-db-refresh/SKILL.md
   runtime: null
   scope: project
   owners:
   - senate-exchange/ai-skills
   active_owner: senate-exchange/ai-skills
-  content_hash: sha256:1fc3b94cd6b53e270e5aa4af6c014c499f461803e4aec2ebb40a6c19af9991f9
+  content_hash: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
 - kind: project-relative
-  target: codex
+  target: legacy
+  value: .agents/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh
+  runtime: null
+  scope: project
+  owners:
+  - senate-exchange/ai-skills
+  active_owner: senate-exchange/ai-skills
+  content_hash: sha256:60838f0d754ea1a334111de7c8e1d1e4df8b84dfc00b004da7a9166d2411a1fb
+- kind: project-relative
+  target: legacy
   value: .agents/skills/senate-dev-db-refresh/scripts/prod-db-config.sh
   runtime: null
   scope: project
   owners:
   - senate-exchange/ai-skills
   active_owner: senate-exchange/ai-skills
-  content_hash: sha256:81212194edf341e52afe8c22f8fc9c450c3c1ffd184022f5077ad54819be9439
+  content_hash: sha256:cf92416cfa52738fcd15b7c63a5a2b49854b8e917bca9a3d2e1c2af20c848a18
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-docs-audit
   runtime: null
   scope: project
@@ -8635,7 +8591,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-docs-audit/SKILL.md
   runtime: null
   scope: project
@@ -8644,7 +8600,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:c97ab6ba82214831fd1f283469f4aafc18c6658f7995440ebd7392ad1996c427
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-docs-audit/scripts/inventory.ts
   runtime: null
   scope: project
@@ -8653,25 +8609,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:dd7d9f6a6d26ecf83ce6f4b44277b97fa56896f7834172514d8723a991cd26c5
 - kind: project-relative
-  target: codex
-  value: .agents/skills/senate-docs-to-jira-tasks
-  runtime: null
-  scope: project
-  owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/senate-docs-to-jira-tasks/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:860a61928726f76a1aa99fca432c5e59e3a85aebe82b1e5883c2dc8b76580e43
-- kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-frontend-api
   runtime: null
   scope: project
@@ -8680,7 +8618,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-frontend-api/SKILL.md
   runtime: null
   scope: project
@@ -8689,7 +8627,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:84ac336a766b11c6e344e4150c54bce9c551959e46915030d2a24d0ada555579
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-frontend-review
   runtime: null
   scope: project
@@ -8698,7 +8636,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-frontend-review/SKILL.md
   runtime: null
   scope: project
@@ -8707,7 +8645,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:3f6f71189db86e3a02170769691124469ddb92a69392a560441d3a64a7494560
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-frontend-ui
   runtime: null
   scope: project
@@ -8716,7 +8654,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-frontend-ui/SKILL.md
   runtime: null
   scope: project
@@ -8725,7 +8663,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:07385425d90f8d1d7b0dd4775889aebebd725b9a36ef8c8b6a4c27d22faf5fcd
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-frontend-ui/references/focus-and-fields.md
   runtime: null
   scope: project
@@ -8734,7 +8672,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:03c4e29e2b350774558a1134b5edc8358a37b68acdeb2a5a3d4de6d57c2f5599
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-frontend-ui/references/permissions.md
   runtime: null
   scope: project
@@ -8743,7 +8681,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:25505494cc03357b9371a4a8a8c499a74ce5a9f377b4749662833b27320b51e6
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-frontend-ui/references/ui-layers.md
   runtime: null
   scope: project
@@ -8752,7 +8690,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:81d205d3f9a6cad60b0986cf1b4e4e4af8b21533f8e5580af4068b37e171b6be
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-grafana
   runtime: null
   scope: project
@@ -8761,7 +8699,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-grafana/SKILL.md
   runtime: null
   scope: project
@@ -8770,7 +8708,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:1e2739aba630890500c9af095a215490731d7d8686b49b00d02f29d83015f5b0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-grafana/scripts/discover.ts
   runtime: null
   scope: project
@@ -8779,7 +8717,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:93ba85c84cd71be049c1cc3b9428839936575908e0e74755365de256d90f97d3
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-i18n
   runtime: null
   scope: project
@@ -8788,7 +8726,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-i18n/SKILL.md
   runtime: null
   scope: project
@@ -8797,7 +8735,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:1906297acb74420e5f483c67ed93c6cf1d0eeb3b7862bae4423edc4f09a4feb7
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-infra
   runtime: null
   scope: project
@@ -8806,7 +8744,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-infra/SKILL.md
   runtime: null
   scope: project
@@ -8815,7 +8753,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:c24e6aa0fb492d5529398414bbd5f75e965e5cb8fbe6fcfa169ff48de3e7b348
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-infra/scripts/discover-hosts.ts
   runtime: null
   scope: project
@@ -8824,7 +8762,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:e60b5eedb402a850dcdff8fb5d0c5560a84911f73c84c51de70e937e077548d9
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-infra/scripts/onboardix-psql.sh
   runtime: null
   scope: project
@@ -8833,7 +8771,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:a08f7c58610c5c0099af1994bf69c2c4da7258b5ba2383714a5e277ad22dc1d7
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-infra/scripts/replica-psql.sh
   runtime: null
   scope: project
@@ -8842,7 +8780,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:4112383d720d2412388ec77c650d2b6eea4205cd703f493935438378c7600e2e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-inline-docs
   runtime: null
   scope: project
@@ -8851,7 +8789,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-inline-docs/SKILL.md
   runtime: null
   scope: project
@@ -8860,7 +8798,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:139c63eb5ce3e7a9dd7872cef3ade8bbf632139ab0ce334ca2110351f0db721c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-jira
   runtime: null
   scope: project
@@ -8869,7 +8807,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-jira/JIRA_MEDIA.md
   runtime: null
   scope: project
@@ -8878,7 +8816,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:619b738b6dcd67c0098e25c5ae91e703150fcd2bdf85bcfc5ed796af82ef8a86
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-jira/SKILL.md
   runtime: null
   scope: project
@@ -8887,7 +8825,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:7027c8168911346bde040fc63584d59050ed272e3a4e759e9bf0a765940a842c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-mobx-keystone
   runtime: null
   scope: project
@@ -8896,7 +8834,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-mobx-keystone/SKILL.md
   runtime: null
   scope: project
@@ -8905,7 +8843,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:5907b9ec2897ff849bf962cdb68e6404df80c3888f1bf0ee98be53949ba5bd64
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-prod-db-ops
   runtime: null
   scope: project
@@ -8914,7 +8852,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-prod-db-ops/SKILL.md
   runtime: null
   scope: project
@@ -8923,7 +8861,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:dc843fb8d01a01c697837abe206d4be7b792c80cec9ae1220dbc3a809dc8e4d8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-prod-db-ops/scripts/delete-test-client.sql
   runtime: null
   scope: project
@@ -8932,7 +8870,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:b7716c5301fe26525fa5a4e4abe090082920a0a1ab4af4831f0c493c1975cf48
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-prod-db-ops/scripts/diag-client-partner.sql
   runtime: null
   scope: project
@@ -8941,7 +8879,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:ed5cf372fe732dcae5cc7e5e0a04edb5fd63400563e8b346192353a184fcbf6a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-prod-db-ops/scripts/fk-explore.sql
   runtime: null
   scope: project
@@ -8950,7 +8888,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:80c6abde7a02b2231b7bf3c398b15b2dab1be8c0ef9447e2480cd554e4e28ad2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-release-note
   runtime: null
   scope: project
@@ -8959,7 +8897,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-release-note/SKILL.md
   runtime: null
   scope: project
@@ -8968,7 +8906,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:3fb871be2c1cfbd3600370de2c6d933050cdf456cd9777cab86000503474b7ee
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-tanstack-react-router
   runtime: null
   scope: project
@@ -8977,7 +8915,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-tanstack-react-router/SKILL.md
   runtime: null
   scope: project
@@ -8986,7 +8924,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:c41540f86a26ca938beb7ae2731dcb2d5d6f0f3c9d8ca80473c50ce5bb8ccbb3
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-ts-react-style
   runtime: null
   scope: project
@@ -8995,7 +8933,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-ts-react-style/SKILL.md
   runtime: null
   scope: project
@@ -9004,7 +8942,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:455ec9cc22681d3de3182f8b32ed9273ad83c92fa135a24b8b803349ac892d1f
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-ts-react-style/references/react.md
   runtime: null
   scope: project
@@ -9013,7 +8951,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:d47909c2e16f757e0e1f6c350d6011198aee11818dcb6814ed1327cca69022b0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-ts-react-style/references/typescript.md
   runtime: null
   scope: project
@@ -9022,7 +8960,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:4c624040b42b2c23ffc669515dbc55ba9e5fa6cd4bcf3d58989f360a0b2c517a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-update-docs-from-changes
   runtime: null
   scope: project
@@ -9031,7 +8969,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-update-docs-from-changes/SKILL.md
   runtime: null
   scope: project
@@ -9040,7 +8978,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:9680c572f2472c3b1d86e9e091f850a20a38aa8731a5093ea6774e945f8936b7
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-vault
   runtime: null
   scope: project
@@ -9049,7 +8987,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/senate-vault/SKILL.md
   runtime: null
   scope: project
@@ -9058,7 +8996,7 @@ deployments:
   active_owner: senate-exchange/ai-skills
   content_hash: sha256:b43f6645d82836eed0c81c8d8613ef6f9219c55bab764c26982a62d20c409fd3
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/session-link
   runtime: null
   scope: project
@@ -9067,7 +9005,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/session-link/SKILL.md
   runtime: null
   scope: project
@@ -9076,7 +9014,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:86647702b4f8d608ab3900d1b47966e022d5a10a57b9ca43bcd2a642c22c88e1
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/session-link/scripts/link-session-to.ts
   runtime: null
   scope: project
@@ -9085,7 +9023,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:5a90c373581231ba86563294e4cf8c2a290391fe751cb124ca0e44085ca11d37
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/session-status
   runtime: null
   scope: project
@@ -9094,7 +9032,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/session-status/SKILL.md
   runtime: null
   scope: project
@@ -9103,7 +9041,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:c46945321001780f8345537624c7d898d56e3aa410b9b4c325d966d4add4acc8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/session-status/scripts/session-status.ts
   runtime: null
   scope: project
@@ -9112,7 +9050,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:ad26131b63fbc37297c241df2dada5abd6d38536a4a8898f224a335ad6cad64b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/skill-dev
   runtime: null
   scope: project
@@ -9121,7 +9059,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/skill-dev/SKILL.md
   runtime: null
   scope: project
@@ -9130,7 +9068,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:e5a83dd9951eeec09325299e5a0f52ebaded42055a041d299f286852f56d74d6
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/state-reconstruction
   runtime: null
   scope: project
@@ -9139,7 +9077,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/state-reconstruction/SKILL.md
   runtime: null
   scope: project
@@ -9148,7 +9086,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:45d81038d6e065d8534899ce1670e40653880064b2bcf234a40465c26fee068e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/state-reconstruction/scripts/region-sessions.ts
   runtime: null
   scope: project
@@ -9157,7 +9095,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:f1fd433f427ed41447081f3b03cb7a59fc28a95829e8cf0babc48ebc0d21b571
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/tanstack-react-router
   runtime: null
   scope: project
@@ -9166,7 +9104,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/tanstack-react-router/SKILL.md
   runtime: null
   scope: project
@@ -9175,7 +9113,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:d035ed41393eed95c29b7d64bfb1db68e3f6c9a5a25a2c826b353f98782914a2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/test-discipline
   runtime: null
   scope: project
@@ -9184,7 +9122,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/test-discipline/SKILL.md
   runtime: null
   scope: project
@@ -9193,7 +9131,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:9c00a52f9d665bcf795fc56b44b93d1a05ff05bfb4febc8030d35d47648ff20d
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/thermo-nuclear-code-quality-review
   runtime: null
   scope: project
@@ -9202,7 +9140,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/thermo-nuclear-code-quality-review/SKILL.md
   runtime: null
   scope: project
@@ -9211,7 +9149,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:2c7d3683eeafeae7633cf4aca9a04f0030c1258a7f3f7da09ce869f3b46c6234
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/ts-react-style
   runtime: null
   scope: project
@@ -9220,7 +9158,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/ts-react-style/SKILL.md
   runtime: null
   scope: project
@@ -9229,7 +9167,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:b911c804fbaa6e955258600f91702ca1dc0884136dd38bd7b5f5683387021947
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/ts-react-style/references/react.md
   runtime: null
   scope: project
@@ -9238,7 +9176,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:e6d52fd8275fa50ed88d8d4674056295e2f10247a61a42b1439082b31ea43485
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/ts-react-style/references/typescript.md
   runtime: null
   scope: project
@@ -9247,7 +9185,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:4c624040b42b2c23ffc669515dbc55ba9e5fa6cd4bcf3d58989f360a0b2c517a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/vault-types
   runtime: null
   scope: project
@@ -9256,7 +9194,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/vault-types/SKILL.md
   runtime: null
   scope: project
@@ -9265,7 +9203,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:44cf7d0c57ca0a967aa26d2f93b9eca803eb891dd3dcd488d1c52431b9925a5b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/vscode-marketplace
   runtime: null
   scope: project
@@ -9274,7 +9212,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/vscode-marketplace/SKILL.md
   runtime: null
   scope: project
@@ -9283,7 +9221,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:e90041a63fe685dd9ba8b85bce17baeb716dddc641632ab131485776ef668710
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/vscode-marketplace/vscode-marketplace.py
   runtime: null
   scope: project
@@ -9292,7 +9230,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:8b1004549d48c17b16b58c3734db2db2c32ca1f768113d88be2ff168cc1dfc78
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/worktree-open
   runtime: null
   scope: project
@@ -9301,7 +9239,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/worktree-open/SKILL.md
   runtime: null
   scope: project
@@ -9310,7 +9248,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:6e6a55e7f25f3039ebecc45b85fcb5c25ec3d82d85db1b4bcf81193c5011c386
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/worktree-open/scripts/link-and-open.ts
   runtime: null
   scope: project
@@ -9319,7 +9257,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:4c7f1cad9409d0fd4872e15bea195d2573903152759982f94245f6b59cc2c5fa
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/wt-land
   runtime: null
   scope: project
@@ -9328,7 +9266,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/wt-land/SKILL.md
   runtime: null
   scope: project
@@ -9337,7 +9275,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:544af3819ce116d842da77443937d94cdd602e7f686a85a5ed8bd613f0c4d4ee
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/wt-workflow
   runtime: null
   scope: project
@@ -9346,7 +9284,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/wt-workflow/SKILL.md
   runtime: null
   scope: project
@@ -9355,7 +9293,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:dd84e2e58982cb8d20fffa9ce7796d58aec2196267b42a6e7c6b6c4de0453431
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx
   runtime: null
   scope: project
@@ -9364,7 +9302,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/LICENSE.txt
   runtime: null
   scope: project
@@ -9373,7 +9311,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:79f6d8f5b427252fa3b1c11ecdbdb6bf610b944f7530b4de78f770f38741cfaa
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/SKILL.md
   runtime: null
   scope: project
@@ -9382,7 +9320,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:6712b39718fe815054abca9c3ee72f989613e6f771c8a5c58f30a65a6c905622
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/helpers/__init__.py
   runtime: null
   scope: project
@@ -9391,7 +9329,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:678e42456d9e10923c8b9a93691cdd993de3433448a184fa72a0c31f4ae086d5
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/helpers/pptx_chart.py
   runtime: null
   scope: project
@@ -9400,7 +9338,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:47ac266f7d39d11ede6bb0d1f3a19d801394fd2964636f1b48beb701f1832964
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/helpers/pptx_slide.py
   runtime: null
   scope: project
@@ -9409,7 +9347,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:7b9f69b4a5bd6a2d9eabf9e0e3e796d7a421373145f6a8cd11f60b7ba2d6a5d0
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/helpers/pptx_theme.py
   runtime: null
   scope: project
@@ -9418,7 +9356,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:ebb54c56e9c13807f5f98f0cae22d47cdd0162da8525eaa664e3f2c8c8d6bb03
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chart.xsd
   runtime: null
   scope: project
@@ -9427,7 +9365,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:41b93bd8857cc68b1e43be2806a872d736a9bdd6566900062d8fdb57d7bbb354
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chartDrawing.xsd
   runtime: null
   scope: project
@@ -9436,7 +9374,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3fd0586f2637b98bb9886f0e0b67d89e1cc987c2d158cc7deb5f5b9890ced412
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-diagram.xsd
   runtime: null
   scope: project
@@ -9445,7 +9383,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:29b254ee0d10414a8504b5a08149c7baec35a60d5ff607d6b3f492aa36815f40
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-lockedCanvas.xsd
   runtime: null
   scope: project
@@ -9454,7 +9392,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:5cb76dabd8b97d1e9308a1700b90c20139be4d50792d21a7f09789f5cccd6026
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-main.xsd
   runtime: null
   scope: project
@@ -9463,7 +9401,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:5375417f0f5394b8dd1a7035b9679151f19a6b65df309dec10cfb4a420cb00e9
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-picture.xsd
   runtime: null
   scope: project
@@ -9472,7 +9410,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:5d389d42befbebd91945d620242347caecd3367f9a3a7cf8d97949507ae1f53c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-spreadsheetDrawing.xsd
   runtime: null
   scope: project
@@ -9481,7 +9419,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:b4532b6d258832953fbb3ee4c711f4fe25d3faf46a10644b2505f17010d01e88
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-wordprocessingDrawing.xsd
   runtime: null
   scope: project
@@ -9490,7 +9428,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:bdad416b096b61d37b71603b2c949484f9070c830bdaeba93bf35e15c8900614
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/pml.xsd
   runtime: null
   scope: project
@@ -9499,7 +9437,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:d173c3e5d61e42e2e3a97226c632fd2ab7cc481fc4e492365b87024ab546daff
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-additionalCharacteristics.xsd
   runtime: null
   scope: project
@@ -9508,7 +9446,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3c6709101c6aaa82888df5d8795c33f9e857196790eb320d9194e64be2b6bdd8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-bibliography.xsd
   runtime: null
   scope: project
@@ -9517,7 +9455,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0b364451dc36a48dd6dae0f3b6ada05fd9b71e5208211f8ee5537d7e51a587e2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-commonSimpleTypes.xsd
   runtime: null
   scope: project
@@ -9526,7 +9464,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:e2abacbb9a55ce1365f8961bc1b1395bbc811e512b111000d8c333f98458dece
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlDataProperties.xsd
   runtime: null
   scope: project
@@ -9535,7 +9473,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0ef4bb354ff44b923564c4ddbdda5987919d220225129ec94614a618ceafc281
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlSchemaProperties.xsd
   runtime: null
   scope: project
@@ -9544,7 +9482,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0d103b99a4a8652f8871552a69d42d2a3760ac6a5e3ef02d979c4273257ff6a4
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesCustom.xsd
   runtime: null
   scope: project
@@ -9553,7 +9491,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:9c085407751b9061c1f996f6c39ce58451be22a8d334f09175f0e89e42736285
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesExtended.xsd
   runtime: null
   scope: project
@@ -9562,7 +9500,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:bc92e36ccd233722d4c5869bec71ddc7b12e2df56059942cce5a39065cc9c368
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesVariantTypes.xsd
   runtime: null
   scope: project
@@ -9571,7 +9509,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:7b5b7413e2c895b1e148e82e292a117d53c7ec65b0696c992edca57b61b4a74b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-math.xsd
   runtime: null
   scope: project
@@ -9580,7 +9518,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3213ef1631606250f5010b42cad7ef716f7c59426367798e33c374c0ec391d3a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-relationshipReference.xsd
   runtime: null
   scope: project
@@ -9589,7 +9527,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:12264f3c03d738311cd9237d212f1c07479e70f0cbe1ae725d29b36539aef637
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/sml.xsd
   runtime: null
   scope: project
@@ -9598,7 +9536,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:beffeed56945c22a77440122c8bdc426f3fcbe7f3b12ea0976c770d1f8d54578
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-main.xsd
   runtime: null
   scope: project
@@ -9607,7 +9545,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:f5ee623b08b6a66935e5aced2f5d8ad0fc71bf9e8e833cd490150c0fa94b8763
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-officeDrawing.xsd
   runtime: null
   scope: project
@@ -9616,7 +9554,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:585bedc1313b40888dcc544cb74cd939a105ee674f3b1d3aa1cc6d34f70ff155
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-presentationDrawing.xsd
   runtime: null
   scope: project
@@ -9625,7 +9563,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:133c9f64a5c5d573b78d0a474122b22506d8eadb5e063f67cdbbb8fa2f161d0e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-spreadsheetDrawing.xsd
   runtime: null
   scope: project
@@ -9634,7 +9572,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:6bdeb169c3717eb01108853bd9fc5a3750fb1fa5b82abbdd854d49855a40f519
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-wordprocessingDrawing.xsd
   runtime: null
   scope: project
@@ -9643,7 +9581,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:475dcae1e7d1ea46232db6f8481040c15e53a52a3c256831d3df204212b0e831
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/wml.xsd
   runtime: null
   scope: project
@@ -9652,7 +9590,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:c2dd9f61f892deae6acd8d20771ea79b12018af25f3bf8d06639c8542d218cfd
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/xml.xsd
   runtime: null
   scope: project
@@ -9661,7 +9599,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:a539aa2fb154fa50e0f5cc97e6ad7cbc66f8ec3e3746f61ec6a8b0d5d15ecdf2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-contentTypes.xsd
   runtime: null
   scope: project
@@ -9670,7 +9608,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:9e0b7209fc69ab11987900404540969976000c5ebe4d4f58c43dc3842886bf3a
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-coreProperties.xsd
   runtime: null
   scope: project
@@ -9679,7 +9617,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:451958454e8588dfc7cd945981ada142ca06ff3307937f5700df059c2b307fa8
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-digSig.xsd
   runtime: null
   scope: project
@@ -9688,7 +9626,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:6de111e11403f7cd49027400755bae0ea1cabef2815f09bd40a24f0017613b24
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-relationships.xsd
   runtime: null
   scope: project
@@ -9697,7 +9635,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:f565adfef5a502044abc3a9153e157edc25af78304d335994afb958874b15e26
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/mce/mc.xsd
   runtime: null
   scope: project
@@ -9706,7 +9644,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:3a37e461ecf5a8670fdec34029703401f8728ab9c96ec1739a6ae58d55212413
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/microsoft/wml-2010.xsd
   runtime: null
   scope: project
@@ -9715,7 +9653,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:568b26ee156cb9549aa439ca2158965f77b7c1602b7e0316f40ac6cf586e35f2
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/microsoft/wml-2012.xsd
   runtime: null
   scope: project
@@ -9724,7 +9662,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:0fa75578a000439a7988ba0c59fdc69f774bbd416cbacc14d07125b3f686cb74
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/microsoft/wml-2018.xsd
   runtime: null
   scope: project
@@ -9733,7 +9671,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:be0ff793a22dd31384650c3a4da14c2fa8062751c2e97b0e5ee852bda13c60ad
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/microsoft/wml-cex-2018.xsd
   runtime: null
   scope: project
@@ -9742,7 +9680,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:fddc2b880cabb9005aebbc7e783e53c19fec1c03df7d0e2f2076a33a0fdfd081
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/microsoft/wml-cid-2016.xsd
   runtime: null
   scope: project
@@ -9751,7 +9689,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:127ca209fa73d7cb708449cb355c871867948a96e4a74f7bf5811ef62d17991d
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/microsoft/wml-sdtdatahash-2020.xsd
   runtime: null
   scope: project
@@ -9760,7 +9698,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:842e7163409c8d74f4d7088a8bc99500d80bc75332681a0980055b08f374a604
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/schemas/microsoft/wml-symex-2015.xsd
   runtime: null
   scope: project
@@ -9769,7 +9707,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:16f6f8072249f431370723c2cd8974672e0d9c897e00e97dd918079df934871b
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/soffice.py
   runtime: null
   scope: project
@@ -9778,7 +9716,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:df2c8d7249c132a4512d744482e4b5ed0ecbe885f0bcfb1295e7e6a7ced0432c
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/validate.py
   runtime: null
   scope: project
@@ -9787,7 +9725,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:346a4c89d92fff55e610f11efda48c30228815b29bdb10b987e48f7af70acf1e
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/validators/__init__.py
   runtime: null
   scope: project
@@ -9796,7 +9734,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:83e0f035c5abea238d3f2c3968afbd511ed022b527b7c9cb60a9434cc34ff987
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/validators/base.py
   runtime: null
   scope: project
@@ -9805,7 +9743,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:f818ea28c793ba42960fa4498265e2632a62c86f7b5d6aff6fa89dacc02d59ea
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/validators/docx.py
   runtime: null
   scope: project
@@ -9814,7 +9752,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:93d3444c0ef3f043d21a2285c46d2cda478426b930dc33dcf3b11265935517b5
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/validators/pptx.py
   runtime: null
   scope: project
@@ -9823,7 +9761,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:17eadad2b7a8374ccbe4cda45693bcd6a36f9d61a7d60f9c9ceef9464dec8299
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/office/validators/redlining.py
   runtime: null
   scope: project
@@ -9832,7 +9770,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:ed50d0885eee4b9c387f546b059bcaed64086815880a5167336244f93e305123
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/xlsx/scripts/recalc.py
   runtime: null
   scope: project
@@ -9841,7 +9779,7 @@ deployments:
   active_owner: anthropics/skills
   content_hash: sha256:66f6e726d5a53cfabea0b6471d6669deb95e54e96cb7913b687e4388da1bb3d9
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/youtube-summary
   runtime: null
   scope: project
@@ -9850,7 +9788,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: null
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/youtube-summary/SKILL.md
   runtime: null
   scope: project
@@ -9859,7 +9797,7 @@ deployments:
   active_owner: yoshintame/agent-harness
   content_hash: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
 - kind: project-relative
-  target: codex
+  target: legacy
   value: .agents/skills/youtube-summary/scripts/yt-transcript
   runtime: null
   scope: project
@@ -9870,6 +9808,15 @@ deployments:
 - kind: uri
   target: mcp
   value: answeroverflow
+  runtime: claude
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: uri
+  target: mcp
+  value: atlassian
   runtime: claude
   scope: project
   owners:
@@ -9942,6 +9889,15 @@ deployments:
 - kind: uri
   target: mcp
   value: answeroverflow
+  runtime: codex
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: uri
+  target: mcp
+  value: atlassian
   runtime: codex
   scope: project
   owners:
@@ -10013,6 +9969,7 @@ deployments:
   content_hash: null
 mcp_servers:
 - answeroverflow
+- atlassian
 - grafana-homelab
 - grafana-monitor
 - linear
@@ -10026,6 +9983,11 @@ mcp_configs:
     transport: http
     registry: false
     url: https://www.answeroverflow.com/mcp
+  atlassian:
+    name: atlassian
+    transport: http
+    registry: false
+    url: https://mcp.atlassian.com/v2/mcp?tools=all
   grafana-homelab:
     name: grafana-homelab
     transport: http
@@ -10079,6 +10041,7 @@ mcp_configs:
 mcp_target_servers:
   claude:
   - answeroverflow
+  - atlassian
   - grafana-homelab
   - grafana-monitor
   - linear
@@ -10088,6 +10051,7 @@ mcp_target_servers:
   - yab-browser
   codex:
   - answeroverflow
+  - atlassian
   - grafana-homelab
   - grafana-monitor
   - linear
