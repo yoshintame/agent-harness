@@ -778,9 +778,9 @@ dependencies:
 - repo_url: senate-exchange/ai-skills
   name: senate-skills
   host: github.com
-  resolved_commit: aeba2230fded57a1f526bc74414c7a78269343cd
-  resolved_ref: v1.11.0
-  version: 1.11.0
+  resolved_commit: ea3511c3b794a3d8144ba43a6d85ebf44cc90c82
+  resolved_ref: v1.11.1
+  version: 1.11.1
   package_type: marketplace_plugin
   deployed_files:
   - .agents/skills/senate-backlog-outline
@@ -913,8 +913,8 @@ dependencies:
     .agents/skills/senate-infra/scripts/onboardix-psql.sh: sha256:a08f7c58610c5c0099af1994bf69c2c4da7258b5ba2383714a5e277ad22dc1d7
     .agents/skills/senate-infra/scripts/replica-psql.sh: sha256:4112383d720d2412388ec77c650d2b6eea4205cd703f493935438378c7600e2e
     .agents/skills/senate-inline-docs/SKILL.md: sha256:139c63eb5ce3e7a9dd7872cef3ade8bbf632139ab0ce334ca2110351f0db721c
-    .agents/skills/senate-jira/JIRA_MEDIA.md: sha256:619b738b6dcd67c0098e25c5ae91e703150fcd2bdf85bcfc5ed796af82ef8a86
-    .agents/skills/senate-jira/SKILL.md: sha256:7027c8168911346bde040fc63584d59050ed272e3a4e759e9bf0a765940a842c
+    .agents/skills/senate-jira/JIRA_MEDIA.md: sha256:5e105f02cbf07804bbabe58b94d4ea5a9e9738e983a0f11c09f91ec0c8cb120f
+    .agents/skills/senate-jira/SKILL.md: sha256:0759b07e6e0a92118ba5adcdf87044f3c101b8478a079efb5492722876023e28
     .agents/skills/senate-mobx-keystone/SKILL.md: sha256:5907b9ec2897ff849bf962cdb68e6404df80c3888f1bf0ee98be53949ba5bd64
     .agents/skills/senate-prod-db-ops/SKILL.md: sha256:dc843fb8d01a01c697837abe206d4be7b792c80cec9ae1220dbc3a809dc8e4d8
     .agents/skills/senate-prod-db-ops/scripts/delete-test-client.sql: sha256:b7716c5301fe26525fa5a4e4abe090082920a0a1ab4af4831f0c493c1975cf48
@@ -948,8 +948,8 @@ dependencies:
     .claude/skills/senate-infra/scripts/onboardix-psql.sh: sha256:a08f7c58610c5c0099af1994bf69c2c4da7258b5ba2383714a5e277ad22dc1d7
     .claude/skills/senate-infra/scripts/replica-psql.sh: sha256:4112383d720d2412388ec77c650d2b6eea4205cd703f493935438378c7600e2e
     .claude/skills/senate-inline-docs/SKILL.md: sha256:139c63eb5ce3e7a9dd7872cef3ade8bbf632139ab0ce334ca2110351f0db721c
-    .claude/skills/senate-jira/JIRA_MEDIA.md: sha256:619b738b6dcd67c0098e25c5ae91e703150fcd2bdf85bcfc5ed796af82ef8a86
-    .claude/skills/senate-jira/SKILL.md: sha256:7027c8168911346bde040fc63584d59050ed272e3a4e759e9bf0a765940a842c
+    .claude/skills/senate-jira/JIRA_MEDIA.md: sha256:5e105f02cbf07804bbabe58b94d4ea5a9e9738e983a0f11c09f91ec0c8cb120f
+    .claude/skills/senate-jira/SKILL.md: sha256:0759b07e6e0a92118ba5adcdf87044f3c101b8478a079efb5492722876023e28
     .claude/skills/senate-mobx-keystone/SKILL.md: sha256:5907b9ec2897ff849bf962cdb68e6404df80c3888f1bf0ee98be53949ba5bd64
     .claude/skills/senate-prod-db-ops/SKILL.md: sha256:dc843fb8d01a01c697837abe206d4be7b792c80cec9ae1220dbc3a809dc8e4d8
     .claude/skills/senate-prod-db-ops/scripts/delete-test-client.sql: sha256:b7716c5301fe26525fa5a4e4abe090082920a0a1ab4af4831f0c493c1975cf48
@@ -962,10 +962,10 @@ dependencies:
     .claude/skills/senate-ts-react-style/references/typescript.md: sha256:4c624040b42b2c23ffc669515dbc55ba9e5fa6cd4bcf3d58989f360a0b2c517a
     .claude/skills/senate-update-docs-from-changes/SKILL.md: sha256:9680c572f2472c3b1d86e9e091f850a20a38aa8731a5093ea6774e945f8936b7
     .claude/skills/senate-vault/SKILL.md: sha256:b43f6645d82836eed0c81c8d8613ef6f9219c55bab764c26982a62d20c409fd3
-  content_hash: sha256:014e7f3ac5e243049a3501d96723ad53925892365e0e409c2f32138df79141ee
+  content_hash: sha256:5ef62c6a25cd559df019bb44f89aa5cdef66eb9df2fb8517848ff835c247d991
   constraint: ^1.1.0
-  resolved_tag: v1.11.0
-  resolved_at: '2026-11-30T03:23:52+00:00'
+  resolved_tag: v1.11.1
+  resolved_at: '2026-11-30T03:28:30+00:00'
   declared_license: UNLICENSED
 - repo_url: yoshintame/agent-harness
   name: agent-harness
@@ -4764,7 +4764,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills
   active_owner: senate-exchange/ai-skills
-  content_hash: sha256:619b738b6dcd67c0098e25c5ae91e703150fcd2bdf85bcfc5ed796af82ef8a86
+  content_hash: sha256:5e105f02cbf07804bbabe58b94d4ea5a9e9738e983a0f11c09f91ec0c8cb120f
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-jira/SKILL.md
@@ -4773,7 +4773,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills
   active_owner: senate-exchange/ai-skills
-  content_hash: sha256:7027c8168911346bde040fc63584d59050ed272e3a4e759e9bf0a765940a842c
+  content_hash: sha256:0759b07e6e0a92118ba5adcdf87044f3c101b8478a079efb5492722876023e28
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-mobx-keystone
@@ -8814,7 +8814,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills
   active_owner: senate-exchange/ai-skills
-  content_hash: sha256:619b738b6dcd67c0098e25c5ae91e703150fcd2bdf85bcfc5ed796af82ef8a86
+  content_hash: sha256:5e105f02cbf07804bbabe58b94d4ea5a9e9738e983a0f11c09f91ec0c8cb120f
 - kind: project-relative
   target: legacy
   value: .agents/skills/senate-jira/SKILL.md
@@ -8823,7 +8823,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills
   active_owner: senate-exchange/ai-skills
-  content_hash: sha256:7027c8168911346bde040fc63584d59050ed272e3a4e759e9bf0a765940a842c
+  content_hash: sha256:0759b07e6e0a92118ba5adcdf87044f3c101b8478a079efb5492722876023e28
 - kind: project-relative
   target: legacy
   value: .agents/skills/senate-mobx-keystone
