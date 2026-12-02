@@ -19,13 +19,6 @@ let tmp: string
 let harness: string
 let bin: string
 
-function fakeClaude(name: string, version: string) {
-  const path = join(tmp, name)
-  writeFileSync(path, `#!/bin/sh\necho "${version} (Claude Code)"\n`)
-  chmodSync(path, 0o755)
-  return path
-}
-
 function vendor(version: string) {
   writeFileSync(join(harness, 'vendor/claude-code/VERSION'), `claude-code ${version}\n`)
 }
@@ -50,7 +43,8 @@ beforeEach(() => {
   mkdirSync(join(tmp, 'home'))
   mkdirSync(bin)
   copyFileSync(hook, join(harness, 'claude/hooks/orchestrator-refresh.sh'))
-  symlinkSync(fakeClaude('claude-2.0.0', '2.0.0'), join(bin, 'claude'))
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "2.0.0 (Claude Code)"\n')
+  chmodSync(join(bin, 'claude'), 0o755)
   const jq = Bun.which('jq')
   if (!jq) throw new Error('jq not found on PATH')
   symlinkSync(jq, join(bin, 'jq'))
