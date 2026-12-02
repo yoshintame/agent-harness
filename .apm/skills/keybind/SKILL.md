@@ -74,15 +74,23 @@ Workflow для добавления/изменения клавиатурных
 
 В зависимости от уровня:
 
-- **Karabiner**: правки в `src/keymap/<слой>.ts` (binding) и `src/actions.ts` (если новый action), раскладка и порядок сборки — в `AGENTS.md` репо. `bun run build` пишет живой `build/karabiner.json` — в worktree собирать и проверять через `bun src/index.ts --dry-run` / `bun test`.
-- **Hammerspoon**: правки в `user/*.lua` или `features/*`. Конфиг перечитывается сам при сохранении в клоне (pathwatcher в `init.lua`); worktree проверять через `dot dev hs`, проверки и порядок — в `AGENTS.md` репо.
+- **Karabiner**: правки в `src/keymap/<слой>.ts` (binding) и `src/actions.ts` (если новый action), раскладка, проверки и порядок — в `AGENTS.md` репо. Живой только `build/karabiner.json` основного клона. В worktree `bun test` падает, пока билд не пересобран (сверяет закоммиченный `build/karabiner.json` с исходниками), поэтому сначала `dot dev kar <ветка>` из `~/.dotfiles` — пересобирает билд worktree и живьём переключает на него `~/.config/karabiner/karabiner.json`, — потом `bun test` + `bun run typecheck`; коммит `src/**` вместе с `build/karabiner.json`.
+- **Hammerspoon**: правки в `user/*.lua` или `features/*`. Конфиг перечитывается сам при сохранении в клоне (pathwatcher в `init.lua`); worktree включать через `dot dev hs <ветка>`, проверки — в `AGENTS.md` репо. Синтетические нажатия `hs.eventtap` (фича печатает или вставляет в другое приложение) Karabiner-`Disables` на ⌘C/⌘V не задевают: Karabiner перехватывает только физические устройства.
 - **VSCode direct**: правки в `keybindings.json`. Применяется автоматически.
 - **VSCode whichkey**: правки в `settings.json` → `whichkey.bindings`. Применяется автоматически.
-- **Proxy bindings**: правки в `proxy-bindings.yaml` + `dot proxy-bindings` (или `dot rebuild`). Если бинд ещё не записан в самом third-party приложении — пользователь нажимает `⌃⌥⇧⌘`+клавишу прямо в его shortcut-диалоге; если Karabiner перехватывает сочетание, на время записи выключить модификации тумблером «Temporarily turns off all Karabiner modifications» в Karabiner-EventViewer. Hyper Setup mode (`F18 → u → h`) удалён — не предлагать.
+- **Proxy bindings**: правки в `proxy-bindings.yaml` + `dot proxy-bindings` (его же запускает `dot rebuild`). Кодоген пишет `generated/proxy-bindings.lua` и `src/generated/proxy-bindings.ts` по `outputs` из yaml — в **основные клоны** hammerspoon-config и karabiner-config, не в worktree. Если компоненты правятся в worktree: либо перегенерировать после landing, либо прогнать кодоген по временной копии yaml с `outputs`, указывающими в worktree (`bun run ~/.dotfiles/packages/proxy-bindings/src/cli.ts generate -c <копия>.yaml`). Сгенерированные файлы коммитятся в каждом репо компонента. Если бинд ещё не записан в самом third-party приложении — пользователь нажимает `⌃⌥⇧⌘`+клавишу прямо в его shortcut-диалоге; если Karabiner перехватывает сочетание, на время записи выключить модификации тумблером «Temporarily turns off all Karabiner modifications» в Karabiner-EventViewer. Hyper Setup mode (`F18 → u → h`) удалён — не предлагать.
 
 ### 6. Verify
 
 Спросить пользователя проверить и подтвердить, что бинд работает в нужном контексте. UI/keymap не тестируется напрямую.
+
+Karabiner и Hammerspoon правятся в worktree по `/wt-workflow` и пробуются живьём до landing:
+
+1. `dot dev kar <ветка>` / `dot dev hs <ветка>` — живой конфиг смотрит в worktree; пользователь пробует.
+2. Правки по фидбеку — fixup в коммит ветки, ничего не пушится; после правки Karabiner снова `dot dev kar <ветка>`.
+3. Landing по `/wt-land` — только после явного OK пользователя. Затем `dot dev kar off` / `dot dev hs off`, `bun run build` в основном клоне karabiner-config, проверить, что `readlink -f ~/.config/karabiner/karabiner.json` и `readlink -f ~/.hammerspoon` ведут в клоны под `~/Development/yoshintame/`. Дальше шаг 7.
+
+`dot link` / `dot rebuild` (часто из параллельной сессии) молча возвращают dev-ссылки на home-manager, и проба вдруг ведёт себя как старая версия. Проверить `readlink -f` (или `dot dev kar` / `dot dev hs` без аргумента) и повторить `dot dev …`.
 
 ### 7. Свериться с документацией (обязательно)
 
