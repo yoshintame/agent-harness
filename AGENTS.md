@@ -49,8 +49,8 @@ commands, `$HOME` and `${HOME}` are never expanded in these files.
 | Claude `sandbox.env` | not probed, keep absolute | — |
 | `trustedDirectories` (read by `cross-repo-claude-md.sh`) | no | the hook compares strings |
 | Codex `sandbox_workspace_write.writable_roots` | yes | Codex 0.166, isolated probe |
-| Claude hook `command` | run through a shell, so `$HOME` expands; settings use `$HOME/.claude/hooks/…` | Claude Code 2.1.322, live hooks |
-| Codex hook `command` in `codex/hooks.toml` | no; harness-relative, made absolute by the dotfiles `codex-hooks` module | dotfiles `modules/darwin/codex-hooks` |
+| Claude hook `command` | yes, it runs through a shell (settings use `$HOME/.claude/hooks/…`, which the shell also expands) | Claude Code 2.1.322, live hooks |
+| Codex hook `command` in `codex/hooks.toml` | no `~/`: commands are harness-relative and the dotfiles `codex-hooks` module makes them absolute | dotfiles `modules/darwin/codex-hooks` |
 
 `Write(path)` permission rules never match; `Edit(path)` covers the Write tool.
 
