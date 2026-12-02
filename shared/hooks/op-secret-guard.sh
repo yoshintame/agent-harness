@@ -19,9 +19,27 @@ deny() {
 
 fifo_reason="This path is a named pipe (FIFO), most likely a 1Password Environments mounted .env. Reading it puts secret values into the transcript. Let the consuming program read it, or list variable names via the 1Password MCP list_variables tool."
 
-if [[ "$tool" == "Read" ]]; then
-  path="$(echo "$input" | jq -r '.tool_input.file_path // ""')"
-  if [[ -n "$path" && -p "$path" ]]; then
+resolve() {
+  local t="$1"
+  case "$t" in
+    \~/*) t="$HOME/${t:2}" ;;
+    \$HOME/*) t="$HOME/${t:6}" ;;
+    \$\{HOME\}/*) t="$HOME/${t:8}" ;;
+  esac
+  [[ "$t" != /* && -n "$cwd" ]] && t="$cwd/$t"
+  printf '%s' "$t"
+}
+
+is_fifo() {
+  local t
+  t="$(resolve "$1")"
+  [[ "$t" == /dev/* || "$t" == /proc/*/fd/* ]] && return 1
+  [[ -p "$t" ]]
+}
+
+if [[ "$tool" == "Read" || "$tool" == "Grep" ]]; then
+  path="$(echo "$input" | jq -r '.tool_input.file_path // .tool_input.path // ""')"
+  if [[ -n "$path" ]] && is_fifo "$path"; then
     deny "$fifo_reason"
   fi
   exit 0
@@ -32,18 +50,20 @@ if [[ -z "$cmd" ]]; then
   exit 0
 fi
 
-read -ra toks <<<"$cmd"
-for t in "${toks[@]}"; do
-  t="${t//\"/}"
-  t="${t//\'/}"
-  [[ "$t" == -* || -z "$t" ]] && continue
-  [[ "$t" != /* && -n "$cwd" ]] && t="$cwd/$t"
-  if [[ -p "$t" ]]; then
-    deny "$fifo_reason"
-  fi
-done
+while IFS= read -r line; do
+  read -ra toks <<<"$line"
+  for t in "${toks[@]}"; do
+    t="${t//\"/}"
+    t="${t//\'/}"
+    [[ "$t" =~ ^[0-9]*[\<\>]+\&?(.*)$ ]] && t="${BASH_REMATCH[1]}"
+    [[ "$t" == -* || -z "$t" ]] && continue
+    if is_fifo "$t"; then
+      deny "$fifo_reason"
+    fi
+  done
+done <<<"$cmd"
 
-op_re='(^|[;&|`(]|[[:space:]])op[[:space:]]+'
+op_re='(^|[;&|`(])[[:space:]]*((then|do|else)[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*op[[:space:]]+'
 if ! echo "$cmd" | grep -qE "$op_re"; then
   exit 0
 fi
