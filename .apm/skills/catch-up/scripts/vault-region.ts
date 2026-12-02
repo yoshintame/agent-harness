@@ -1,8 +1,10 @@
 #!/usr/bin/env bun
-import { spawnSync } from 'node:child_process'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
-import { parseArgs } from 'node:util'
+import { EXIT_USAGE, fail, parseCli, usageError } from './lib/cli.ts'
+import { git, nonEmptyLines, nulFields } from './lib/git.ts'
+import { bullets, cell, EMPTY, table, truncate } from './lib/md.ts'
+import { localDateTime, localIso } from './lib/time.ts'
 
 interface VtBacklink {
   note: VtNote
@@ -25,6 +27,7 @@ interface VtModule {
 }
 
 type Dir = 'anchor' | 'out' | 'back' | 'grep'
+const DIR_ORDER: readonly Dir[] = ['anchor', 'out', 'back', 'grep']
 interface Entry {
   note: VtNote
   hop: number | null
@@ -47,56 +50,34 @@ interface Row {
   updated: number
   state: GitState
 }
-
-const statusOrder = [
-  'superseded',
-  'deprecated',
-  'obsolete',
-  'draft',
-  'open',
-  'in-progress',
-]
-const usage =
-  'usage: vault-region.ts --vault <abs vault root> <anchor> [<anchor>…] [--hops N] [--grep <regex>]…'
-
-function fail(message: string, code = 2): never {
-  process.stderr.write(`${message}\n`)
-  process.exit(code)
+interface GitInfo {
+  top: string
+  prefix: string
+  branch: string
+  head: string
+}
+interface Report {
+  anchors: readonly string[]
+  root: string
+  git: GitInfo | null
+  snapshot: number
+  hops: number
+  grep: readonly string[]
+  region: ReadonlyMap<string, Entry>
+  vaultSize: number
+  rows: Row[]
 }
 
-function git(cwd: string, args: string[]): string | null {
-  const result = spawnSync('git', ['-C', cwd, '-c', 'core.quotePath=false', ...args], {
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-    env: { ...process.env, GIT_LITERAL_PATHSPECS: '1' },
-  })
-  return result.status === 0 ? result.stdout : null
-}
-
-function pad(n: number): string {
-  return String(n).padStart(2, '0')
-}
-
-function localDateTime(ms: number): string {
-  const d = new Date(ms)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-function localIso(ms: number): string {
-  const d = new Date(ms)
-  const off = -d.getTimezoneOffset()
-  const sign = off >= 0 ? '+' : '-'
-  const abs = Math.abs(off)
-  return `${localDateTime(ms).replace(' ', 'T')}:${pad(d.getSeconds())}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
-}
-
-function cell(value: string): string {
-  return value.replaceAll('|', '\\|').replaceAll('\n', ' ')
-}
-
-function truncate(value: string, max: number): string {
-  return value.length <= max ? value : `${value.slice(0, max - 1)}…`
-}
+const PROG = 'vault-region'
+const USAGE = 'usage: vault-region.ts --vault <abs vault root> <anchor> [<anchor>…] [--hops N] [--grep <regex>]…'
+const STATUS_ORDER = ['superseded', 'deprecated', 'obsolete', 'draft', 'open', 'in-progress']
+const LOG_PATHS_PER_CALL = 500
+const SUBJECT_MAX = 60
+const CLOSE_MATCHES_MAX = 10
+const NOTES_HEADING = '## Notes'
+const STATUS_HEADING = '## Status flags'
+const DIRTY_HEADING = '## Dirty'
+const DIRTY_STATES: ReadonlySet<GitState> = new Set(['modified', 'untracked', 'no-commit'])
 
 function scalar(value: unknown): string {
   if (value === undefined || value === null) return ''
@@ -104,187 +85,80 @@ function scalar(value: unknown): string {
   return String(value)
 }
 
-function levenshtein(a: string, b: string): number {
-  const prev = Array.from({ length: b.length + 1 }, (_, i) => i)
-  for (let i = 1; i <= a.length; i++) {
-    let diag = prev[0]!
-    prev[0] = i
-    for (let j = 1; j <= b.length; j++) {
-      const tmp = prev[j]!
-      prev[j] = Math.min(prev[j]! + 1, prev[j - 1]! + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1))
-      diag = tmp
-    }
-  }
-  return prev[b.length]!
-}
-
 function closeMatches(query: string, notes: readonly VtNote[]): string[] {
   const q = query.toLowerCase()
   return notes
-    .map((n) => {
+    .filter((n) => {
       const base = n.basename.toLowerCase()
-      const score = base.includes(q) || q.includes(base) ? 0 : levenshtein(q, base)
-      return { path: n.path, score }
+      return base.includes(q) || q.includes(base)
     })
-    .filter((m) => m.score <= Math.max(3, Math.floor(q.length / 3)))
-    .sort((a, b) => a.score - b.score || a.path.localeCompare(b.path))
-    .slice(0, 10)
-    .map((m) => m.path)
+    .map((n) => n.path)
+    .sort()
+    .slice(0, CLOSE_MATCHES_MAX)
 }
 
-function resolveAnchor(raw: string, root: string, notes: readonly VtNote[]): VtNote[] | string {
-  let query = raw
-  if (isAbsolute(query)) query = relative(root, query)
-  query = query.replace(/^\.\//, '')
+function resolveAnchor(raw: string, root: string, notes: readonly VtNote[]): VtNote | string {
+  const query = (isAbsolute(raw) ? relative(root, raw) : raw).replace(/^\.\//, '')
   const withExt = query.endsWith('.md') ? query : `${query}.md`
   const byPath = notes.find((n) => n.path === withExt)
-  if (byPath) return [byPath]
+  if (byPath) return byPath
   const base = withExt.slice(0, -3).split('/').pop()!
   const byBase = notes.filter((n) => n.basename === base)
-  if (byBase.length === 1) return byBase
-  if (byBase.length > 1) {
-    return `ambiguous anchor "${raw}", candidates:\n${byBase.map((n) => `  ${n.path}`).join('\n')}`
-  }
+  if (byBase.length === 1) return byBase[0]!
+  if (byBase.length > 1) return `ambiguous anchor "${raw}", candidates:\n${byBase.map((n) => `  ${n.path}`).join('\n')}`
   const close = closeMatches(base, notes)
   return `unknown anchor "${raw}"${close.length > 0 ? `, close matches:\n${close.map((p) => `  ${p}`).join('\n')}` : ''}`
 }
 
-function lastCommits(top: string, prefix: string, paths: string[]): Map<string, Commit> {
-  const found = new Map<string, Commit>()
-  const chunkSize = 500
-  for (let i = 0; i < paths.length; i += chunkSize) {
-    const chunk = paths.slice(i, i + chunkSize).map((p) => prefix + p)
-    const out = git(top, [
-      'log',
-      '--format=%x01%cs%x09%h%x09%cI%x09%s',
-      '--name-only',
-      '--no-renames',
-      '--',
-      ...chunk,
-    ])
-    if (out === null) continue
-    const wanted = new Set(chunk)
-    let current: Commit | null = null
-    for (const line of out.split('\n')) {
-      if (line.startsWith('\x01')) {
-        const [date, hash, iso, ...subject] = line.slice(1).split('\t')
-        current = { date: date!, hash: hash!, iso: iso!, subject: subject.join('\t') }
-        continue
-      }
-      if (line === '' || current === null || !wanted.has(line)) continue
-      const rel = line.slice(prefix.length)
-      if (!found.has(rel)) found.set(rel, current)
+function linkGraph(notes: readonly VtNote[]) {
+  const out = new Map<string, Set<string>>()
+  const back = new Map<string, Set<string>>()
+  const add = (map: Map<string, Set<string>>, from: string, to: string) => {
+    const set = map.get(from) ?? new Set<string>()
+    set.add(to)
+    map.set(from, set)
+  }
+  for (const note of notes) {
+    for (const link of note.backlinks()) {
+      if (link.field === 'body' || link.note.path === note.path) continue
+      add(out, link.note.path, note.path)
+      add(back, note.path, link.note.path)
     }
   }
-  return found
+  return { out, back }
 }
 
-function dirtyStates(top: string, prefix: string): Map<string, GitState> {
-  const out = git(top, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', prefix === '' ? '.' : prefix])
-  const states = new Map<string, GitState>()
-  if (out === null) return states
-  const parts = out.split('\0')
-  for (let i = 0; i < parts.length; i++) {
-    const item = parts[i]!
-    if (item.length < 4) continue
-    const xy = item.slice(0, 2)
-    const path = item.slice(3)
-    if (xy[0] === 'R' || xy[0] === 'C') i++
-    if (!path.startsWith(prefix)) continue
-    states.set(path.slice(prefix.length), xy === '??' ? 'untracked' : 'modified')
+function walkRegion(anchors: readonly VtNote[], notes: readonly VtNote[], hops: number): Map<string, Entry> {
+  const byPath = new Map(notes.map((n) => [n.path, n]))
+  const { out, back } = linkGraph(notes)
+  const region = new Map<string, Entry>()
+  let frontier: string[] = []
+  for (const anchor of anchors) {
+    if (region.has(anchor.path)) continue
+    region.set(anchor.path, { note: anchor, hop: 0, dirs: new Set(['anchor']) })
+    frontier.push(anchor.path)
   }
-  return states
-}
-
-const { values, positionals } = parseArgs({
-  args: process.argv.slice(2),
-  allowPositionals: true,
-  options: {
-    vault: { type: 'string' },
-    hops: { type: 'string', default: '1' },
-    grep: { type: 'string', multiple: true, default: [] },
-    help: { type: 'boolean', short: 'h' },
-  },
-})
-
-if (values.help) {
-  process.stdout.write(`${usage}\n`)
-  process.exit(0)
-}
-if (!values.vault) fail(`--vault is required\n${usage}`)
-if (positionals.length === 0) fail(`at least one anchor is required\n${usage}`)
-const hops = Number(values.hops)
-if (!Number.isInteger(hops) || hops < 0) fail(`--hops must be a non-negative integer, got "${values.hops}"`)
-let patterns: RegExp[]
-try {
-  patterns = values.grep.map((p) => new RegExp(p, 'i'))
-} catch (error) {
-  fail(`invalid --grep regex: ${(error as Error).message}`)
-}
-
-const root = resolve(values.vault)
-if (!existsSync(root) || !statSync(root).isDirectory()) fail(`vault root not found: ${root}`)
-
-let modulePath: string
-try {
-  modulePath = Bun.resolveSync('vault-types', root)
-} catch {
-  fail(`vault-types is not installed for ${root} (expected node_modules/vault-types)`)
-}
-const vt = (await import(modulePath)) as VtModule
-const vault = await vt.openVault({ root })
-const notes = vault.findMany({ where: {} })
-
-const anchors: VtNote[] = []
-for (const raw of positionals) {
-  const resolved = resolveAnchor(raw, root, notes)
-  if (typeof resolved === 'string') {
-    vault.close()
-    fail(resolved, 1)
-  }
-  anchors.push(...resolved)
-}
-
-const out = new Map<string, Set<string>>()
-const back = new Map<string, Set<string>>()
-const byPath = new Map<string, VtNote>()
-for (const note of notes) {
-  byPath.set(note.path, note)
-  for (const link of note.backlinks()) {
-    if (link.field === 'body' || link.note.path === note.path) continue
-    if (!out.has(link.note.path)) out.set(link.note.path, new Set())
-    out.get(link.note.path)!.add(note.path)
-    if (!back.has(note.path)) back.set(note.path, new Set())
-    back.get(note.path)!.add(link.note.path)
-  }
-}
-
-const region = new Map<string, Entry>()
-let frontier: string[] = []
-for (const anchor of anchors) {
-  if (region.has(anchor.path)) continue
-  region.set(anchor.path, { note: anchor, hop: 0, dirs: new Set(['anchor']) })
-  frontier.push(anchor.path)
-}
-for (let hop = 1; hop <= hops && frontier.length > 0; hop++) {
-  const next: string[] = []
-  for (const from of frontier) {
-    for (const [dir, edges] of [['out', out], ['back', back]] as const) {
-      for (const to of edges.get(from) ?? []) {
-        const existing = region.get(to)
-        if (existing === undefined) {
-          region.set(to, { note: byPath.get(to)!, hop, dirs: new Set([dir]) })
-          next.push(to)
-        } else if (existing.hop === hop) {
-          existing.dirs.add(dir)
+  for (let hop = 1; hop <= hops && frontier.length > 0; hop++) {
+    const next: string[] = []
+    for (const from of frontier) {
+      for (const [dir, edges] of [['out', out], ['back', back]] as const) {
+        for (const to of edges.get(from) ?? []) {
+          const existing = region.get(to)
+          if (existing === undefined) {
+            region.set(to, { note: byPath.get(to)!, hop, dirs: new Set([dir]) })
+            next.push(to)
+          } else if (existing.hop === hop) {
+            existing.dirs.add(dir)
+          }
         }
       }
     }
+    frontier = next
   }
-  frontier = next
+  return region
 }
 
-if (patterns.length > 0) {
+async function addGrepHits(region: Map<string, Entry>, notes: readonly VtNote[], patterns: readonly RegExp[]) {
   const matches = await Promise.all(
     notes.map(async (note) => {
       if (patterns.some((p) => p.test(note.path))) return true
@@ -300,88 +174,225 @@ if (patterns.length > 0) {
   })
 }
 
-const top = git(root, ['rev-parse', '--show-toplevel'])?.trim() ?? null
-const prefix = top === null ? '' : (git(root, ['rev-parse', '--show-prefix'])?.trim() ?? '')
-const paths = [...region.keys()].sort()
-const commits = top === null ? new Map<string, Commit>() : lastCommits(top, prefix, paths)
-const dirty = top === null ? new Map<string, GitState>() : dirtyStates(top, prefix)
+async function gitInfo(root: string): Promise<GitInfo | null> {
+  const top = await git(root, 'rev-parse', '--show-toplevel')
+  if (top === '') return null
+  const [prefix, branch, head] = await Promise.all([
+    git(root, 'rev-parse', '--show-prefix'),
+    git(top, 'rev-parse', '--abbrev-ref', 'HEAD'),
+    git(top, 'log', '-1', '--format=%h %cI %s'),
+  ])
+  return { top, prefix, branch: branch || '?', head: head || '(no commits)' }
+}
 
-const rows: Row[] = paths.map((path) => {
-  const entry = region.get(path)!
-  const mtime = statSync(join(root, path)).mtimeMs
-  const commit = commits.get(path) ?? null
-  const commitMs = commit ? Date.parse(commit.iso) : 0
-  const state: GitState =
-    top === null ? 'no-git' : (dirty.get(path) ?? (commit === null ? 'no-commit' : 'clean'))
-  const dirs = (['anchor', 'out', 'back', 'grep'] as const).filter((d) => entry.dirs.has(d))
-  return {
-    path,
-    type: scalar(entry.note.type),
-    status: scalar(entry.note.data['status']),
-    hop: `${entry.hop ?? '-'} ${dirs.join('+')}`,
-    commit,
-    mtime,
-    updated: Math.max(commitMs, mtime),
-    state,
+async function lastCommits(info: GitInfo, paths: readonly string[]): Promise<Map<string, Commit>> {
+  const chunks: string[][] = []
+  for (let i = 0; i < paths.length; i += LOG_PATHS_PER_CALL) {
+    chunks.push(paths.slice(i, i + LOG_PATHS_PER_CALL).map((p) => info.prefix + p))
+  }
+  const outputs = await Promise.all(
+    chunks.map((chunk) =>
+      git(info.top, 'log', '--format=%x01%cs%x09%h%x09%cI%x09%s', '--name-only', '--no-renames', '--', ...chunk),
+    ),
+  )
+  const found = new Map<string, Commit>()
+  outputs.forEach((out, i) => {
+    const wanted = new Set(chunks[i])
+    let current: Commit | null = null
+    for (const line of nonEmptyLines(out)) {
+      if (line.startsWith('\x01')) {
+        const [date, hash, iso, ...subject] = line.slice(1).split('\t')
+        current = { date: date!, hash: hash!, iso: iso!, subject: subject.join('\t') }
+        continue
+      }
+      if (current === null || !wanted.has(line)) continue
+      const rel = line.slice(info.prefix.length)
+      if (!found.has(rel)) found.set(rel, current)
+    }
+  })
+  return found
+}
+
+async function dirtyStates(info: GitInfo): Promise<Map<string, GitState>> {
+  const out = await git(
+    info.top,
+    'status',
+    '--porcelain=v1',
+    '-z',
+    '--untracked-files=all',
+    '--',
+    info.prefix === '' ? '.' : info.prefix,
+  )
+  const states = new Map<string, GitState>()
+  const parts = nulFields(out)
+  for (let i = 0; i < parts.length; i++) {
+    const item = parts[i]!
+    if (item.length < 4) continue
+    const xy = item.slice(0, 2)
+    const path = item.slice(3)
+    if (xy[0] === 'R' || xy[0] === 'C') i++
+    if (!path.startsWith(info.prefix)) continue
+    states.set(path.slice(info.prefix.length), xy === '??' ? 'untracked' : 'modified')
+  }
+  return states
+}
+
+async function buildRows(root: string, region: ReadonlyMap<string, Entry>, info: GitInfo | null): Promise<Row[]> {
+  const paths = [...region.keys()].sort()
+  const [commits, dirty] =
+    info === null
+      ? [new Map<string, Commit>(), new Map<string, GitState>()]
+      : await Promise.all([lastCommits(info, paths), dirtyStates(info)])
+  const rows = paths.map((path): Row => {
+    const entry = region.get(path)!
+    const mtime = statSync(join(root, path)).mtimeMs
+    const commit = commits.get(path) ?? null
+    const commitMs = commit ? Date.parse(commit.iso) : 0
+    const state: GitState = info === null ? 'no-git' : (dirty.get(path) ?? (commit === null ? 'no-commit' : 'clean'))
+    return {
+      path,
+      type: scalar(entry.note.type),
+      status: scalar(entry.note.data['status']),
+      hop: `${entry.hop ?? '-'} ${DIR_ORDER.filter((d) => entry.dirs.has(d)).join('+')}`,
+      commit,
+      mtime,
+      updated: Math.max(commitMs, mtime),
+      state,
+    }
+  })
+  return rows.sort((a, b) => b.updated - a.updated || a.path.localeCompare(b.path))
+}
+
+function statusRank(status: string): number {
+  const i = STATUS_ORDER.indexOf(status.toLowerCase())
+  return i === -1 ? STATUS_ORDER.length : i
+}
+
+function renderHeader(r: Report): string[] {
+  const count = (pred: (e: Entry) => boolean) => [...r.region.values()].filter(pred).length
+  const hopCounts = Array.from({ length: r.hops }, (_, i) => `, hop${i + 1} ${count((e) => e.hop === i + 1)}`).join('')
+  const grepOnly = r.grep.length > 0 ? `, grep-only ${count((e) => e.hop === null)}` : ''
+  const lines = [`# Vault region: ${r.anchors.join(', ')}`, '', `- vault: ${r.root}`]
+  if (r.git === null) lines.push('- git: not a git repository')
+  else {
+    lines.push(`- git: ${realpathSync(r.git.top)} (vault prefix: ${r.git.prefix === '' ? '.' : r.git.prefix})`)
+    lines.push(`- HEAD: ${r.git.branch} ${r.git.head}`)
+  }
+  lines.push(`- snapshot: ${localIso(r.snapshot)}`)
+  lines.push(`- notes: ${r.region.size} (anchors ${count((e) => e.hop === 0)}${hopCounts}${grepOnly}) of ${r.vaultSize} in vault`)
+  lines.push(
+    `- params: hops ${r.hops}, frontmatter links only${r.grep.length > 0 ? `, grep ${r.grep.map((g) => `/${g}/i`).join(' ')}` : ''}`,
+  )
+  return lines
+}
+
+function renderNotes(rows: readonly Row[]): string[] {
+  return [
+    NOTES_HEADING,
+    '',
+    ...table(
+      ['updated', 'path', 'type', 'status', 'hop/dir', 'last commit', 'subject', 'git'],
+      rows.map((r) => [
+        localDateTime(r.updated),
+        cell(r.path),
+        cell(r.type),
+        cell(r.status),
+        r.hop,
+        r.commit ? `${r.commit.date} ${r.commit.hash}` : '-',
+        r.commit ? cell(truncate(r.commit.subject, SUBJECT_MAX)) : '-',
+        r.state === 'clean' ? '' : r.state,
+      ]),
+    ),
+  ]
+}
+
+function renderStatusFlags(rows: readonly Row[]): string[] {
+  const groups = Map.groupBy(
+    rows.filter((r) => r.status !== ''),
+    (r) => r.status,
+  )
+  const statuses = [...groups.keys()].sort((a, b) => statusRank(a) - statusRank(b) || a.localeCompare(b))
+  if (statuses.length === 0) return [STATUS_HEADING, '', EMPTY]
+  return [
+    STATUS_HEADING,
+    '',
+    ...statuses.flatMap((status, i) => {
+      const group = groups.get(status)!
+      return [
+        ...(i > 0 ? [''] : []),
+        `### ${status} (${group.length})`,
+        '',
+        ...group.map((r) => `- ${r.path} (${r.type || '-'}, ${localDateTime(r.updated)})`),
+      ]
+    }),
+  ]
+}
+
+function renderDirty(r: Report): string[] {
+  if (r.git === null) return [DIRTY_HEADING, '', '(not a git repository)']
+  const dirty = r.rows.filter((row) => DIRTY_STATES.has(row.state))
+  return [DIRTY_HEADING, '', ...bullets(dirty.map((row) => `${row.state}: ${row.path} (mtime ${localDateTime(row.mtime)})`))]
+}
+
+function render(r: Report): string {
+  const sections = [renderHeader(r), renderNotes(r.rows), renderStatusFlags(r.rows), renderDirty(r)]
+  return `${sections.map((s) => s.join('\n')).join('\n\n')}\n`
+}
+
+const { values, positionals } = parseCli(PROG, USAGE, {
+  vault: { type: 'string' },
+  hops: { type: 'string', default: '1' },
+  grep: { type: 'string', multiple: true, default: [] },
+})
+
+if (!values.vault) usageError(PROG, '--vault is required', USAGE)
+if (positionals.length === 0) usageError(PROG, 'at least one anchor is required', USAGE)
+const hops = Number(values.hops)
+if (!Number.isInteger(hops) || hops < 0) usageError(PROG, `--hops must be a non-negative integer, got "${values.hops}"`, USAGE)
+const patterns = values.grep.map((p) => {
+  try {
+    return new RegExp(p, 'i')
+  } catch (error) {
+    return usageError(PROG, `invalid --grep regex: ${(error as Error).message}`, USAGE)
   }
 })
-rows.sort((a, b) => b.updated - a.updated || a.path.localeCompare(b.path))
+
+const root = resolve(values.vault)
+if (!existsSync(root) || !statSync(root).isDirectory()) fail(PROG, `vault root not found: ${root}`, EXIT_USAGE)
+
+let modulePath: string
+try {
+  modulePath = Bun.resolveSync('vault-types', root)
+} catch {
+  fail(PROG, `vault-types is not installed for ${root} (expected node_modules/vault-types)`, EXIT_USAGE)
+}
+const vt = (await import(modulePath)) as VtModule
+const vault = await vt.openVault({ root })
+const notes = vault.findMany({ where: {} })
+
+const anchors = positionals.map((raw) => {
+  const resolved = resolveAnchor(raw, root, notes)
+  if (typeof resolved !== 'string') return resolved
+  vault.close()
+  return fail(PROG, resolved)
+})
+
+const region = walkRegion(anchors, notes, hops)
+if (patterns.length > 0) await addGrepHits(region, notes, patterns)
+const info = await gitInfo(root)
+const rows = await buildRows(root, region, info)
 vault.close()
 
-const lines: string[] = []
-const snapshot = Date.now()
-const count = (pred: (e: Entry) => boolean) => [...region.values()].filter(pred).length
-lines.push(`# Vault region: ${positionals.join(', ')}`, '')
-lines.push(`- vault: ${root}`)
-if (top === null) {
-  lines.push('- git: not a git repository')
-} else {
-  const branch = git(top, ['rev-parse', '--abbrev-ref', 'HEAD'])?.trim() ?? '?'
-  const head = git(top, ['log', '-1', '--format=%h %cI %s'])?.trim() ?? '(no commits)'
-  lines.push(`- git: ${realpathSync(top)} (vault prefix: ${prefix === '' ? '.' : prefix})`)
-  lines.push(`- HEAD: ${branch} ${head}`)
-}
-lines.push(`- snapshot: ${localIso(snapshot)}`)
-const hopCounts = Array.from({ length: hops }, (_, i) => `hop${i + 1} ${count((e) => e.hop === i + 1)}`)
-const grepOnly = count((e) => e.hop === null)
-lines.push(
-  `- notes: ${region.size} (anchors ${count((e) => e.hop === 0)}${hopCounts.map((h) => `, ${h}`).join('')}${patterns.length > 0 ? `, grep-only ${grepOnly}` : ''}) of ${notes.length} in vault`,
+process.stdout.write(
+  render({
+    anchors: positionals,
+    root,
+    git: info,
+    snapshot: Date.now(),
+    hops,
+    grep: values.grep,
+    region,
+    vaultSize: notes.length,
+    rows,
+  }),
 )
-lines.push(`- params: hops ${hops}, frontmatter links only${patterns.length > 0 ? `, grep ${values.grep.map((g) => `/${g}/i`).join(' ')}` : ''}`)
-lines.push('', '## Notes', '')
-lines.push('| updated | path | type | status | hop/dir | last commit | subject | git |')
-lines.push('|---|---|---|---|---|---|---|---|')
-for (const r of rows) {
-  lines.push(
-    `| ${localDateTime(r.updated)} | ${cell(r.path)} | ${cell(r.type)} | ${cell(r.status)} | ${r.hop} | ${r.commit ? `${r.commit.date} ${r.commit.hash}` : '-'} | ${r.commit ? cell(truncate(r.commit.subject, 60)) : '-'} | ${r.state === 'clean' ? '' : r.state} |`,
-  )
-}
-
-const groups = new Map<string, Row[]>()
-for (const r of rows) {
-  if (r.status === '') continue
-  if (!groups.has(r.status)) groups.set(r.status, [])
-  groups.get(r.status)!.push(r)
-}
-const rank = (s: string) => {
-  const i = statusOrder.indexOf(s.toLowerCase())
-  return i === -1 ? statusOrder.length : i
-}
-const statuses = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-lines.push('', '## Status flags', '')
-if (statuses.length === 0) lines.push('(no notes with a status)')
-for (const status of statuses) {
-  const group = groups.get(status)!
-  lines.push(`### ${status} (${group.length})`, '')
-  for (const r of group) lines.push(`- ${r.path} (${r.type || '-'}, ${localDateTime(r.updated)})`)
-  lines.push('')
-}
-if (statuses.length > 0) lines.pop()
-
-const dirtyRows = rows.filter((r) => r.state === 'modified' || r.state === 'untracked' || r.state === 'no-commit')
-lines.push('', '## Dirty', '')
-if (top === null) lines.push('(not a git repository)')
-else if (dirtyRows.length === 0) lines.push('(none)')
-for (const r of dirtyRows) lines.push(`- ${r.state}: ${r.path} (mtime ${localDateTime(r.mtime)})`)
-
-process.stdout.write(`${lines.join('\n')}\n`)

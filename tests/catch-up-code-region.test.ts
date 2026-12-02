@@ -197,7 +197,7 @@ test('local default branch that is behind origin is compared against origin, not
   const { out } = run('--match', 'SD-3', repo)
   expect(section(out, 'app', 'Freshness')[2]).toBe('- local main vs origin/main: ahead 0, behind 1')
   expect(section(out, 'app', 'Freshness')[3]).toBe('- unpushed on local main: none')
-  expect(section(out, 'app', 'Branches')[2]).toEndWith('| +0 -0 | yes (merged) | local only |  |')
+  expect(section(out, 'app', 'Branches')[2]).toEndWith('| +0 -0 | no own commits | local only |  |')
 })
 
 test('worktrees report dirt and landing, and off-topic ones are listed outside the match', () => {
@@ -229,7 +229,7 @@ test('worktrees report dirt and landing, and off-topic ones are listed outside t
     '| path | branch | in match | changed | untracked | landed |',
     '|---|---|---|---|---|---|',
     `| ${paseo} | pickup-sd-4-work | yes | 1 | 1 | no (cherry +1/1), +1 |`,
-    `| ${repo} | main | no | 0 | 1 | yes (merged) |`,
+    `| ${repo} | main | no | 0 | 1 | no own commits |`,
     `| ${other} | chore/unrelated | no | 0 | 0 | no (cherry +1/1), +1 |`,
   ])
   expect(section(out, 'app', 'Stash')).toEqual([`- stash@{0} ${localDate(0)} On main: SD-4 half-done idea`])
@@ -287,4 +287,92 @@ test('bad input fails with a usage error and a missing repo is reported per repo
   const { code, out } = run('--match', 'x', join(root, 'nope'), repo)
   expect(code).toBe(0)
   expect(attention(out)).toEqual(['- nope: path does not exist'])
+})
+
+test('a branch that only changes a non-ASCII file name is not mistaken for landed content', () => {
+  git('switch', '-q', '-c', 'feature/SD-7-notes')
+  const tip = commit({ 'заметка.md': 'черновик\n' }, 'SD-7 note', 4)
+  git('switch', '-q', 'main')
+
+  const { out } = run('--match', 'SD-7', repo)
+  expect(section(out, 'app', 'Branches')[2]).toBe(
+    `| feature/SD-7-notes | ${localDate(4)} ${short(tip)} SD-7 note | +1 -0 | no (cherry +1/1) | local only |  |`,
+  )
+  expect(attention(out)).toEqual([
+    `- app: branch \`feature/SD-7-notes\` not landed — 1 ahead of origin/main, last commit ${localDate(4)} (4d ago), local only`,
+  ])
+})
+
+test('a merged local branch whose origin copy got a new commit is reported from the unmerged tip', () => {
+  git('switch', '-q', '-c', 'feature/SD-8')
+  commit({ 'c.txt': 'c1\n' }, 'SD-8 first', 9)
+  git('push', '-q', '-u', 'origin', 'feature/SD-8')
+  git('switch', '-q', 'main')
+  git('merge', '-q', '--no-ff', '-m', 'merge SD-8', 'feature/SD-8')
+  git('push', '-q', 'origin', 'main')
+  const other = join(root, 'other')
+  gitIn(root, ['clone', '-q', '-b', 'feature/SD-8', origin, other])
+  const late = commitIn(other, { 'c.txt': 'c2\n' }, 'SD-8 late fix', 3)
+  gitIn(other, ['push', '-q', 'origin', 'feature/SD-8'])
+  git('fetch', '-q')
+
+  const { out } = run('--match', 'SD-8', repo)
+  expect(section(out, 'app', 'Branches')[2]).toBe(
+    `| feature/SD-8 | ${localDate(3)} ${short(late)} SD-8 late fix | +1 -1 | no (cherry +1/1) | local behind 1 |  |`,
+  )
+  expect(attention(out)).toEqual([
+    `- app: branch \`feature/SD-8\` not landed — 1 ahead of origin/main, last commit ${localDate(3)} (3d ago), local behind 1`,
+  ])
+})
+
+test('a branch without own commits is not called merged, and a dirty worktree blocks its cleanup line', () => {
+  git('switch', '-q', '-c', 'feature/SD-9-empty')
+  git('switch', '-q', '-c', 'feature/SD-9-merged', 'main')
+  commit({ 'c.txt': 'c1\n' }, 'SD-9 merged work', 7)
+  git('switch', '-q', 'main')
+  git('merge', '-q', '--no-ff', '-m', 'merge SD-9', 'feature/SD-9-merged')
+  git('push', '-q', 'origin', 'main')
+  git('branch', 'feature/SD-9-idle', 'main~1')
+  const wt = join(root, '.local', 'share', 'worktrees', 'app', 'feature-SD-9-empty')
+  git('worktree', 'add', '-q', wt, 'feature/SD-9-empty')
+  writeFileSync(join(wt, 'a.txt'), 'wip\n')
+
+  const { out } = run('--match', 'SD-9', repo)
+  expect(section(out, 'app', 'Branches').slice(2).map((l) => l.split(' | ').slice(3).join(' | '))).toEqual([
+    'yes (merged) | local only |  |',
+    `no own commits | local only | ${wt} |`,
+    'no own commits | local only |  |',
+  ])
+  expect(attention(out)).toEqual([
+    '- app: cleanup candidate — branch `feature/SD-9-merged` landed (merged), still present locally',
+    '- app: cleanup candidate — branch `feature/SD-9-idle` has no own commits (at or behind origin/main), still present locally',
+    `- app: dirty worktree ${wt} (feature/SD-9-empty) — 1 changed, 0 untracked`,
+  ])
+})
+
+test('a dangling origin/HEAD falls back to an existing default branch', () => {
+  git('switch', '-q', '-c', 'feature/SD-10')
+  commit({ 'c.txt': 'c1\n' }, 'SD-10 work', 4)
+  git('switch', '-q', 'main')
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/pruned')
+
+  const { out } = run('--match', 'SD-10', repo)
+  expect(section(out, 'app', 'Freshness')[1]).toBe('- default branch: main')
+  expect(section(out, 'app', 'Branches')[2]).toEndWith('| +1 -0 | no (cherry +1/1) | local only |  |')
+})
+
+test('an orphan worktree dir with a relative gitdir is still recognised', () => {
+  git('switch', '-q', '-c', 'feature/SD-11')
+  git('switch', '-q', 'main')
+  const orphan = join(root, '.local', 'share', 'worktrees', 'app', 'feature-SD-11')
+  git('-c', 'worktree.useRelativePaths=true', 'worktree', 'add', '-q', orphan, 'feature/SD-11')
+  expect(readFileSync(join(orphan, '.git'), 'utf8')).toStartWith('gitdir: ../')
+  rmSync(join(repo, '.git', 'worktrees', 'feature-SD-11'), { recursive: true, force: true })
+
+  const { out } = run('--match', 'SD-11', repo)
+  expect(section(out, 'app', 'Worktrees')).toEqual([
+    '| path | branch | in match | changed | untracked | landed |',
+    '|---|---|---|---|---|---|',
+    `| ${orphan} | (unregistered) | yes | 0 | 0 | orphan dir: gitdir gone |`,
+  ])
 })

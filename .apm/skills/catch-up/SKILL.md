@@ -29,7 +29,7 @@ bun <skill-dir>/scripts/session-region.ts <substr>… --exclude <uuid текущ
 | файл | читать | пропускать |
 |---|---|---|
 | `catch-up-code.md` | `## Needs attention`: невлитые ветки, незапушенные коммиты на default-ветках, dirty-воркдеревья, кандидаты на чистку | `Outside the match` — не по теме |
-| `catch-up-sessions.md` | `## 2. Handoff chains` (OPEN) и `## 4. Unfinished` | peripheral-сессии |
+| `catch-up-sessions.md` | `## 2. Handoff chains` (OPEN, UNKNOWN) и `## 4. Unfinished` | peripheral-сессии |
 | `catch-up-vault.md` | сам не читай, отдай агенту на шаге 3 | |
 
 Второй прогон сессий — по каждой невлитой ветке из `Needs attention`:
@@ -50,9 +50,9 @@ bun <skill-dir>/scripts/session-region.ts <substr>… --branch <ветка> [--b
 
 Каждая единица из `Needs attention` и каждая OPEN-цепочка — одна строка: что, чья сессия (uuid, имя, статус), на чём остановилась, почему, что сделать. Причину бери из `last speaker` и выдержки последнего ответа в `Unfinished`: `assistant (waiting on the user)` значит «закончила и ждала команды», а не «брошена».
 
-Ветка без владельца в `Branch owners` — пиши «сессия не найдена», не угадывай.
+Ветка с `owner: not found` в `Branch owners` — пиши «сессия не найдена», не угадывай: сессии из `weak mentions only` ветку только упоминали.
 
-Запрещено обобщение «все сессии закрыты», пока в `Handoff chains` есть OPEN.
+Запрещено обобщение «все сессии закрыты», пока в `Handoff chains` есть OPEN или UNKNOWN. UNKNOWN — цепочка кончается codex-сессией, её статус скрипт не видит.
 
 ## Отчёт
 
