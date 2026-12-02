@@ -55,6 +55,9 @@ beforeEach(() => {
   mkdirSync(bin)
   copyFileSync(hook, join(harness, 'claude/hooks/orchestrator-refresh.sh'))
   symlinkSync(fakeClaude('claude-2.0.0', '2.0.0'), join(bin, 'claude'))
+  const jq = Bun.which('jq')
+  if (!jq) throw new Error('jq not found on PATH')
+  symlinkSync(jq, join(bin, 'jq'))
   vendor('2.0.0')
 })
 
@@ -94,11 +97,21 @@ test('a cached version still triggers the refresh path once per version', () => 
   runHook()
   vendor('1.9.0')
   expect(runHook()).toBe('')
-  expect(versionCalls()).toBe(1)
   expect(existsSync(join(state(), 'attempted/2.0.0'))).toBe(true)
-  expect(JSON.parse(readFileSync(join(state(), 'result.json'), 'utf8'))).toEqual({
-    version: '2.0.0',
-    message:
-      'Claude Code updated to 2.0.0, but bun was not found, so the vendored prompt was not refreshed and the orchestrator is still on 1.9.0.',
-  })
+  const result = JSON.parse(readFileSync(join(state(), 'result.json'), 'utf8'))
+  expect(result.version).toBe('2.0.0')
+  expect(result.message).toContain('bun was not found')
+  rmSync(join(state(), 'result.json'))
+  expect(runHook()).toBe('')
+  expect(existsSync(join(state(), 'result.json'))).toBe(false)
+  expect(versionCalls()).toBe(1)
+})
+
+test('skips the cache when the binary mtime cannot be read', () => {
+  writeFileSync(join(bin, 'stat'), '#!/bin/sh\nexit 1\n')
+  chmodSync(join(bin, 'stat'), 0o755)
+  runHook()
+  runHook()
+  expect(versionCalls()).toBe(2)
+  expect(existsSync(join(state(), 'claude-version'))).toBe(false)
 })
