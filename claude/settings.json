@@ -185,6 +185,10 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/chrome-devtools-unsandbox.sh"
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/op-secret-guard.sh"
           }
         ]
       },
@@ -195,6 +199,15 @@
             "type": "command",
             "command": "$HOME/.claude/hooks/cross-repo-claude-md.sh",
             "timeout": 5000
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/op-secret-guard.sh"
           }
         ]
       }

@@ -22,3 +22,7 @@ command = "shared/hooks/restic-lock-guard.sh"
 [[hooks.PreToolUse.hooks]]
 type = "command"
 command = "shared/hooks/git-clone-layout.sh"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "shared/hooks/op-secret-guard.sh"
