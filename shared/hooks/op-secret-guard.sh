@@ -47,7 +47,10 @@ done
 
 [[ "$tool" != "Read" && "$tool" != "Grep" ]] || exit 0
 
-op_re='(^|[;&|`(])[[:space:]]*((then|do|else)[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*op[[:space:]]+'
+lead='(if|elif|while|until|then|do|else|!|\{)'
+wrapper='(sudo|env|command|exec|time|nohup|nice|timeout|xargs)([[:space:]]+(-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?|[0-9][0-9.]*[smhd]?))*'
+assignment="[A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|'[^']*'|[^[:space:]]*)"
+op_re="(^|[;&|(\`])[[:space:]]*((${lead}|${wrapper}|${assignment})[[:space:]]+)*op[[:space:]]+"
 if ! grep -qE "$op_re" <<<"$cmd"; then
   exit 0
 fi
