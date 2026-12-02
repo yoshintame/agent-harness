@@ -27,8 +27,10 @@ into place through the `agent-harness` nixLink root; the originals live here.
   `instructions/dev-profile.md`, `hooks/` (with `hooks/lib/`), `tools/`.
   There is no global `CLAUDE.md`: orchestrator rules live in its agent,
   executor rules in `general-purpose`.
-- `codex/` — Codex only: `config.toml`, `rules/`, `instructions/AGENTS.md`
-  (linked as `~/.codex/AGENTS.md`).
+- `codex/` — Codex only: `config.toml`, `hooks.toml` (hook list with
+  harness-relative commands, rendered by dotfiles into
+  `/etc/codex/requirements.toml`), `rules/`, `instructions/AGENTS.md` (linked
+  as `~/.codex/AGENTS.md`).
 - `scripts/`, `tests/`, `package.json` — repo-level tooling and tests.
 
 Vendor dirs (`claude/`, `codex/`, `shared/`) sit at the top. A script used by
