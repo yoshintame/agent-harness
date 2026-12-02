@@ -16,12 +16,12 @@ set = { AGENT_ZSH_COMPAT = "1" }
 [sandbox_workspace_write]
 network_access = false
 writable_roots = [
-  "/Users/yoshintame/.dotfiles",
-  "/Users/yoshintame/Development",
-  "/Users/yoshintame/.config",
-  "/Users/yoshintame/Documents",
-  "/Users/yoshintame/.claude",
-  "/Users/yoshintame/.hammerspoon",
+  "~/.dotfiles",
+  "~/Development",
+  "~/.config",
+  "~/Documents",
+  "~/.claude",
+  "~/.hammerspoon",
   "/tmp",
 ]
 
