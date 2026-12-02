@@ -8,7 +8,6 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
-  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -19,11 +18,10 @@ const hook = join(import.meta.dir, '../claude/hooks/orchestrator-refresh.sh')
 let tmp: string
 let harness: string
 let bin: string
-let calls: string
 
 function fakeClaude(name: string, version: string) {
   const path = join(tmp, name)
-  writeFileSync(path, `#!/bin/sh\necho x >> "${calls}"\necho "${version} (Claude Code)"\n`)
+  writeFileSync(path, `#!/bin/sh\necho "${version} (Claude Code)"\n`)
   chmodSync(path, 0o755)
   return path
 }
@@ -41,14 +39,12 @@ function runHook() {
   return result.stdout.toString()
 }
 
-const versionCalls = () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').length - 1 : 0)
 const state = () => join(tmp, 'home/.local/state/orchestrator-refresh')
 
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), 'orchestrator-refresh-hook-test-'))
   harness = join(tmp, 'harness')
   bin = join(tmp, 'bin')
-  calls = join(tmp, 'calls')
   mkdirSync(join(harness, 'claude/hooks'), { recursive: true })
   mkdirSync(join(harness, 'vendor/claude-code'), { recursive: true })
   mkdirSync(join(tmp, 'home'))
@@ -65,36 +61,7 @@ afterEach(() => {
   rmSync(tmp, { force: true, recursive: true })
 })
 
-test('runs claude --version once while the resolved binary and its mtime stay the same', () => {
-  runHook()
-  runHook()
-  runHook()
-  expect(versionCalls()).toBe(1)
-})
-
-test('asks claude again when the binary mtime changes', () => {
-  runHook()
-  const later = new Date(Date.now() + 60_000)
-  utimesSync(join(tmp, 'claude-2.0.0'), later, later)
-  runHook()
-  expect(versionCalls()).toBe(2)
-})
-
-test('asks claude again when the claude link resolves to another binary', () => {
-  const same = new Date('2026-01-01T00:00:00Z')
-  utimesSync(join(tmp, 'claude-2.0.0'), same, same)
-  runHook()
-  rmSync(join(bin, 'claude'))
-  symlinkSync(fakeClaude('claude-2.1.0', '2.1.0'), join(bin, 'claude'))
-  utimesSync(join(tmp, 'claude-2.1.0'), same, same)
-  vendor('2.1.0')
-  runHook()
-  expect(versionCalls()).toBe(2)
-  expect(readFileSync(join(state(), 'claude-version'), 'utf8').split('\n')[1]).toBe('2.1.0')
-})
-
-test('a cached version still triggers the refresh path once per version', () => {
-  runHook()
+test('a new claude version triggers the refresh path once and reports a missing bun', () => {
   vendor('1.9.0')
   expect(runHook()).toBe('')
   expect(existsSync(join(state(), 'attempted/2.0.0'))).toBe(true)
@@ -104,14 +71,9 @@ test('a cached version still triggers the refresh path once per version', () => 
   rmSync(join(state(), 'result.json'))
   expect(runHook()).toBe('')
   expect(existsSync(join(state(), 'result.json'))).toBe(false)
-  expect(versionCalls()).toBe(1)
 })
 
-test('skips the cache when the binary mtime cannot be read', () => {
-  writeFileSync(join(bin, 'stat'), '#!/bin/sh\nexit 1\n')
-  chmodSync(join(bin, 'stat'), 0o755)
-  runHook()
-  runHook()
-  expect(versionCalls()).toBe(2)
-  expect(existsSync(join(state(), 'claude-version'))).toBe(false)
+test('a claude version equal to the vendored one does nothing', () => {
+  expect(runHook()).toBe('')
+  expect(existsSync(join(state(), 'attempted'))).toBe(false)
 })

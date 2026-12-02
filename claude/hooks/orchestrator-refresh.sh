@@ -5,9 +5,7 @@ set -u
 
 cat >/dev/null
 
-resolve() { readlink -f "$1" 2>/dev/null || realpath "$1" 2>/dev/null || printf '%s' "$1"; }
-
-self="$(resolve "$0")"
+self="$(readlink -f "$0" 2>/dev/null || realpath "$0" 2>/dev/null || printf '%s' "$0")"
 harness="$(cd "$(dirname "$self")/../.." 2>/dev/null && pwd)"
 if [ ! -f "$harness/scripts/refresh-orchestrator.ts" ] && [ -n "${AGENT_HARNESS:-}" ]; then
   harness="$AGENT_HARNESS"
@@ -29,26 +27,8 @@ if [ -f "$marker" ] && command -v jq >/dev/null 2>&1; then
   fi
 fi
 
-bin="$(command -v claude 2>/dev/null)"
-[ -n "$bin" ] || exit 0
-resolved="$(resolve "$bin")"
-mtime="$(stat -c %Y "$resolved" 2>/dev/null || stat -f %m "$resolved" 2>/dev/null)"
-key="$resolved $mtime"
-cache="$state/claude-version"
-current=""
-if [ -n "$mtime" ] && [ -f "$cache" ]; then
-  { read -r cached_key; read -r cached_version; } 2>/dev/null < "$cache"
-  [ "${cached_key:-}" != "$key" ] || current="${cached_version:-}"
-fi
-if [ -z "$current" ]; then
-  current="$("$bin" --version 2>/dev/null | awk 'NR == 1 { print $1 }')"
-  [ -n "$current" ] || exit 0
-  if [ -n "$mtime" ]; then
-    mkdir -p "$state" 2>/dev/null &&
-      printf '%s\n%s\n' "$key" "$current" > "$cache.$$" 2>/dev/null &&
-      mv "$cache.$$" "$cache" 2>/dev/null
-  fi
-fi
+current="$(claude --version 2>/dev/null | awk 'NR == 1 { print $1 }')"
+[ -n "$current" ] || exit 0
 vendored="$(awk 'NR == 1 && $1 == "claude-code" { print $2 }' "$harness/vendor/claude-code/VERSION" 2>/dev/null)"
 [ "$current" != "$vendored" ] || exit 0
 
