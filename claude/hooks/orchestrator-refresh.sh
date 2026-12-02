@@ -27,8 +27,22 @@ if [ -f "$marker" ] && command -v jq >/dev/null 2>&1; then
   fi
 fi
 
-current="$(claude --version 2>/dev/null | awk 'NR == 1 { print $1 }')"
-[ -n "$current" ] || exit 0
+bin="$(command -v claude 2>/dev/null)"
+[ -n "$bin" ] || exit 0
+resolved="$(readlink -f "$bin" 2>/dev/null || printf '%s' "$bin")"
+key="$resolved $(stat -c %Y "$resolved" 2>/dev/null || stat -f %m "$resolved" 2>/dev/null)"
+cache="$state/claude-version"
+current=""
+if [ -f "$cache" ] && [ "$(sed -n 1p "$cache")" = "$key" ]; then
+  current="$(sed -n 2p "$cache")"
+fi
+if [ -z "$current" ]; then
+  current="$(claude --version 2>/dev/null | awk 'NR == 1 { print $1 }')"
+  [ -n "$current" ] || exit 0
+  mkdir -p "$state" 2>/dev/null &&
+    printf '%s\n%s\n' "$key" "$current" > "$cache.$$" 2>/dev/null &&
+    mv "$cache.$$" "$cache" 2>/dev/null
+fi
 vendored="$(awk 'NR == 1 && $1 == "claude-code" { print $2 }' "$harness/vendor/claude-code/VERSION" 2>/dev/null)"
 [ "$current" != "$vendored" ] || exit 0
 
