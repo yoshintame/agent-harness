@@ -27,13 +27,32 @@ into place through the `agent-harness` nixLink root; the originals live here.
   `instructions/dev-profile.md`, `hooks/` (with `hooks/lib/`), `tools/`.
   There is no global `CLAUDE.md`: orchestrator rules live in its agent,
   executor rules in `general-purpose`.
-- `codex/` — Codex only: `config.toml`, `rules/`, `instructions/AGENTS.md`
-  (linked as `~/.codex/AGENTS.md`).
+- `codex/` — Codex only: `config.toml`, `hooks.toml` (hook list with
+  harness-relative commands, rendered by dotfiles into
+  `/etc/codex/requirements.toml`), `rules/`, `instructions/AGENTS.md` (linked
+  as `~/.codex/AGENTS.md`).
 - `scripts/`, `tests/`, `package.json` — repo-level tooling and tests.
 
 Vendor dirs (`claude/`, `codex/`, `shared/`) sit at the top. A script used by
 one skill lives in that skill's `scripts/`; `tools/` is only for things shared by
 several skills, hooks or services.
+
+Home paths in config: write `~/` only where the tool expands it. Outside hook
+commands, `$HOME` and `${HOME}` are never expanded in these files.
+
+| Field | Expands `~/`? | Checked on |
+|---|---|---|
+| Claude `permissions` `Read(…)`/`Edit(…)` rules, also as sandbox deny paths | yes | Claude Code 2.1.322, isolated probe |
+| Claude `permissions.additionalDirectories` | yes | Claude Code 2.1.322, isolated probe |
+| Claude `sandbox.filesystem` paths | yes | Claude Code 2.1.322, live sandbox config |
+| Claude `env` | no, value passed as is | Claude Code 2.1.322, isolated probe |
+| Claude `sandbox.env` | not probed, keep absolute | — |
+| `trustedDirectories` (read by `cross-repo-claude-md.sh`) | no | the hook compares strings |
+| Codex `sandbox_workspace_write.writable_roots` | yes | Codex 0.166, isolated probe |
+| Claude hook `command` | yes, it runs through a shell (settings use `$HOME/.claude/hooks/…`, which the shell also expands) | Claude Code 2.1.322, live hooks |
+| Codex hook `command` in `codex/hooks.toml` | no `~/`: commands are harness-relative and the dotfiles `codex-hooks` module makes them absolute | dotfiles `modules/darwin/codex-hooks` |
+
+`Write(path)` permission rules never match; `Edit(path)` covers the Write tool.
 
 `vendor/claude-code/` is generated from local Claude Code session transcripts by
 `bun scripts/vendor-claude-code.ts` (system prompt, built-in general-purpose
