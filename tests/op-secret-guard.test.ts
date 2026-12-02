@@ -9,7 +9,7 @@ const systemBash = '/bin/bash'
 const modernBash = ['/run/current-system/sw/bin/bash', Bun.which('bash')].find(
   (path): path is string => !!path && path !== systemBash && existsSync(path),
 )
-const pipes =
+const withRealPipes =
   '{ { printf %s "$1" | "$2" "$3" 2>&1 1>&3 3>&-; echo "${PIPESTATUS[1]}" > "$4"; } | cat >&2; } 3>&1 | cat; exit "$(cat "$4")"'
 
 let tmp: string
@@ -49,7 +49,7 @@ function payload(shape: Shape, tool: string, input: Record<string, string>) {
 
 async function decision(bash: string, body: object) {
   const status = join(tmp, `status-${crypto.randomUUID()}`)
-  const child = Bun.spawn([modernBash as string, '-c', pipes, '_', JSON.stringify(body), bash, script, status], {
+  const child = Bun.spawn([modernBash as string, '-c', withRealPipes, '_', JSON.stringify(body), bash, script, status], {
     env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` },
     stdout: 'pipe',
     stderr: 'pipe',
@@ -79,6 +79,12 @@ const denied: Case[] = [
   bash('cat $HOME/.env.fifo'),
   bash('cat "${HOME}/.env.fifo"'),
   bash("cat 'env.fifo'"),
+  bash('cat "$HOME"/.env.fifo'),
+  bash('cat ~/".env.fifo"'),
+  bash("cat 'env'.fifo"),
+  bash('cat "env".fifo'),
+  bash('cat env\\.fifo'),
+  bash('cat ../work/"env.fifo"'),
   bash('sort <env.fifo'),
   bash('cat<env.fifo'),
   bash('cat env.fifo;'),
@@ -125,6 +131,11 @@ const denied: Case[] = [
   bash('op item get login --reveal'),
   bash('echo x | op document get doc'),
   bash('op service-account create agent'),
+  bash('op --account my read op://v/i/f'),
+  bash('op --cache=false item get x --reveal'),
+  bash('op -v --account my item get x --format json'),
+  bash('op inject -i template.env | grep -o X'),
+  bash('op --account my inject -i template.env; cat -o'),
 ]
 
 const allowed: Case[] = [
@@ -145,6 +156,7 @@ const allowed: Case[] = [
   bash('echo a\n\n   \necho b'),
   bash('op item list'),
   bash('op inject -i template.env -o out.env'),
+  bash('op --account my inject -i template.env --out-file out.env | cat out.env'),
   bash('op document get doc -o out.pdf'),
   bash('cat plain.txt'),
   bash('sudo ls'),
