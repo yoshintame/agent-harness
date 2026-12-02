@@ -33,18 +33,25 @@ test('every Codex hook command is a harness-relative path to an executable file'
   }
 })
 
-test('every Claude hook under $HOME/.claude/hooks resolves to one executable harness hook', () => {
+const inlineClaudeHooks: [event: string, prefix: string][] = [
+  ['PermissionRequest', 'jq -c --arg ts '],
+  ['SessionEnd', 'mkdir -p "$HOME/.local/state/agent-telemetry" && '],
+]
+
+test('every Claude hook command is an allow-listed inline command or one executable harness hook', () => {
   const { hooks } = JSON.parse(readFileSync(join(root, 'claude/settings.json'), 'utf8')) as {
     hooks: Record<string, Group[]>
   }
   const prefix = '$HOME/.claude/hooks/'
-  const names = commands(hooks)
-    .filter((command) => command.startsWith(prefix))
-    .map((command) => command.slice(prefix.length))
-  expect(names.length).toBeGreaterThan(0)
-  for (const name of names) {
-    const sources = ['claude/hooks', 'shared/hooks'].filter((dir) => executable(join(root, dir, name)))
-    expect({ name, sources: sources.length }).toEqual({ name, sources: 1 })
+  const entries = Object.entries(hooks).flatMap(([event, groups]) =>
+    groups.flatMap((group) => group.hooks.map((hook) => [event, hook.command] as const)),
+  )
+  expect(entries.length).toBeGreaterThan(0)
+  for (const [event, command] of entries) {
+    if (inlineClaudeHooks.some(([inlineEvent, start]) => inlineEvent === event && command.startsWith(start))) continue
+    const name = command.startsWith(prefix) ? command.slice(prefix.length) : ''
+    const sources = name ? ['claude/hooks', 'shared/hooks'].filter((dir) => executable(join(root, dir, name))) : []
+    expect({ event, command, sources: sources.length }).toEqual({ event, command, sources: 1 })
   }
 })
 
