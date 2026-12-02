@@ -30,6 +30,9 @@ Read each line and ask: if I cut this, is the agent still right by default?
 - No, now wrong: keep it. It encodes a real gap, a project or team convention
   that doesn't follow from the library's own idiom.
 
+Fixing a rule that produced wrong behavior: first check whether the agent is
+right without it. If so, delete the rule instead of refining it.
+
 Quote the API exactly (`Config.redacted('KEY')`) rather than describing it in
 words. One correct example per rule, not three that are right in different ways.
 A skill that reads like a tutorial is wrong; one that reads like a patch to
