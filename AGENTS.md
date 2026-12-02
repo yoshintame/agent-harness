@@ -37,6 +37,21 @@ Vendor dirs (`claude/`, `codex/`, `shared/`) sit at the top. A script used by
 one skill lives in that skill's `scripts/`; `tools/` is only for things shared by
 several skills, hooks or services.
 
+Home paths in config: write `~/` only where the tool expands it. `$HOME` and
+`${HOME}` are never expanded in these files.
+
+| Field | Expands `~/`? | Checked on |
+|---|---|---|
+| Claude `permissions` `Read(…)`/`Edit(…)` rules, also as sandbox deny paths | yes | Claude Code 2.1.322, isolated probe |
+| Claude `permissions.additionalDirectories` | yes | Claude Code 2.1.322, isolated probe |
+| Claude `sandbox.filesystem` paths | yes | Claude Code 2.1.322, live sandbox config |
+| Claude `env` | no, value passed as is | Claude Code 2.1.322, isolated probe |
+| Claude `sandbox.env` | not probed, keep absolute | — |
+| `trustedDirectories` (read by `cross-repo-claude-md.sh`) | no | the hook compares strings |
+| Codex `sandbox_workspace_write.writable_roots` | yes | Codex 0.166, isolated probe |
+
+`Write(path)` permission rules never match; `Edit(path)` covers the Write tool.
+
 `vendor/claude-code/` is generated from local Claude Code session transcripts by
 `bun scripts/vendor-claude-code.ts` (system prompt, built-in general-purpose
 subagent prompt, `/code-review` and `/security-review` recipes, the built-in
