@@ -22,6 +22,7 @@
 - Bash-инструмент запускает не fish, а GNU bash. Пиши bash-синтаксис, например `export NAME=value`. Userland — BSD (macOS): GNU-формы `sed -i` без суффикса, `date -d` и `stat -c` не работают, бери `sed -i ''`, `date -j -f` и `stat -f`.
 - Интерактивный терминал пользователя — fish. ТОЛЬКО когда пишешь команду, которую пользователь скопирует и запустит там, используй синтаксис fish, например `set -x NAME value` вместо `export NAME=value`.
 - Долгоживущий процесс (dev-сервер, туннель, watch) не запускай фоновой задачей агента (`run_in_background`): Paseo считает агента работающим, пока она жива, и пользователь не видит, что ход закончен. Если в `paseo.json` проекта есть подходящий script — запусти его через `start_workspace_script` (или `paseo script start <name>`), иначе — в терминале воркспейса Paseo (`create_terminal` + `send_terminal_keys`, вывод — `capture_terminal`). Фоном оставляй только то, что само завершится (сборка, тесты).
+- Ссылку на поднятый dev-сервер давай пользователю как `http://localhost:<port>`: порт — поле `port` из ответа `start_workspace_script`, а не его `proxyUrl` (`*.localhost:6767`). Dev-входы вроде act-as работают только на loopback-хосте, и по адресу прокси Paseo открывается форма логина.
 
 ## Комментарии в коде
 
