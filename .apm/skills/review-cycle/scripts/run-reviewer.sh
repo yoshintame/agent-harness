@@ -23,7 +23,7 @@ status_before=$(git --no-optional-locks -C "$worktree" status --porcelain)
 head_before=$(git -C "$worktree" rev-parse HEAD)
 
 rc=0
-codex exec -C "$worktree" -s read-only -m "${REVIEW_MODEL:-gpt-6.2-sol}" -c model_reasoning_effort="${REVIEW_EFFORT:-high}" --ephemeral -o "$dir/report.md" - < "$brief" > "$dir/log" 2>&1 || rc=$?
+codex exec -C "$worktree" -s read-only -m "${REVIEW_MODEL:-gpt-6.2-sol}" -c model_reasoning_effort="${REVIEW_EFFORT:-high}" -o "$dir/report.md" - < "$brief" > "$dir/log" 2>&1 || rc=$?
 
 status_after=$(git --no-optional-locks -C "$worktree" status --porcelain)
 head_after=$(git -C "$worktree" rev-parse HEAD)
