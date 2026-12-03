@@ -2,7 +2,7 @@
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-const USAGE = "usage: executor-context.ts <agent-id> [--ttl <minutes>]"
+const USAGE = "usage: subagent-context.ts <agent-id> [--ttl <minutes>]"
 const MINUTE_MS = 60_000
 
 function fail(message: string): never {
