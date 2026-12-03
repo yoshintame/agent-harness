@@ -970,9 +970,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: 7db70174d10f831e6bb3b1f49496422a19e01531
-  resolved_ref: v1.30.0+7db7017
-  version: 1.30.0+7db7017
+  resolved_commit: b289ae993dae6524e4594a34c671110a3942a943
+  resolved_ref: v1.30.1+b289ae9
+  version: 1.30.1+b289ae9
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1448,7 +1448,7 @@ dependencies:
     .agents/skills/analyze-permissions/scripts/analyze-permissions.py: sha256:d06a735cf0431a0d18dd26c45399400c61a809a31bbd97dd051168353c1fa426
     .agents/skills/artifact/SKILL.md: sha256:abd91bd1da8de99ba097b71c0f9e6cc2024c93a83d76753673eaabba107c3fad
     .agents/skills/artifact/agents/artifact-publisher.json: sha256:42f8b7a030736c0ace737019e7a6c96ef78931125b630f72b3b0d5fa58d758d3
-    .agents/skills/artifact/scripts/artifact-publish: sha256:903f60305a1635e77200c40150809437fa5162b4ccc4c1b385cb8ba564373308
+    .agents/skills/artifact/scripts/artifact-publish: sha256:621b01813859a73eb3d6dd5dcb0745171a47cd173a0790b175cb436d56832a1d
     .agents/skills/brew-cask/SKILL.md: sha256:f13b235e1643b9b12397bce9320893b6b82565c4a9479d6cb4704927fc5804a2
     .agents/skills/browser-form-fill/SKILL.md: sha256:760ce71c506b56c91804f65d12b589d2a622f86b3617b0eb9e336cae4ab7d610
     .agents/skills/catch-up/SKILL.md: sha256:273e15e8cb4bbcdda329bc00abc83ccaac21d60dcb19ee2b65922322466b0f54
@@ -1587,7 +1587,7 @@ dependencies:
     .agents/skills/session-link/scripts/link-session-to.ts: sha256:5a90c373581231ba86563294e4cf8c2a290391fe751cb124ca0e44085ca11d37
     .agents/skills/session-status/SKILL.md: sha256:c46945321001780f8345537624c7d898d56e3aa410b9b4c325d966d4add4acc8
     .agents/skills/session-status/scripts/session-status.ts: sha256:ad26131b63fbc37297c241df2dada5abd6d38536a4a8898f224a335ad6cad64b
-    .agents/skills/skill-dev/SKILL.md: sha256:e5a83dd9951eeec09325299e5a0f52ebaded42055a041d299f286852f56d74d6
+    .agents/skills/skill-dev/SKILL.md: sha256:0806b4190cc3bd2a5b42498056a3d81f8c813f9f4e227739dc4fd0872b3e0354
     .agents/skills/state-reconstruction/SKILL.md: sha256:45d81038d6e065d8534899ce1670e40653880064b2bcf234a40465c26fee068e
     .agents/skills/state-reconstruction/scripts/region-sessions.ts: sha256:f1fd433f427ed41447081f3b03cb7a59fc28a95829e8cf0babc48ebc0d21b571
     .agents/skills/tanstack-react-router/SKILL.md: sha256:d035ed41393eed95c29b7d64bfb1db68e3f6c9a5a25a2c826b353f98782914a2
@@ -1617,7 +1617,7 @@ dependencies:
     .claude/skills/analyze-permissions/scripts/analyze-permissions.py: sha256:d06a735cf0431a0d18dd26c45399400c61a809a31bbd97dd051168353c1fa426
     .claude/skills/artifact/SKILL.md: sha256:abd91bd1da8de99ba097b71c0f9e6cc2024c93a83d76753673eaabba107c3fad
     .claude/skills/artifact/agents/artifact-publisher.json: sha256:42f8b7a030736c0ace737019e7a6c96ef78931125b630f72b3b0d5fa58d758d3
-    .claude/skills/artifact/scripts/artifact-publish: sha256:903f60305a1635e77200c40150809437fa5162b4ccc4c1b385cb8ba564373308
+    .claude/skills/artifact/scripts/artifact-publish: sha256:621b01813859a73eb3d6dd5dcb0745171a47cd173a0790b175cb436d56832a1d
     .claude/skills/brew-cask/SKILL.md: sha256:f13b235e1643b9b12397bce9320893b6b82565c4a9479d6cb4704927fc5804a2
     .claude/skills/browser-form-fill/SKILL.md: sha256:760ce71c506b56c91804f65d12b589d2a622f86b3617b0eb9e336cae4ab7d610
     .claude/skills/catch-up/SKILL.md: sha256:273e15e8cb4bbcdda329bc00abc83ccaac21d60dcb19ee2b65922322466b0f54
@@ -1755,7 +1755,7 @@ dependencies:
     .claude/skills/session-link/scripts/link-session-to.ts: sha256:5a90c373581231ba86563294e4cf8c2a290391fe751cb124ca0e44085ca11d37
     .claude/skills/session-status/SKILL.md: sha256:c46945321001780f8345537624c7d898d56e3aa410b9b4c325d966d4add4acc8
     .claude/skills/session-status/scripts/session-status.ts: sha256:ad26131b63fbc37297c241df2dada5abd6d38536a4a8898f224a335ad6cad64b
-    .claude/skills/skill-dev/SKILL.md: sha256:e5a83dd9951eeec09325299e5a0f52ebaded42055a041d299f286852f56d74d6
+    .claude/skills/skill-dev/SKILL.md: sha256:0806b4190cc3bd2a5b42498056a3d81f8c813f9f4e227739dc4fd0872b3e0354
     .claude/skills/state-reconstruction/SKILL.md: sha256:45d81038d6e065d8534899ce1670e40653880064b2bcf234a40465c26fee068e
     .claude/skills/state-reconstruction/scripts/region-sessions.ts: sha256:f1fd433f427ed41447081f3b03cb7a59fc28a95829e8cf0babc48ebc0d21b571
     .claude/skills/tanstack-react-router/SKILL.md: sha256:d035ed41393eed95c29b7d64bfb1db68e3f6c9a5a25a2c826b353f98782914a2
@@ -1773,10 +1773,10 @@ dependencies:
     .claude/skills/wt-workflow/SKILL.md: sha256:dd84e2e58982cb8d20fffa9ce7796d58aec2196267b42a6e7c6b6c4de0453431
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:929f5874d3caf6767af8b0c2743070ffc8fc348724dc4a52fb5158ac65e38e80
+  content_hash: sha256:fdee4b3a30ad213bae233aea81ab1ebfd229d1295e4ca8cdd64a7967d339ccfd
   constraint: ^1.0.0
-  resolved_tag: v1.30.0+7db7017
-  resolved_at: '2026-12-03T05:17:22+00:00'
+  resolved_tag: v1.30.1+b289ae9
+  resolved_at: '2026-12-03T05:33:11+00:00'
   declared_license: UNLICENSED
 deployments:
 - kind: project-relative
@@ -1940,7 +1940,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:903f60305a1635e77200c40150809437fa5162b4ccc4c1b385cb8ba564373308
+  content_hash: sha256:621b01813859a73eb3d6dd5dcb0745171a47cd173a0790b175cb436d56832a1d
 - kind: project-relative
   target: claude
   value: .claude/skills/brew-cask
@@ -5297,7 +5297,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:e5a83dd9951eeec09325299e5a0f52ebaded42055a041d299f286852f56d74d6
+  content_hash: sha256:0806b4190cc3bd2a5b42498056a3d81f8c813f9f4e227739dc4fd0872b3e0354
 - kind: project-relative
   target: claude
   value: .claude/skills/state-reconstruction
@@ -6188,7 +6188,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:903f60305a1635e77200c40150809437fa5162b4ccc4c1b385cb8ba564373308
+  content_hash: sha256:621b01813859a73eb3d6dd5dcb0745171a47cd173a0790b175cb436d56832a1d
 - kind: project-relative
   target: legacy
   value: .agents/skills/brew-cask
@@ -9563,7 +9563,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:e5a83dd9951eeec09325299e5a0f52ebaded42055a041d299f286852f56d74d6
+  content_hash: sha256:0806b4190cc3bd2a5b42498056a3d81f8c813f9f4e227739dc4fd0872b3e0354
 - kind: project-relative
   target: legacy
   value: .agents/skills/state-reconstruction
