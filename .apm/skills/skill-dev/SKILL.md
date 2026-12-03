@@ -27,6 +27,8 @@ nor the APM manifest and lock. Re-run after each source edit to resync. The copy
 is a snapshot, not a live link, so a removed worktree leaves it behind until you
 `--remove` it.
 
-Shipping the change to the real global skill is the normal APM release — tag the
-producer, then promote the global consumer through `mise run dot:apm` — and is
-outside this skill.
+Shipping the change to the real global skill is the normal APM release and is
+outside this skill: bump `version` in the producer's `apm.yml`, push (CI tags
+`v<version>+<sha>`), then `mise run dot:apm update -g -y <owner>/<producer>` and
+commit the lock. `dot:apm install` only replays the lock and never picks up a new
+release.
