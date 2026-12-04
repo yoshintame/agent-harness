@@ -60,3 +60,33 @@ test('no hook name exists in both claude/hooks and shared/hooks', () => {
   const shared = new Set(files('shared/hooks'))
   expect(files('claude/hooks').filter((name) => shared.has(name))).toEqual([])
 })
+
+test('heavy checks queue through the shell prefix in a private slot directory that the Bash sandbox can write', () => {
+  const { env, hooks, sandbox } = JSON.parse(readFileSync(join(root, 'claude/settings.json'), 'utf8')) as {
+    env: Record<string, string>
+    hooks: Record<string, Group[]>
+    sandbox: { filesystem: { allowWrite: string[] } }
+  }
+  const prefix = env.CLAUDE_CODE_SHELL_PREFIX ?? ''
+  expect(prefix).toMatch(/^\/(Users|home)\/[^/\s]+\/\.claude\/shell-prefix$/)
+  expect(prefix.includes(' -')).toBe(false)
+  const bash = hooks.PreToolUse!.filter((group) => group.matcher === 'Bash').flatMap((group) => group.hooks)
+  expect(bash.map((hook) => hook.command)).toContain('$HOME/.claude/hooks/heavy-guard.sh')
+  expect(env.HEAVY_DIR).toMatch(/^\/tmp\/claude-\d+\/heavy$/)
+  expect(env.HEAVY_LOG?.startsWith(`${env.HEAVY_DIR}/`)).toBe(true)
+  expect(sandbox.filesystem.allowWrite).toContain('/tmp')
+  expect(env.CI).toBeUndefined()
+  expect(env.VITEST_MAX_WORKERS).toBeUndefined()
+})
+
+test('the shell prefix wrapper target and its library exist in the repo layout and parse', () => {
+  const target = join(root, 'claude/hooks/heavy-shell-prefix.sh')
+  const lib = join(root, 'claude/hooks/lib/heavy.bash')
+  expect(executable(target)).toBe(true)
+  expect(existsSync(lib)).toBe(true)
+  expect(readFileSync(target, 'utf8')).toContain('${BASH_SOURCE[0]%/*}/lib/heavy.bash')
+  for (const file of [target, lib]) {
+    const result = Bun.spawnSync(['/bin/bash', '-n', file])
+    expect({ file, code: result.exitCode, err: result.stderr.toString() }).toEqual({ file, code: 0, err: '' })
+  }
+})

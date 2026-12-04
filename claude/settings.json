@@ -22,7 +22,14 @@
     "OTEL_LOG_TOOL_DETAILS": "1",
     "OTEL_LOG_TOOL_CONTENT": "1",
     "CLAUDE_CODE_DISABLE_ARTIFACT": "1",
-    "CLAUDE_CODE_DISABLE_WORKFLOWS": "1"
+    "CLAUDE_CODE_DISABLE_WORKFLOWS": "1",
+    "VITEST_MAX_FORKS": "3",
+    "VITEST_MAX_THREADS": "3",
+    "CLAUDE_CODE_SHELL_PREFIX": "/Users/yoshintame/.claude/shell-prefix",
+    "HEAVY_DIR": "/tmp/claude-501/heavy",
+    "HEAVY_LOG": "/tmp/claude-501/heavy/log.jsonl",
+    "HEAVY_TIMEOUT": "1800",
+    "HEAVY_ON_TIMEOUT": "fail"
   },
   "includeCoAuthoredBy": false,
   "permissions": {
@@ -179,6 +186,10 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/chrome-devtools-unsandbox.sh"
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/heavy-guard.sh"
           }
         ]
       },

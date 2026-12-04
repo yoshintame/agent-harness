@@ -87,3 +87,16 @@ After a rules change run `build-orchestrator.ts` by hand.
 Every headless `claude` child the harness spawns (the capture session,
 `artifact-publish`) gets `AGENT_HARNESS_CHILD=1`; the refresh hook exits at once
 when it is set.
+
+`CLAUDE_CODE_SHELL_PREFIX` in `claude/settings.json` points at
+`~/.claude/shell-prefix`, a wrapper in the Nix store that the dotfiles
+`agent-harness` module installs. It runs `claude/hooks/heavy-shell-prefix.sh`
+from the live clone, else from the pinned copy, else the command unchanged.
+Claude Code runs every Bash call, hook, status line and stdio MCP server through
+the prefix, so a missing file stops all of them: never point the variable at a
+path that only `mise run dot:link` creates, and land the dotfiles side first.
+Accepted risk: rolling the home-manager generation back to one without
+`~/.claude/shell-prefix` while the live `settings.json` still sets the variable
+makes every Claude Code shell command fail with 127. Recover from a normal
+terminal with `mise run dot:link` (or `dot:rebuild`) in dotfiles, or remove
+`CLAUDE_CODE_SHELL_PREFIX` from `claude/settings.json`.
