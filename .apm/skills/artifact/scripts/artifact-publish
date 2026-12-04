@@ -1,5 +1,6 @@
 #!/usr/bin/env -S bun --install=fallback
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs"
+import { homedir } from "node:os"
 import { dirname, isAbsolute, resolve, sep } from "node:path"
 import { defineCommand, runMain } from "citty@0.2.2"
 
@@ -9,6 +10,14 @@ const AGENTS_FILE = resolve(import.meta.dir, "..", "agents", `${AGENT}.json`)
 const URL_PATTERN = /^https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+$/
 const MAX_BYTES = 16 * 1024 * 1024
 const SPEC_KEYS = ["file", "title", "icon", "description", "url", "files"]
+const READ_DENY = [
+  "Read(~/Backups/**)",
+  "Read(~/.config/resticprofile/**)",
+  "Read(~/.ssh/**)",
+  "Read(~/.gnupg/**)",
+  "Read(~/.aws/**)",
+  "Read(~/.config/gh/**)",
+]
 
 interface Spec {
   file: string
@@ -86,6 +95,16 @@ function commonDir(paths: string[]): string {
   return common.join(sep) || sep
 }
 
+function childCwd(paths: string[]): string {
+  const cwd = commonDir(paths.map((path) => resolve(path)))
+  const real = realpathSync(cwd)
+  const home = realpathSync(homedir())
+  if (real === sep || real === home || home.startsWith(real + sep)) {
+    die(`published files share no directory narrower than ${real}, which would become the child cwd; put the page and its files in one directory such as the session scratchpad`)
+  }
+  return cwd
+}
+
 function publishInput(spec: Spec): Record<string, unknown> {
   const input: Record<string, unknown> = { action: "publish", file_path: spec.file }
   if (spec.url) input.url = spec.url
@@ -138,7 +157,7 @@ const main = defineCommand({
   async run({ args }) {
     if (!existsSync(AGENTS_FILE)) die(`missing agent definition: ${AGENTS_FILE}`)
     const spec = readSpec(resolve(args.spec))
-    const cwd = commonDir([spec.file, ...Object.values(spec.files ?? {})])
+    const cwd = childCwd([spec.file, ...Object.values(spec.files ?? {})])
     const command = [
       "claude",
       "-p",
@@ -152,7 +171,10 @@ const main = defineCommand({
       "--setting-sources",
       "project,local",
       "--settings",
-      JSON.stringify({ env: { CLAUDE_CODE_DISABLE_ARTIFACT: "", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } }),
+      JSON.stringify({
+        env: { CLAUDE_CODE_DISABLE_ARTIFACT: "", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" },
+        permissions: { deny: READ_DENY },
+      }),
       "--disallowedTools",
       "ArtifactComments",
       "ArtifactData",
