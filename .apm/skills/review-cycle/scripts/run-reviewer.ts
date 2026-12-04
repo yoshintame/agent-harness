@@ -46,6 +46,7 @@ const LIMIT_ERROR = /hit your .*limit|limit reached|usage limit|rate limit|try a
 const MODEL_WINDOW_PREFIX = 'weekly_model_'
 const DENIED_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 const PERMISSION_DENY_MESSAGE = 'read-only reviewer'
+const STDIN_BRIEF = '-'
 
 const DEFAULT_MODELS = {
   [Provider.Codex]: { model: 'gpt-6.2-sol', thinking: 'high' },
@@ -151,7 +152,7 @@ async function run(argv: string[]): Promise<ExitCode> {
   const args = parseCliArgs(argv)
   if (args.dryRun) return withPaseo((session) => dryRun({ session, executor: args.executor, worktree: args.worktree ?? '' }))
 
-  const prompt = readBrief(args.brief)
+  const prompt = await readBrief(args.brief)
   const before = readCleanTree(args.worktree)
 
   return withPaseo(async (session) => {
@@ -168,7 +169,7 @@ async function run(argv: string[]): Promise<ExitCode> {
 
     assertTreeUnchanged({ worktree: args.worktree, before })
 
-    return reportResult(result)
+    return reportResult({ result, executor: args.executor })
   })
 }
 
@@ -570,17 +571,24 @@ async function waitDenyingPermissions({ agent, daemon, deadline }: WaitDenyingPe
   }
 }
 
-function reportResult(result: ReviewResult): ExitCode {
+interface ReportResultInput {
+  result: ReviewResult
+  executor: Provider
+}
+
+export function reportResult({ result, executor }: ReportResultInput): ExitCode {
   return match(result)
     .with({ kind: 'report' }, ({ text, launch, agentId }) => {
       const path = writeReport(text)
       process.stderr.write(`${launch.provider}/${launch.model} agent ${agentId}\n`)
+      process.stderr.write(`${formatSummary({ launch, executor })}\n`)
       process.stdout.write(`${path}\n`)
       return ExitCode.Ok
     })
     .with({ kind: 'rejected' }, ({ text, reason, launch, agentId }) => {
       const path = writeReport(text)
       process.stderr.write(`${launch.provider}/${launch.model} agent ${agentId}\n${reason}; отчёт: ${path}\n`)
+      process.stderr.write(`${formatSummary({ launch, executor })}\n`)
       return ExitCode.ReviewFailed
     })
     .with({ kind: 'failed' }, ({ message }) => {
@@ -592,6 +600,15 @@ function reportResult(result: ReviewResult): ExitCode {
       return ExitCode.NoProvider
     })
     .exhaustive()
+}
+
+interface FormatSummaryInput {
+  launch: ReviewerLaunch
+  executor: Provider
+}
+
+export function formatSummary({ launch, executor }: FormatSummaryInput): string {
+  return `итог: ревьюер=${launch.provider}/${launch.model} исполнитель=${executor} тот_же_провайдер=${launch.provider === executor ? 'да' : 'нет'}`
 }
 
 function writeReport(text: string): string {
@@ -655,7 +672,14 @@ function git(args: string[]): string | null {
   return result.exitCode === 0 ? result.stdout.toString() : null
 }
 
-function readBrief(path: string): string {
+async function readBrief(path: string): Promise<string> {
+  if (path === STDIN_BRIEF) {
+    const text = await Bun.stdin.text()
+    if (text.trim() === '') throw new ReviewerExit(ExitCode.BadInput, 'задание на stdin пустое')
+
+    return text
+  }
+
   const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
   if (text.trim() === '') throw new ReviewerExit(ExitCode.BadInput, `файл задания не найден или пуст: ${path}`)
 
@@ -702,7 +726,7 @@ function parseCliArgs(argv: string[]): CliArgs {
 
 function getUsageText(): string {
   return [
-    'usage: run-reviewer.ts --worktree <abs> --brief <file> --executor <claude|codex|antigravity> [--title <s>] [--timeout-min <n>]',
+    'usage: run-reviewer.ts --worktree <abs> --brief <file|-> --executor <claude|codex|antigravity> [--title <s>] [--timeout-min <n>]',
     '       run-reviewer.ts --dry-run --executor <provider> [--worktree <abs>]',
     'env: REVIEW_<PROVIDER>_MODEL, REVIEW_<PROVIDER>_THINKING (PROVIDER = CODEX | CLAUDE)',
   ].join('\n')

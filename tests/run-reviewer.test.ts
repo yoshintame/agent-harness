@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 import type { PaseoAgentRunResult } from '@getpaseo/client'
 
@@ -18,6 +18,7 @@ import {
   Provider,
   type ProviderEntry,
   type ProviderUsage,
+  reportResult,
   reviewWithFallback,
   type ReviewerLaunch,
   ReviewerExit,
@@ -556,6 +557,84 @@ describe('reviewWithFallback', () => {
   })
 })
 
+describe('reportResult summary line', () => {
+  const report = 'Вступление.\nСТАТУС: готово\nнаходок нет'
+  let dir: string
+  let repo: string
+  let head: string
+  let stderr: string[]
+  let stdout: string[]
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'run-reviewer-summary-'))
+    repo = join(dir, 'repo')
+    git(['init', '-q', repo])
+    commit(repo, 'init')
+    head = gitOut(['-C', repo, 'rev-parse', 'HEAD'])
+    stderr = []
+    stdout = []
+    spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr.push(String(chunk))
+      return true
+    })
+    spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout.push(String(chunk))
+      return true
+    })
+  })
+
+  afterEach(() => {
+    mock.restore()
+    for (const path of [...stdout, ...stderr].flatMap((chunk) => chunk.match(/\S+\/report\.md/g) ?? [])) {
+      rmSync(dirname(path), { recursive: true, force: true })
+    }
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  async function reviewAndReport(session: PaseoSession, executor: Provider) {
+    const result = await reviewWithFallback({
+      session,
+      assess: (launchFailures) => assess(allEnabled, [], launchFailures),
+      executor,
+      worktree: repo,
+      before: { head, status: '' },
+      title: 'ревью',
+      prompt: 'проверь',
+      timeoutMs: 60_000,
+    })
+
+    return reportResult({ result, executor })
+  }
+
+  test('a report by another provider ends stderr with a summary saying the providers differ', async () => {
+    const fake = fakeSession([{ runs: [{ status: 'idle', lastMessage: report }] }])
+
+    expect(await reviewAndReport(fake.session, Provider.Claude)).toBe(0)
+    expect(stderr.at(-1)).toBe('итог: ревьюер=codex/gpt-6.2-sol исполнитель=claude тот_же_провайдер=нет\n')
+  })
+
+  test('after a fallback to the executor provider the summary names the provider that wrote the report', async () => {
+    const fake = fakeSession([
+      { runs: [{ status: 'error', error: codexLimitText }] },
+      { runs: [{ status: 'idle', lastMessage: report }] },
+    ])
+
+    expect(await reviewAndReport(fake.session, Provider.Claude)).toBe(0)
+    expect(stderr.filter((line) => line.startsWith('ревьюер: '))).toEqual([
+      'ревьюер: codex/gpt-6.2-sol, thinking high\n',
+      'ревьюер: claude/claude-opus-5-5, thinking high\n',
+    ])
+    expect(stderr.at(-1)).toBe('итог: ревьюер=claude/claude-opus-5-5 исполнитель=claude тот_же_провайдер=да\n')
+  })
+
+  test('a rejected report also ends stderr with the summary', async () => {
+    const fake = fakeSession([{ runs: [{ status: 'idle', lastMessage: 'СТАТУС: не удалось — нет файла правил' }] }])
+
+    expect(await reviewAndReport(fake.session, Provider.Codex)).toBe(1)
+    expect(stderr.at(-1)).toBe('итог: ревьюер=claude/claude-opus-5-5 исполнитель=codex тот_же_провайдер=нет\n')
+  })
+})
+
 describe('CLI input checks run before the daemon is contacted', () => {
   let dir: string
   let repo: string
@@ -609,6 +688,23 @@ describe('CLI input checks run before the daemon is contacted', () => {
     expect(result.stderr.split('\n')[0]).toBe('неизвестный --executor: gemini')
   })
 
+  test('a brief on stdin is accepted and the run reaches the daemon', () => {
+    const result = runScript(['--worktree', repo, '--brief', '-', '--executor', 'claude'], 'проверь дифф\n')
+
+    expect(result.exitCode).toBe(1)
+    expect(result.stderr.startsWith('демон Paseo недоступен на ws://127.0.0.1:1/ws')).toBe(true)
+  }, 15_000)
+
+  test.each([
+    ['blank', '  \n'],
+    ['absent', undefined],
+  ])('a %s stdin brief exits 2', (_, input) => {
+    const result = runScript(['--worktree', repo, '--brief', '-', '--executor', 'claude'], input)
+
+    expect(result.exitCode).toBe(2)
+    expect(result.stderr).toBe('задание на stdin пустое\n')
+  })
+
   test('a clean tree with a valid brief reaches the daemon', () => {
     const result = runScript(['--worktree', repo, '--brief', brief, '--executor', 'claude'])
 
@@ -632,9 +728,10 @@ function commit(repo: string, message: string) {
   git(['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', message])
 }
 
-function runScript(args: string[]) {
+function runScript(args: string[], input?: string) {
   const result = Bun.spawnSync([script, ...args], {
     env: { ...process.env, PASEO_LISTEN: '127.0.0.1:1' },
+    stdin: input === undefined ? 'ignore' : Buffer.from(input),
     stdout: 'pipe',
     stderr: 'pipe',
   })
