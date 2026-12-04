@@ -21,7 +21,6 @@ writable_roots = [
   "~/.config",
   "~/Documents",
   "~/.claude",
-  "~/.hammerspoon",
   "/tmp",
 ]
 
