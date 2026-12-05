@@ -970,9 +970,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: 030f8505b58f27e4c500abdebf9b46bb513b00b0
-  resolved_ref: v1.32.0+030f850
-  version: 1.32.0+030f850
+  resolved_commit: 19d87140d087ba51c75a50c7c03cad8f4dc980bf
+  resolved_ref: v1.32.1+19d8714
+  version: 1.32.1+19d8714
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1775,10 +1775,10 @@ dependencies:
     .claude/skills/wt-workflow/SKILL.md: sha256:dd84e2e58982cb8d20fffa9ce7796d58aec2196267b42a6e7c6b6c4de0453431
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:75a0e86e6968f00715babee22e278e9e310f9811c6faaae54c361c5dbf51597f
+  content_hash: sha256:42a8b8ce21099da9cdd5a29be106480ec862487c0bfd7c76835a271218c2b885
   constraint: ^1.0.0
-  resolved_tag: v1.32.0+030f850
-  resolved_at: '2026-12-05T00:08:21+00:00'
+  resolved_tag: v1.32.1+19d8714
+  resolved_at: '2026-12-05T08:56:01+00:00'
   declared_license: UNLICENSED
 deployments:
 - kind: project-relative
