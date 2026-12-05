@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -6,10 +6,12 @@ import { dirname, join, resolve } from 'node:path'
 import type { PaseoAgentRunResult } from '@getpaseo/client'
 
 import {
+  acquireSlot,
   assessProviders,
   checkDaemonVersion,
   classifyRun,
   getLaunchConfigs,
+  getSlotDir,
   isLimitError,
   isWindowExhausted,
   type LaunchFailure,
@@ -24,6 +26,7 @@ import {
   type ReviewerLaunch,
   ReviewerExit,
   validateReport,
+  withReviewSlot,
 } from '../.apm/skills/review-cycle/scripts/run-reviewer'
 
 const script = resolve(import.meta.dir, '..', '.apm', 'skills', 'review-cycle', 'scripts', 'run-reviewer.ts')
@@ -36,7 +39,12 @@ const allEnabled: ProviderEntry[] = [
   { provider: 'codex', enabled: true, status: 'ready' },
   { provider: 'antigravity', enabled: true, status: 'ready' },
 ]
+const scriptSlotDir = mkdtempSync(join(tmpdir(), 'run-reviewer-script-slots-'))
 const codexLimitText = "You've hit your usage limit. Upgrade to Pro or try again at 3:14 PM."
+
+afterAll(() => {
+  rmSync(scriptSlotDir, { recursive: true, force: true })
+})
 
 function assess(entries: ProviderEntry[], usage: ProviderUsage[] = [], launchFailures = new Map<Provider, LaunchFailure>()) {
   return assessProviders({ entries, usage, launches, launchFailures })
@@ -59,7 +67,12 @@ describe('getLaunchConfigs', () => {
         modeId: 'default',
         options: {
           disallowedTools: ['Edit', 'Write', 'NotebookEdit'],
-          extraArgs: { 'permission-mode': 'dontAsk', agent: 'reviewer' },
+          extraArgs: {
+            'permission-mode': 'dontAsk',
+            agent: 'reviewer',
+            'strict-mcp-config': null,
+            'mcp-config': '{"mcpServers":{}}',
+          },
           settings: {
             permissions: { deny: ['Edit', 'Write', 'NotebookEdit'] },
             sandbox: {
@@ -669,6 +682,95 @@ describe('reportResult summary line', () => {
   })
 })
 
+describe('review slots', () => {
+  let dir: string
+  let stderr: string[]
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'run-reviewer-slots-'))
+    stderr = []
+    spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr.push(String(chunk))
+      return true
+    })
+  })
+
+  afterEach(() => {
+    mock.restore()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('the slot dir is the review pool under HEAVY_DIR, else under the temp dir', () => {
+    expect(getSlotDir({ HEAVY_DIR: '/x/heavy' })).toBe('/x/heavy/review')
+    expect(getSlotDir({})).toBe(join(tmpdir(), 'heavy', 'review'))
+  })
+
+  test('a reviewer beyond the cap waits with one stderr line and takes the first freed slot', async () => {
+    const first = await acquireSlot({ dir, slots: 2, timeoutMs: 5000, pollMs: 10 })
+    const second = await acquireSlot({ dir, slots: 2, timeoutMs: 5000, pollMs: 10 })
+    let third = false
+    const waiting = acquireSlot({ dir, slots: 2, timeoutMs: 5000, pollMs: 10 }).then((slot) => {
+      third = true
+      return slot
+    })
+
+    await Bun.sleep(100)
+    expect(third).toBe(false)
+
+    first.release()
+    const slot = await waiting
+    second.release()
+    slot.release()
+
+    expect(stderr).toEqual(['заняты все слоты ревью (2, REVIEW_MAX_PARALLEL), жду свободный до 0.08 мин\n'])
+  })
+
+  test('a reviewer that never gets a slot gives up with exit 1 after its wait budget', async () => {
+    const held = await acquireSlot({ dir, slots: 1, timeoutMs: 1000 })
+
+    const error = await acquireSlot({ dir, slots: 1, timeoutMs: 50, pollMs: 10 }).catch((caught: unknown) => caught)
+    held.release()
+
+    expect(error).toBeInstanceOf(ReviewerExit)
+    expect((error as ReviewerExit).code).toBe(1)
+    expect((error as ReviewerExit).message.startsWith('не дождался слота ревью')).toBe(true)
+  })
+
+  test('a review that throws frees its slot', async () => {
+    const failed = await withReviewSlot({ dir, slots: 1, timeoutMs: 1000 }, () => Promise.reject(new Error('boom'))).catch(
+      (error: unknown) => error,
+    )
+
+    const next = await acquireSlot({ dir, slots: 1, timeoutMs: 0 })
+    next.release()
+
+    expect((failed as Error).message).toBe('boom')
+  })
+
+  test('a slot held by a killed process is free again without waiting', async () => {
+    const holder = Bun.spawn(
+      [
+        process.execPath,
+        '-e',
+        `const { acquireSlot } = await import(${JSON.stringify(script)}); await acquireSlot({ dir: ${JSON.stringify(dir)}, slots: 1, timeoutMs: 1000 }); console.log('held'); await Bun.sleep(60_000)`,
+      ],
+      { stdout: 'pipe', stderr: 'inherit' },
+    )
+    const reader = holder.stdout.getReader()
+    const { value } = await reader.read()
+    expect(new TextDecoder().decode(value).trim()).toBe('held')
+
+    const blocked = await acquireSlot({ dir, slots: 1, timeoutMs: 0 }).catch((error: unknown) => error)
+    expect(blocked).toBeInstanceOf(ReviewerExit)
+
+    holder.kill('SIGKILL')
+    await holder.exited
+
+    const slot = await acquireSlot({ dir, slots: 1, timeoutMs: 0 })
+    slot.release()
+  }, 15_000)
+})
+
 describe('a daemon that rejects the protocol', () => {
   test.each([
     ['with hello.rejected', true],
@@ -767,6 +869,13 @@ describe('CLI input checks run before the daemon is contacted', () => {
     expect(result.stderr).toBe('задание на stdin пустое\n')
   })
 
+  test.each(['0', '-1', '1.5', 'many'])('REVIEW_MAX_PARALLEL=%s exits 2', (value) => {
+    const result = runScript(['--worktree', repo, '--brief', brief, '--executor', 'claude'], undefined, { REVIEW_MAX_PARALLEL: value })
+
+    expect(result.exitCode).toBe(2)
+    expect(result.stderr).toBe(`REVIEW_MAX_PARALLEL должен быть целым числом больше нуля: ${value}\n`)
+  })
+
   test('a clean tree with a valid brief reaches the daemon', () => {
     const result = runScript(['--worktree', repo, '--brief', brief, '--executor', 'claude'])
 
@@ -790,9 +899,9 @@ function commit(repo: string, message: string) {
   git(['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', message])
 }
 
-function runScript(args: string[], input?: string) {
+function runScript(args: string[], input?: string, env: Record<string, string> = {}) {
   const result = Bun.spawnSync([script, ...args], {
-    env: { ...process.env, PASEO_LISTEN: '127.0.0.1:1' },
+    env: { ...process.env, PASEO_LISTEN: '127.0.0.1:1', HEAVY_DIR: scriptSlotDir, ...env },
     stdin: input === undefined ? 'ignore' : Buffer.from(input),
     stdout: 'pipe',
     stderr: 'pipe',

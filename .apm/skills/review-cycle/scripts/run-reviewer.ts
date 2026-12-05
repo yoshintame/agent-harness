@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { dlopen, FFIType } from 'bun:ffi'
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -51,6 +52,11 @@ const STDIN_BRIEF = '-'
 const PROTOCOL_REJECTED_REASON = 'Incompatible protocol version'
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/
+const REVIEW_POOL = 'review'
+const DEFAULT_MAX_PARALLEL = 3
+const SLOT_POLL_MS = 2000
+const LOCK_EX_NB = 2 | 4
+const EMPTY_MCP_CONFIG = JSON.stringify({ mcpServers: {} })
 const PIN_HINT = 'обнови пин @getpaseo/client (импорты и PASEO_SDK_VERSION) в run-reviewer.ts в agent-harness до версии демона и выпусти релиз'
 
 const DEFAULT_MODELS = {
@@ -107,7 +113,15 @@ export interface LaunchFailure {
 
 type CliArgs =
   | { dryRun: true; executor: Provider; worktree: string | null }
-  | { dryRun: false; executor: Provider; worktree: string; brief: string; title: string | null; timeoutMin: number }
+  | {
+      dryRun: false
+      executor: Provider
+      worktree: string
+      brief: string
+      title: string | null
+      timeoutMin: number
+      maxParallel: number
+    }
 
 export interface PaseoSession {
   api: {
@@ -132,6 +146,12 @@ export type DaemonVersionCheck =
   | { kind: 'ok' }
   | { kind: 'warn'; message: string }
   | { kind: 'setup-error'; message: string }
+
+let libc: ReturnType<typeof openLibc> | null = null
+
+export interface ReviewSlot {
+  release: () => void
+}
 
 export class ReviewerExit extends Error {
   public constructor(
@@ -164,23 +184,94 @@ async function run(argv: string[]): Promise<ExitCode> {
 
   const prompt = await readBrief(args.brief)
   const before = readCleanTree(args.worktree)
+  const timeoutMs = args.timeoutMin * 60_000
+  const slotInput = { dir: getSlotDir(process.env), slots: args.maxParallel, timeoutMs }
 
-  return withPaseo(async (session) => {
-    const result = await reviewWithFallback({
-      session,
-      assess: await loadAssessor({ session, executor: args.executor, worktree: args.worktree }),
-      executor: args.executor,
-      worktree: args.worktree,
-      before,
-      title: args.title ?? `ревью ${basename(args.worktree)}`,
-      prompt,
-      timeoutMs: args.timeoutMin * 60_000,
-    })
+  return withReviewSlot(slotInput, () =>
+    withPaseo(async (session) => {
+      const result = await reviewWithFallback({
+        session,
+        assess: await loadAssessor({ session, executor: args.executor, worktree: args.worktree }),
+        executor: args.executor,
+        worktree: args.worktree,
+        before,
+        title: args.title ?? `ревью ${basename(args.worktree)}`,
+        prompt,
+        timeoutMs,
+      })
 
-    assertTreeUnchanged({ worktree: args.worktree, before })
+      assertTreeUnchanged({ worktree: args.worktree, before })
 
-    return reportResult({ result, executor: args.executor })
+      return reportResult({ result, executor: args.executor })
+    }),
+  )
+}
+
+export function getSlotDir(env: Record<string, string | undefined>): string {
+  return join(env.HEAVY_DIR || join(tmpdir(), 'heavy'), REVIEW_POOL)
+}
+
+interface AcquireSlotInput {
+  dir: string
+  slots: number
+  timeoutMs: number
+  pollMs?: number
+}
+
+export async function withReviewSlot<T>(input: AcquireSlotInput, use: () => Promise<T>): Promise<T> {
+  const slot = await acquireSlot(input)
+
+  try {
+    return await use()
+  } finally {
+    slot.release()
+  }
+}
+
+export async function acquireSlot({ dir, slots, timeoutMs, pollMs = SLOT_POLL_MS }: AcquireSlotInput): Promise<ReviewSlot> {
+  mkdirSync(dir, { recursive: true })
+  const deadline = Date.now() + timeoutMs
+  let announced = false
+
+  while (true) {
+    const slot = tryLockSlot({ dir, slots })
+    if (slot !== null) return slot
+
+    if (Date.now() >= deadline) {
+      throw new ReviewerExit(ExitCode.ReviewFailed, `не дождался слота ревью за ${formatMinutes(timeoutMs)}: заняты все ${slots} (${dir})`)
+    }
+    if (!announced) {
+      process.stderr.write(`заняты все слоты ревью (${slots}, REVIEW_MAX_PARALLEL), жду свободный до ${formatMinutes(timeoutMs)}\n`)
+      announced = true
+    }
+    await Bun.sleep(Math.min(pollMs, Math.max(deadline - Date.now(), 0)))
+  }
+}
+
+function tryLockSlot({ dir, slots }: { dir: string; slots: number }): ReviewSlot | null {
+  const { flock } = loadLibc().symbols
+
+  for (let index = 0; index < slots; index++) {
+    const fd = openSync(join(dir, `slot-${index}`), 'a')
+    if (flock(fd, LOCK_EX_NB) === 0) return { release: () => closeSync(fd) }
+    closeSync(fd)
+  }
+
+  return null
+}
+
+function loadLibc(): ReturnType<typeof openLibc> {
+  return (libc ??= openLibc())
+}
+
+function openLibc() {
+  return dlopen(process.platform === 'darwin' ? 'libc.dylib' : 'libc.so.6', {
+    flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
   })
+}
+
+function formatMinutes(ms: number): string {
+  return `${Number((ms / 60_000).toFixed(2))} мин`
 }
 
 async function withPaseo<T>(use: (session: PaseoSession) => Promise<T>): Promise<T> {
@@ -296,7 +387,12 @@ export function getLaunchConfigs({ worktree, env }: GetLaunchConfigsInput): Part
       modeId: 'default',
       options: {
         disallowedTools: DENIED_TOOLS,
-        extraArgs: { 'permission-mode': 'dontAsk', agent: 'reviewer' },
+        extraArgs: {
+          'permission-mode': 'dontAsk',
+          agent: 'reviewer',
+          'strict-mcp-config': null,
+          'mcp-config': EMPTY_MCP_CONFIG,
+        },
         settings: {
           permissions: { deny: DENIED_TOOLS },
           sandbox: {
@@ -791,13 +887,32 @@ function parseCliArgs(argv: string[]): CliArgs {
   if (worktree === null) throw new ReviewerExit(ExitCode.BadInput, `нет --worktree\n${getUsageText()}`)
   if (values.brief === undefined) throw new ReviewerExit(ExitCode.BadInput, `нет --brief\n${getUsageText()}`)
 
-  return { dryRun: false, executor, worktree, brief: values.brief, title: values.title ?? null, timeoutMin }
+  return {
+    dryRun: false,
+    executor,
+    worktree,
+    brief: values.brief,
+    title: values.title ?? null,
+    timeoutMin,
+    maxParallel: parseMaxParallel(process.env.REVIEW_MAX_PARALLEL),
+  }
+}
+
+function parseMaxParallel(value: string | undefined): number {
+  if (value === undefined || value === '') return DEFAULT_MAX_PARALLEL
+
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new ReviewerExit(ExitCode.BadInput, `REVIEW_MAX_PARALLEL должен быть целым числом больше нуля: ${value}`)
+  }
+
+  return parsed
 }
 
 function getUsageText(): string {
   return [
     'usage: run-reviewer.ts --worktree <abs> --brief <file|-> --executor <claude|codex|antigravity> [--title <s>] [--timeout-min <n>]',
     '       run-reviewer.ts --dry-run --executor <provider> [--worktree <abs>]',
-    'env: REVIEW_<PROVIDER>_MODEL, REVIEW_<PROVIDER>_THINKING (PROVIDER = CODEX | CLAUDE)',
+    'env: REVIEW_<PROVIDER>_MODEL, REVIEW_<PROVIDER>_THINKING (PROVIDER = CODEX | CLAUDE), REVIEW_MAX_PARALLEL (по умолчанию 3)',
   ].join('\n')
 }
