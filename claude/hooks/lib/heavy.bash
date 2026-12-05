@@ -36,7 +36,7 @@ BEGIN {
       }
       emit("QQ"); i++; continue
     }
-    if (c == "#" && (i == 1 || index(" \t\n;&|()`", substr(s, i - 1, 1)))) {
+    if (c == "#" && (length(out) == 0 || index(" \t\n;&|()`", substr(out, length(out), 1)))) {
       while (i <= n && substr(s, i, 1) != "\n") { emit(" "); i++ }
       i--; continue
     }
