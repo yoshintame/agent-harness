@@ -460,15 +460,16 @@ heavy_tampers() {
   local dir="$2" line k i hit del
   if ! heavy_scan "$HEAVY_CMD"; then
     [[ "$HEAVY_SEGMENTS" == UNSAFE* ]] || return 1
-    local lead='(^|[;&|(`[:space:]])(sudo[[:space:]]+)?' v esc target='\$\{?HEAVY_DIR'
+    local lead='(^|[;&|(`[:space:]])(sudo[[:space:]]+)?' v esc target='\$\{?HEAVY_DIR' cont=$'\\\n' flat
     for v in "$dir" "/private$dir" "${dir#/private}"; do
       [[ "$v" == /* ]] || continue
       esc="${v//./\\.}"
       target+="|${esc}([/*?\"'[:space:];&|)]|$)|${esc%/*}/?([][*?\"'[:space:];&|)]|$)"
     done
     target="(${target})"
-    grep -qE "${lead}(rm|rmdir|mv|truncate|unlink|shred)[[:space:]][^;&|]*${target}" <<<"$HEAVY_CMD" && return 0
-    grep -qE "${lead}find[[:space:]][^;&|]*${target}[^;&|]*-delete" <<<"$HEAVY_CMD" && return 0
+    flat="${HEAVY_CMD//"$cont"/}"
+    grep -qE "${lead}(rm|rmdir|mv|truncate|unlink|shred)[[:space:]][^;&|]*${target}" <<<"$flat" && return 0
+    grep -qE "${lead}find[[:space:]][^;&|]*${target}[^;&|]*-delete" <<<"$flat" && return 0
     return 1
   fi
   while IFS= read -r line; do
