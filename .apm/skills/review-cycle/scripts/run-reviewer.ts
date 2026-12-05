@@ -10,8 +10,8 @@ import {
   type PaseoAgentRunResult,
   type PaseoApi,
   type PaseoProviderSnapshotResult,
-} from '@getpaseo/client@0.18.2'
-import { DaemonClient } from '@getpaseo/client@0.18.2/internal/daemon-client'
+} from '@getpaseo/client@0.19.1'
+import { DaemonClient } from '@getpaseo/client@0.19.1/internal/daemon-client'
 import { match } from 'ts-pattern@5.9.0'
 
 export enum Provider {
@@ -26,6 +26,7 @@ export enum ExitCode {
   BadInput = 2,
   TreeChanged = 3,
   NoProvider = 4,
+  SetupError = 5,
 }
 
 export const PROVIDER_ORDER = [
@@ -34,7 +35,7 @@ export const PROVIDER_ORDER = [
   Provider.Claude,
 ] as const satisfies readonly Provider[]
 
-const PASEO_SDK_VERSION = '0.18.2'
+const PASEO_SDK_VERSION = '0.19.1'
 const DEFAULT_DAEMON_LISTEN = '127.0.0.1:6767'
 const CONNECT_TIMEOUT_MS = 5000
 const DEFAULT_TIMEOUT_MIN = 20
@@ -47,6 +48,10 @@ const MODEL_WINDOW_PREFIX = 'weekly_model_'
 const DENIED_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 const PERMISSION_DENY_MESSAGE = 'read-only reviewer'
 const STDIN_BRIEF = '-'
+const PROTOCOL_REJECTED_REASON = 'Incompatible protocol version'
+const SEMVER =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/
+const PIN_HINT = 'обнови пин @getpaseo/client (импорты и PASEO_SDK_VERSION) в run-reviewer.ts в agent-harness до версии демона и выпусти релиз'
 
 const DEFAULT_MODELS = {
   [Provider.Codex]: { model: 'gpt-6.2-sol', thinking: 'high' },
@@ -123,6 +128,11 @@ export type ReviewResult =
   | { kind: 'failed'; message: string }
   | { kind: 'no-provider'; message: string }
 
+export type DaemonVersionCheck =
+  | { kind: 'ok' }
+  | { kind: 'warn'; message: string }
+  | { kind: 'setup-error'; message: string }
+
 export class ReviewerExit extends Error {
   public constructor(
     public readonly code: ExitCode,
@@ -175,9 +185,28 @@ async function run(argv: string[]): Promise<ExitCode> {
 
 async function withPaseo<T>(use: (session: PaseoSession) => Promise<T>): Promise<T> {
   const url = `ws://${process.env.PASEO_LISTEN || DEFAULT_DAEMON_LISTEN}/ws`
-  const daemon = new DaemonClient({ url, clientId: `run-reviewer-${process.pid}`, clientType: 'cli' })
-  await Promise.race([daemon.connect(), rejectAfter(CONNECT_TIMEOUT_MS)]).catch(async (error: unknown) => {
+  const protocolRejected = Promise.withResolvers<never>()
+  protocolRejected.promise.catch(() => undefined)
+  const rejectProtocol = () => protocolRejected.reject(new ReviewerExit(ExitCode.SetupError, formatProtocolRejected()))
+  const daemon = new DaemonClient({
+    url,
+    clientId: `run-reviewer-${process.pid}`,
+    clientType: 'cli',
+    trace: {
+      isEnabled: () => true,
+      beginSection: (name, args) => {
+        if (name === 'paseo.connection.rejected' && args?.reason === 'incompatible_protocol') rejectProtocol()
+      },
+      endSection: () => undefined,
+    },
+  })
+  const unsubscribe = daemon.subscribeConnectionStatus((state) => {
+    if (state.status === 'disconnected' && state.reason === PROTOCOL_REJECTED_REASON) rejectProtocol()
+  })
+  await Promise.race([daemon.connect(), protocolRejected.promise, rejectAfter(CONNECT_TIMEOUT_MS)]).catch(async (error: unknown) => {
+    unsubscribe()
     await daemon.close().catch(() => undefined)
+    if (error instanceof ReviewerExit) throw error
     throw new ReviewerExit(ExitCode.ReviewFailed, `демон Paseo недоступен на ${url}: ${String(error)}`)
   })
   const api = createPaseoApi(daemon)
@@ -185,8 +214,9 @@ async function withPaseo<T>(use: (session: PaseoSession) => Promise<T>): Promise
   try {
     assertDaemonVersion(daemon.getLastServerInfoMessage()?.version ?? null)
 
-    return await use({ api, daemon })
+    return await Promise.race([use({ api, daemon }), protocolRejected.promise])
   } finally {
+    unsubscribe()
     await api.dispose().catch(() => undefined)
     await daemon.close().catch(() => undefined)
   }
@@ -619,12 +649,52 @@ function writeReport(text: string): string {
 }
 
 function assertDaemonVersion(version: string | null): void {
-  if (version === PASEO_SDK_VERSION) return
+  const check = checkDaemonVersion({ daemon: version, sdk: PASEO_SDK_VERSION })
+  if (check.kind === 'setup-error') throw new ReviewerExit(ExitCode.SetupError, check.message)
+  if (check.kind === 'warn') process.stderr.write(`${check.message}\n`)
+}
 
-  throw new ReviewerExit(
-    ExitCode.ReviewFailed,
-    `версия демона Paseo ${version ?? 'неизвестна'} не совпадает с версией SDK ${PASEO_SDK_VERSION} в run-reviewer.ts`,
-  )
+interface CheckDaemonVersionInput {
+  daemon: string | null
+  sdk: string
+}
+
+export function checkDaemonVersion({ daemon, sdk }: CheckDaemonVersionInput): DaemonVersionCheck {
+  const daemonParts = parseVersion(daemon)
+  const sdkParts = parseVersion(sdk)
+  if (daemon === null || daemonParts === null || sdkParts === null) {
+    return {
+      kind: 'setup-error',
+      message: `версия демона Paseo ${daemon ?? 'неизвестна'} не распознана (SDK ${sdk} в run-reviewer.ts): обнови Paseo или ${PIN_HINT}`,
+    }
+  }
+
+  const [daemonMajor, daemonMinor] = daemonParts
+  const [sdkMajor, sdkMinor] = sdkParts
+  if (daemonMajor !== sdkMajor) {
+    return { kind: 'setup-error', message: `мажорная версия демона Paseo ${daemon} не совпадает с SDK ${sdk} в run-reviewer.ts: ${PIN_HINT}` }
+  }
+  if (Bun.semver.order(daemon, sdk) < 0) {
+    return {
+      kind: 'setup-error',
+      message: `демон Paseo ${daemon} старше SDK ${sdk} в run-reviewer.ts: обнови Paseo до ${sdk} или новее`,
+    }
+  }
+  if (daemonMinor !== sdkMinor) {
+    return { kind: 'warn', message: `предупреждение: демон Paseo ${daemon} новее SDK ${sdk} в run-reviewer.ts, продолжаю; ${PIN_HINT}` }
+  }
+
+  return { kind: 'ok' }
+}
+
+function parseVersion(version: string | null): [number, number] | null {
+  const parts = version?.match(SEMVER)
+
+  return parts ? [Number(parts[1]), Number(parts[2])] : null
+}
+
+function formatProtocolRejected(): string {
+  return `демон Paseo отклонил протокол SDK ${PASEO_SDK_VERSION} в run-reviewer.ts (incompatible_protocol): ${PIN_HINT}`
 }
 
 function readCleanTree(worktree: string): TreeState {

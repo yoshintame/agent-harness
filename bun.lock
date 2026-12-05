@@ -6,7 +6,7 @@
       "name": "session-status",
       "dependencies": {
         "@anthropic-ai/claude-agent-sdk": "^0.3.332",
-        "@getpaseo/client": "0.18.2",
+        "@getpaseo/client": "0.19.1",
         "chrome-devtools-mcp": "1.12.0",
         "citty": "0.2.2",
         "dax-sh": "^0.42.0",
@@ -46,11 +46,11 @@
 
     "@deno/shim-deno-test": ["@deno/shim-deno-test@0.5.0", "", {}, "sha512-4nMhecpGlPi0cSzT67L+Tm+GOJqvuk8gqHBziqcUQOarnuIax1z96/gJHCSIz2Z0zhxE6Rzwb3IZXPtFh51j+w=="],
 
-    "@getpaseo/client": ["@getpaseo/client@0.18.2", "", { "dependencies": { "@getpaseo/protocol": "0.18.2", "@getpaseo/relay": "0.18.2", "ws": "^8.20.0", "zod": "^4.4.3" } }, "sha512-MwEQta0SUlbd3ejeWPYkI+TLdugF/7XGaIlKvCIbtj/SUdb1dlTw21iGxzJgf0HaAqXbl7zedIO6kjlWgoDe0A=="],
+    "@getpaseo/client": ["@getpaseo/client@0.19.1", "", { "dependencies": { "@getpaseo/protocol": "0.19.1", "@getpaseo/relay": "0.19.1", "ws": "^8.20.0", "zod": "^4.4.3" } }, "sha512-9ORYPhhG/21dEPnevEN40QPrGx8+cFB2pKhYrNSL39kO7TbWEhLAHlu+eLEzfwdzedPCAGHP3UcmoQRyzscSQw=="],
 
-    "@getpaseo/protocol": ["@getpaseo/protocol@0.18.2", "", { "dependencies": { "semver": "^7.8.5", "zod": "^4.4.3" } }, "sha512-IU/IiWypRLVB4Cd8iBAx7ggt7D1rM5+5B/G9nlZd5XorwTQQt0eGr8O5e6H7h9lWF5v6qstkuD6tKs4jU0hlHw=="],
+    "@getpaseo/protocol": ["@getpaseo/protocol@0.19.1", "", { "dependencies": { "semver": "^7.8.5", "zod": "^4.4.3" } }, "sha512-BHCFNlI+LJbLB8ul5gAghRhY57zEed8pI2BXaQI+f1vkPslBf2tLvgVdCx7UX+ESKp0tN9Dtm3urXWbsiUKUjQ=="],
 
-    "@getpaseo/relay": ["@getpaseo/relay@0.18.2", "", { "dependencies": { "@noble/ciphers": "^2.4.0", "@noble/curves": "^2.4.0", "@noble/hashes": "^2.4.0", "base64-js": "^1.5.1", "tweetnacl": "^1.0.3", "ws": "^8.14.2" } }, "sha512-Iy2uh/BSuHGeNZiev9helDX3hXBxy0sJEWoJVatrMazmJ9RGNhldPkdNSvNklD/DbWBUr8zKpy/PRH6qPYTGSg=="],
+    "@getpaseo/relay": ["@getpaseo/relay@0.19.1", "", { "dependencies": { "@noble/ciphers": "^2.4.0", "@noble/curves": "^2.4.0", "@noble/hashes": "^2.4.0", "base64-js": "^1.5.1", "tweetnacl": "^1.0.3", "ws": "^8.14.2" } }, "sha512-TV4v5bTqY4u29fKzNYh1zTVO3yTb69nCVDeuITXxd8nKJnzlSkHji3dutE62H62z+e8WEb0H7HlSP+UOfmQavw=="],
 
     "@hono/node-server": ["@hono/node-server@2.1.11", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog=="],
 

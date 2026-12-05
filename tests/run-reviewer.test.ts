@@ -7,6 +7,7 @@ import type { PaseoAgentRunResult } from '@getpaseo/client'
 
 import {
   assessProviders,
+  checkDaemonVersion,
   classifyRun,
   getLaunchConfigs,
   isLimitError,
@@ -267,6 +268,39 @@ describe('isLimitError', () => {
     ['Claude Code process exited with code 1', false],
   ])('%p -> %p', (message, limit) => {
     expect(isLimitError(message)).toBe(limit)
+  })
+})
+
+describe('checkDaemonVersion', () => {
+  test.each([
+    ['0.19.1', 'ok'],
+    ['0.19.4', 'ok'],
+    ['0.20.0', 'warn'],
+    ['0.19.0', 'setup-error'],
+    ['0.18.2', 'setup-error'],
+    ['1.0.0', 'setup-error'],
+    [null, 'setup-error'],
+    ['dev', 'setup-error'],
+    ['0.19.1-rc.1', 'setup-error'],
+    ['0.19.1garbage', 'setup-error'],
+    ['v0.19.1', 'setup-error'],
+    ['0.20.0-rc.1', 'warn'],
+    ['0.19.2+build.5', 'ok'],
+  ])('daemon %p against sdk 0.19.1 -> %p', (daemon, kind) => {
+    expect<string>(checkDaemonVersion({ daemon, sdk: '0.19.1' }).kind).toBe(kind)
+  })
+
+  test('a newer daemon minor warns with both versions', () => {
+    const check = checkDaemonVersion({ daemon: '0.20.0', sdk: '0.19.1' })
+
+    expect(check.kind === 'warn' && check.message.includes('0.20.0') && check.message.includes('0.19.1')).toBe(true)
+  })
+
+  test('an older daemon names both versions and asks to update Paseo', () => {
+    expect(checkDaemonVersion({ daemon: '0.18.2', sdk: '0.19.1' })).toEqual({
+      kind: 'setup-error',
+      message: 'демон Paseo 0.18.2 старше SDK 0.19.1 в run-reviewer.ts: обнови Paseo до 0.19.1 или новее',
+    })
   })
 })
 
@@ -633,6 +667,34 @@ describe('reportResult summary line', () => {
     expect(await reviewAndReport(fake.session, Provider.Codex)).toBe(1)
     expect(stderr.at(-1)).toBe('итог: ревьюер=claude/claude-opus-5-5 исполнитель=codex тот_же_провайдер=нет\n')
   })
+})
+
+describe('a daemon that rejects the protocol', () => {
+  test.each([
+    ['with hello.rejected', true],
+    ['with a close reason only', false],
+  ])('exits 5 %s', async (_, sendsRejection) => {
+    using server = Bun.serve({
+      port: 0,
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response(null, { status: 400 })),
+      websocket: {
+        message(ws) {
+          if (sendsRejection) ws.send(JSON.stringify({ type: 'hello.rejected', reason: 'incompatible_protocol', accepts: ['password'] }))
+          ws.close(4005, 'Incompatible protocol version')
+        },
+      },
+    })
+    const child = Bun.spawn([script, '--dry-run', '--executor', 'claude'], {
+      env: { ...process.env, PASEO_LISTEN: `127.0.0.1:${server.port}` },
+      stdout: 'ignore',
+      stderr: 'pipe',
+    })
+
+    const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+
+    expect(exitCode).toBe(5)
+    expect(stderr.startsWith('демон Paseo отклонил протокол SDK')).toBe(true)
+  }, 15_000)
 })
 
 describe('CLI input checks run before the daemon is contacted', () => {
