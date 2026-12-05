@@ -31,7 +31,10 @@ BEGIN {
     if (c == "\\") {
       if (i == n) { emit("Q"); continue }
       if (substr(s, i + 1, 1) == "\n") {
-        if (length(out) > 0 && !index(" \t\n", substr(out, length(out), 1))) unsafe()
+        if (length(out) > 0 && !index(" \t\n", substr(out, length(out), 1))) {
+          j = i + 2; while (substr(s, j, 2) == "\\\n") j += 2
+          if (j <= n && !index(" \t\n", substr(s, j, 1))) unsafe()
+        }
         emit("  "); i++; continue
       }
       emit("QQ"); i++; continue
