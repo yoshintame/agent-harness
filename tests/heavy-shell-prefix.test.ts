@@ -404,6 +404,32 @@ describe('picks the shell Claude Code picks when neither CLAUDE_CODE_SHELL nor S
   })
 })
 
+describe('looks a shell up on PATH only when CLAUDE_CODE_SHELL and SHELL do not qualify', () => {
+  const trace = (vars: Record<string, string>) => {
+    const result = Bun.spawnSync([shells[0]!, '-x', prefix, envelope('echo hi')], {
+      cwd: tmp,
+      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: tmp, PS4: '+ ', ...vars },
+    })
+    expect(result.exitCode).toBe(0)
+    return result.stderr.toString().split('\n')
+  }
+
+  test('no subshell runs when CLAUDE_CODE_SHELL qualifies', () => {
+    const lines = trace({ CLAUDE_CODE_SHELL: join(fake, 'bash'), SHELL: '/opt/fish/bin/fish' })
+    expect(lines.filter((line) => line.startsWith('++') || line.includes('type -P'))).toEqual([])
+  })
+
+  test('no subshell runs when SHELL qualifies', () => {
+    const lines = trace({ SHELL: join(fake, 'bash') })
+    expect(lines.filter((line) => line.startsWith('++') || line.includes('type -P'))).toEqual([])
+  })
+
+  test('PATH is searched when neither qualifies', () => {
+    const lines = trace({ SHELL: '/opt/fish/bin/fish' })
+    expect(lines.some((line) => line.startsWith('++') && line.includes('type -P zsh'))).toBe(true)
+  })
+})
+
 describe('runs its arguments as they are when it does not get exactly one', () => {
   const run = (argv: string[]) => {
     const result = Bun.spawnSync([prefix, ...argv], { cwd: tmp, env: { PATH: '/usr/bin:/bin', HOME: tmp } })
