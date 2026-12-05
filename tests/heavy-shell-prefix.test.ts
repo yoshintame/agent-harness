@@ -164,9 +164,20 @@ const wrapped: [string, string][] = [
   ['for f in a b; do bunx vitest run $f; done', `for f in a b; do ${F('bunx vitest run $f')}; done`],
   ['if bun run lint; then echo ok; fi', `if ${C('bun run lint')}; then echo ok; fi`],
   ['bun run lint \\\n  --quiet', C('bun run lint \\\n  --quiet')],
+  ['cd app &&\\\n  bun run test', `cd app &&\\\n  ${F('bun run test')}`],
+  ['cd app &&\\\n\\\n  bun run test', `cd app &&\\\n\\\n  ${F('bun run test')}`],
+  ['echo a |\\\n tsc', `echo a |\\\n ${C('tsc')}`],
+  ['echo a;\\\n\tbun run lint', `echo a;\\\n\t${C('bun run lint')}`],
+  ['bun run lint\\\n --quiet', C('bun run lint\\\n --quiet')],
+  ['bun run lint # note', C('bun run lint # note')],
+  ['echo a;# bun run test\nbun run lint', `echo a;# bun run test\n${C('bun run lint')}`],
+  ['# bun run test\nbun run lint', `# bun run test\n${C('bun run lint')}`],
+  ['echo a\\ # x; bun run lint', `echo a\\ # x; ${C('bun run lint')}`],
   ["printf 'see chrome-devtools docs' && bun run test", `printf 'see chrome-devtools docs' && ${F('bun run test')}`],
   ['chrome-devtools list_pages && bun run lint', `chrome-devtools list_pages && ${C('bun run lint')}`],
   ["cat <<'EOF'\nbun run test\nEOF\nbun run lint", `cat <<'EOF'\nbun run test\nEOF\n${C('bun run lint')}`],
+  ["cat <<'EOF'\nx\\\nEOF\nbun run lint", `cat <<'EOF'\nx\\\nEOF\n${C('bun run lint')}`],
+  ['cat <<EOF\nx\\\\\nEOF\nbun run lint', `cat <<EOF\nx\\\\\nEOF\n${C('bun run lint')}`],
   ["printf '%s' '${HOME}' && bun run lint", `printf '%s' '\${HOME}' && ${C('bun run lint')}`],
   ['echo \\${HOME} "\\${HOME}" && bun run lint', `echo \\\${HOME} "\\\${HOME}" && ${C('bun run lint')}`],
   ['[[ -f package.json ]] && bun run lint', `[[ -f package.json ]] && ${C('bun run lint')}`],
@@ -226,6 +237,28 @@ const passthrough = [
   'echo ${x:-$(tsc)}',
   'CMD=${CMD:-npx vitest run} ./run.sh',
   'CMD=${CMD:-bunx tsc --noEmit}',
+  'echo $\\\n{x:-; bun run test }',
+  'echo $\\\n\\\n{x:-; bun run test }',
+  'echo "$\\\n{x:-"; bun run test; "}"',
+  'echo "$\\\n(echo "; bun run test; echo ")"',
+  "echo $\\\n'a\\' ; bun run test # '",
+  'cat <\\\n<EOF\nbun run test\nEOF',
+  '(\\\n(tsc = 1)) && echo $tsc',
+  'echo $\\\n((tsc + 1)) && bun run lint',
+  'bun ru\\\nn test',
+  'cd app &&\\\nbun run test',
+  'cd app &&\\\n\\\nbun run test',
+  'echo a |\\\ntsc',
+  'FOO=a\\ \\\nbun run lint',
+  'FOO=a\\\t\\\nbun run lint',
+  "echo x\\ \\\n#'\nbun run test\necho \\'",
+  "echo x\\ #'\nbun run test\necho \\'",
+  "echo a\\;#'\nbun run test\necho \\'",
+  "echo a\\|#'\nbun run test\necho \\'",
+  "echo a\\(#'\nbun run test\necho \\'",
+  "echo a\\\t#'\nbun run test\necho \\'",
+  'cat > run.sh <<EOF\nx\\\nEOF\nbun run test\nEOF',
+  'cat > run.sh <<-EOF\n\tx\\\\\\\n\tEOF\nbun run test\nEOF',
   'cd "${HOME}/app" && bun run lint',
   'echo ${HOME:-/tmp} && bun run lint',
   '[[ $t =~ ^(tsc|eslint)$ ]] && echo yes',
@@ -401,6 +434,32 @@ describe('picks the shell Claude Code picks when neither CLAUDE_CODE_SHELL nor S
       env: { PATH: `${bin}:/usr/bin`, HOME: tmp, SHELL: '/opt/fish/bin/fish' },
     })
     expect(result.stdout.toString()).toBe('zsh')
+  })
+})
+
+describe('looks a shell up on PATH only when CLAUDE_CODE_SHELL and SHELL do not qualify', () => {
+  const trace = (vars: Record<string, string>) => {
+    const result = Bun.spawnSync([shells[0]!, '-x', prefix, envelope('echo hi')], {
+      cwd: tmp,
+      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: tmp, PS4: '+ ', ...vars },
+    })
+    expect(result.exitCode).toBe(0)
+    return result.stderr.toString().split('\n')
+  }
+
+  test('no subshell runs when CLAUDE_CODE_SHELL qualifies', () => {
+    const lines = trace({ CLAUDE_CODE_SHELL: join(fake, 'bash'), SHELL: '/opt/fish/bin/fish' })
+    expect(lines.filter((line) => line.startsWith('++') || line.includes('type -P'))).toEqual([])
+  })
+
+  test('no subshell runs when SHELL qualifies', () => {
+    const lines = trace({ SHELL: join(fake, 'bash') })
+    expect(lines.filter((line) => line.startsWith('++') || line.includes('type -P'))).toEqual([])
+  })
+
+  test('PATH is searched when neither qualifies', () => {
+    const lines = trace({ SHELL: '/opt/fish/bin/fish' })
+    expect(lines.some((line) => line.startsWith('++') && line.includes('type -P zsh'))).toBe(true)
   })
 })
 

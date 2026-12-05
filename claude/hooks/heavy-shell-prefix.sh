@@ -8,10 +8,17 @@ tail=' && pwd -P >| '
 
 a=zsh b=bash
 [[ "${SHELL-}" == *bash* ]] && a=bash b=zsh
+pick() {
+  local c
+  for c in "$@"; do
+    [[ "$c" == /*bash* || "$c" == /*zsh* ]] && [[ -x "$c" ]] && shell=$c && return 0
+  done
+  return 1
+}
 shell=/bin/bash
-for c in "${CLAUDE_CODE_SHELL-}" "${SHELL-}" "$(type -P $a)" {/bin,/usr/bin,/usr/local/bin,/opt/homebrew/bin}/$a {/bin,/usr/bin,/usr/local/bin,/opt/homebrew/bin}/$b "$(type -P $b)"; do
-  [[ "$c" == /*bash* || "$c" == /*zsh* ]] && [[ -x "$c" ]] && shell=$c && break
-done
+pick "${CLAUDE_CODE_SHELL-}" "${SHELL-}" ||
+  pick "$(type -P $a)" {/bin,/usr/bin,/usr/local/bin,/opt/homebrew/bin}/$a {/bin,/usr/bin,/usr/local/bin,/opt/homebrew/bin}/$b ||
+  pick "$(type -P $b)"
 
 cwd_file=${s##*"$tail"}
 pre=${s%"$tail"*}

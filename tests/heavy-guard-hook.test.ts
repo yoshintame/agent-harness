@@ -41,6 +41,11 @@ const tamper = [
   `x=\${y}; rm -rf ${base}`,
   `x=\${y}; rm -rf ${base}/*`,
   'x=${y}; rm -rf ${HEAVY_DIR}',
+  `rm -rf node_modules/.cache\\\n  ${dir}`,
+  'rm -rf\\\n $HEAVY_DIR',
+  `rm -rf ${dir}\\\n/checks`,
+  'r\\\nm -rf $HEAVY_DIR',
+  `rm -rf ${base.slice(0, 8)}\\\n${base.slice(8)}/hea\\\nvy`,
 ]
 
 test.each(tamper)('denies %j', (command) => {
@@ -64,6 +69,8 @@ const harmless = [
   `x=\${y}; rm -rf ${base}/foo`,
   `echo "$(date)"; rm -rf ${base}/-Users-me/session/tasks`,
   `x=\${y}; rm -rf ${dir}-probe`,
+  `rm -rf ${dir}-pro\\\nbe`,
+  `rm -rf a\\\nb && ls ${dir}`,
 ]
 
 test.each(harmless)('does not deny %j', (command) => {

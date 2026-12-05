@@ -22,7 +22,7 @@ BEGIN {
     if (st == 1) { emit("Q"); if (c == "\047") st = 0; continue }
     if (st == 2) {
       if (c == "\\" && i < n) { emit("QQ"); i++; continue }
-      if (c == "`" || (c == "$" && index("({", substr(s, i + 1, 1)))) unsafe()
+      if (c == "`" || (c == "$" && (index("({", substr(s, i + 1, 1)) || substr(s, i + 1, 2) == "\\\n"))) unsafe()
       emit("Q"); if (c == "\"") st = 0; continue
     }
     if (c == "\047") { if (i > 1 && substr(s, i - 1, 1) == "$") unsafe(); st = 1; emit("Q"); continue }
@@ -30,19 +30,27 @@ BEGIN {
     if (c == "$" && substr(s, i + 1, 1) == "{") unsafe()
     if (c == "\\") {
       if (i == n) { emit("Q"); continue }
-      emit(substr(s, i + 1, 1) == "\n" ? "  " : "QQ"); i++; continue
+      if (substr(s, i + 1, 1) == "\n") {
+        if (length(out) > 0 && !index(" \t\n", substr(out, length(out), 1))) {
+          j = i + 2; while (substr(s, j, 2) == "\\\n") j += 2
+          if (j <= n && !index(" \t\n", substr(s, j, 1))) unsafe()
+        }
+        emit("  "); i++; continue
+      }
+      emit("QQ"); i++; continue
     }
-    if (c == "#" && (i == 1 || index(" \t\n;&|()`", substr(s, i - 1, 1)))) {
+    if (c == "#" && (length(out) == 0 || index(" \t\n;&|()`", substr(out, length(out), 1)))) {
       while (i <= n && substr(s, i, 1) != "\n") { emit(" "); i++ }
       i--; continue
     }
     if (c == "<" && substr(s, i + 1, 1) == "<") {
       if (substr(s, i + 2, 1) == "<") { emit("<<<"); i += 2; continue }
-      j = i + 2; emit("<<"); dash = 0
+      j = i + 2; emit("<<"); dash = 0; quoted = 0
       if (substr(s, j, 1) == "-") { dash = 1; emit("-"); j++ }
       while (j <= n && index(" \t", substr(s, j, 1))) { emit(substr(s, j, 1)); j++ }
       delim = ""; q = substr(s, j, 1)
       if (q == "\047" || q == "\"") {
+        quoted = 1
         k = index(substr(s, j + 1), q); if (k == 0) unsafe()
         delim = substr(s, j + 1, k - 1); emit(fill("Q", k + 1)); j += k + 1
       } else {
@@ -50,7 +58,7 @@ BEGIN {
       }
       if (delim == "") unsafe()
       if (j <= n && !index(" \t\n;&|()<>", substr(s, j, 1))) unsafe()
-      nq++; hd[nq] = delim; hdash[nq] = dash
+      nq++; hd[nq] = delim; hdash[nq] = dash; hquoted[nq] = quoted
       i = j - 1; continue
     }
     if (c == "\n" && nq > 0) {
@@ -61,6 +69,7 @@ BEGIN {
           e = index(substr(s, j), "\n")
           line = e ? substr(s, j, e - 1) : substr(s, j)
           len = e ? e : length(line)
+          if (!hquoted[h] && match(line, /\\+$/) && RLENGTH % 2) unsafe()
           t = line; if (hdash[h]) sub(/^\t+/, "", t)
           emit(fill(" ", len)); j += len
           if (t == hd[h]) { found = 1; break }
@@ -454,15 +463,16 @@ heavy_tampers() {
   local dir="$2" line k i hit del
   if ! heavy_scan "$HEAVY_CMD"; then
     [[ "$HEAVY_SEGMENTS" == UNSAFE* ]] || return 1
-    local lead='(^|[;&|(`[:space:]])(sudo[[:space:]]+)?' v esc target='\$\{?HEAVY_DIR'
+    local lead='(^|[;&|(`[:space:]])(sudo[[:space:]]+)?' v esc target='\$\{?HEAVY_DIR' cont=$'\\\n' flat
     for v in "$dir" "/private$dir" "${dir#/private}"; do
       [[ "$v" == /* ]] || continue
       esc="${v//./\\.}"
       target+="|${esc}([/*?\"'[:space:];&|)]|$)|${esc%/*}/?([][*?\"'[:space:];&|)]|$)"
     done
     target="(${target})"
-    grep -qE "${lead}(rm|rmdir|mv|truncate|unlink|shred)[[:space:]][^;&|]*${target}" <<<"$HEAVY_CMD" && return 0
-    grep -qE "${lead}find[[:space:]][^;&|]*${target}[^;&|]*-delete" <<<"$HEAVY_CMD" && return 0
+    flat="${HEAVY_CMD//"$cont"/}"
+    grep -qE "${lead}(rm|rmdir|mv|truncate|unlink|shred)[[:space:]][^;&|]*${target}" <<<"$flat" && return 0
+    grep -qE "${lead}find[[:space:]][^;&|]*${target}[^;&|]*-delete" <<<"$flat" && return 0
     return 1
   fi
   while IFS= read -r line; do

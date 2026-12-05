@@ -8,8 +8,10 @@ cmd="${cmd%x}"
 [[ -n "$cmd" ]] || exit 0
 
 dir="${HEAVY_DIR:-/tmp/claude-$UID/heavy}"
-[[ "$cmd" == *heavy* || "$cmd" == *HEAVY* || "$cmd" == *"${dir%/*}"* ]] || exit 0
-[[ "$cmd" =~ (rm|rmdir|mv|truncate|unlink|shred|find) ]] || exit 0
+cont=$'\\\n'
+flat="${cmd//"$cont"/}"
+[[ "$flat" == *heavy* || "$flat" == *HEAVY* || "$flat" == *"${dir%/*}"* ]] || exit 0
+[[ "$flat" =~ (rm|rmdir|mv|truncate|unlink|shred|find) ]] || exit 0
 
 self="$(readlink -f "$0" 2>/dev/null || realpath "$0" 2>/dev/null || printf '%s' "$0")"
 # shellcheck source=lib/heavy.bash
