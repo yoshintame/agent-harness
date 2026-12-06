@@ -1,25 +1,24 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 import type { PaseoAgentRunResult } from '@getpaseo/client'
 
+import { acquireSlot, type ReviewSlot, withReviewSlot } from '../.apm/skills/review-cycle/scripts/review-slot'
 import {
-  acquireSlot,
   assessProviders,
   checkDaemonVersion,
+  chooseReviewer,
+  classifyError,
   classifyRun,
-  collectAttempts,
   getLaunchConfigs,
-  getSlotDir,
+  isAuthOrOverloadError,
   isLimitError,
-  isProviderError,
   isWindowExhausted,
   type LaunchFailure,
   loadProviderEntries,
   type PaseoSession,
-  pickReviewer,
   Provider,
   type ProviderEntry,
   type ProviderUsage,
@@ -27,9 +26,7 @@ import {
   reviewWithFallback,
   type ReviewerLaunch,
   ReviewerExit,
-  type ReviewSlot,
   validateReport,
-  withReviewSlot,
 } from '../.apm/skills/review-cycle/scripts/run-reviewer'
 
 const script = resolve(import.meta.dir, '..', '.apm', 'skills', 'review-cycle', 'scripts', 'run-reviewer.ts')
@@ -42,18 +39,27 @@ const allEnabled: ProviderEntry[] = [
   { provider: 'codex', enabled: true, status: 'ready' },
   { provider: 'antigravity', enabled: true, status: 'ready' },
 ]
-const scriptSlotDir = mkdtempSync(join(tmpdir(), 'run-reviewer-script-slots-'))
+const scriptSlotRoot = mkdtempSync(join(tmpdir(), 'run-reviewer-script-slots-'))
+const scriptSlotDir = join(scriptSlotRoot, 'heavy')
 const codexLimitText = "You've hit your usage limit. Upgrade to Pro or try again at 3:14 PM."
 const unsupportedModelText = "The 'gpt-6.2-sol' model is not supported when using Codex with a ChatGPT account."
 const codexModels = [{ id: 'gpt-6-luna' }, { id: 'gpt-5.6-luna' }]
 const missingCodexModel = 'модели gpt-6.2-sol нет в списке Paseo (есть: gpt-6-luna, gpt-5.6-luna), REVIEW_CODEX_MODEL не задан'
 
 afterAll(() => {
-  rmSync(scriptSlotDir, { recursive: true, force: true })
+  rmSync(scriptSlotRoot, { recursive: true, force: true })
 })
 
 function assess(entries: ProviderEntry[], usage: ProviderUsage[] = [], launchFailures = new Map<Provider, LaunchFailure>()) {
   return assessProviders({ entries, usage, launches, launchFailures })
+}
+
+function pick(assessments: ReturnType<typeof assess>, executor: Provider) {
+  return chooseReviewer({ assessments, executor }).launch
+}
+
+function reasons(assessments: ReturnType<typeof assess>) {
+  return assessments.map(({ unavailable }) => unavailable?.text ?? null)
 }
 
 describe('getLaunchConfigs', () => {
@@ -112,18 +118,18 @@ describe('getLaunchConfigs', () => {
 
 describe('provider selection', () => {
   test('a claude executor gets codex as reviewer', () => {
-    expect(pickReviewer({ assessments: assess(allEnabled), executor: Provider.Claude })).toEqual(codexLaunch)
+    expect(pick(assess(allEnabled), Provider.Claude)).toEqual(codexLaunch)
   })
 
   test('a codex executor skips antigravity without a read-only config and gets claude', () => {
     const assessments = assess(allEnabled)
 
     expect(assessments).toEqual([
-      { provider: Provider.Codex, launch: codexLaunch, unavailableReason: null, attempt: null },
-      { provider: Provider.Antigravity, launch: null, unavailableReason: 'нет конфигурации ревьюера только для чтения', attempt: null },
-      { provider: Provider.Claude, launch: claudeLaunch, unavailableReason: null, attempt: null },
+      { provider: Provider.Codex, launch: codexLaunch, unavailable: null },
+      { provider: Provider.Antigravity, launch: null, unavailable: { kind: 'no-config', text: 'нет конфигурации ревьюера только для чтения' } },
+      { provider: Provider.Claude, launch: claudeLaunch, unavailable: null },
     ])
-    expect(pickReviewer({ assessments, executor: Provider.Codex })).toEqual(claudeLaunch)
+    expect(pick(assessments, Provider.Codex)).toEqual(claudeLaunch)
   })
 
   test('when only the executor provider is available it reviews its own work', () => {
@@ -132,18 +138,18 @@ describe('provider selection', () => {
       { provider: 'codex', enabled: false, status: 'ready' },
     ]
 
-    expect(pickReviewer({ assessments: assess(entries), executor: Provider.Claude })).toEqual(claudeLaunch)
+    expect(pick(assess(entries), Provider.Claude)).toEqual(claudeLaunch)
   })
 
   test('a provider missing from the snapshot or disabled is unavailable', () => {
     const assessments = assess([{ provider: 'codex', enabled: false, status: 'ready' }])
 
-    expect(assessments.map(({ unavailableReason }) => unavailableReason)).toEqual([
+    expect(reasons(assessments)).toEqual([
       'выключен в Paseo',
       'выключен в Paseo',
       'выключен в Paseo',
     ])
-    expect(pickReviewer({ assessments, executor: Provider.Claude })).toBeNull()
+    expect(pick(assessments, Provider.Claude)).toBeNull()
   })
 
   test('codex with an exhausted window stays "available" in usage but is skipped, reset time in the reason', () => {
@@ -161,10 +167,9 @@ describe('provider selection', () => {
     expect(assessments[0]).toEqual({
       provider: Provider.Codex,
       launch: codexLaunch,
-      unavailableReason: 'исчерпано окно квоты five_hour (сброс 2026-12-03T14:33:36.000Z)',
-      attempt: null,
+      unavailable: { kind: 'quota', text: 'исчерпано окно квоты five_hour (сброс 2026-12-03T14:33:36.000Z)' },
     })
-    expect(pickReviewer({ assessments, executor: Provider.Claude })).toEqual(claudeLaunch)
+    expect(pick(assessments, Provider.Claude)).toEqual(claudeLaunch)
   })
 
   test('an exhausted window of another claude model does not block the reviewer model', () => {
@@ -172,7 +177,7 @@ describe('provider selection', () => {
       { providerId: 'claude', windows: [{ id: 'weekly_model_fable', usedPct: 100, remainingPct: 0, resetsAt: null }] },
     ]
 
-    expect(assess(allEnabled, usage)[2]?.unavailableReason).toBeNull()
+    expect(assess(allEnabled, usage)[2]?.unavailable).toBeNull()
   })
 
   test('an exhausted window of the reviewer model blocks claude', () => {
@@ -180,7 +185,7 @@ describe('provider selection', () => {
       { providerId: 'claude', windows: [{ id: 'weekly_model_opus', usedPct: 100, remainingPct: 0, resetsAt: null }] },
     ]
 
-    expect(assess(allEnabled, usage)[2]?.unavailableReason).toBe('исчерпано окно квоты weekly_model_opus (сброс неизвестно)')
+    expect(assess(allEnabled, usage)[2]?.unavailable?.text).toBe('исчерпано окно квоты weekly_model_opus (сброс неизвестно)')
   })
 
   test('an enabled provider whose snapshot status is not ready is skipped with the daemon error as the reason', () => {
@@ -191,12 +196,12 @@ describe('provider selection', () => {
     ]
     const assessments = assess(entries)
 
-    expect(assessments.map(({ unavailableReason }) => unavailableReason)).toEqual([
+    expect(reasons(assessments)).toEqual([
       'не готов в Paseo (error): codex binary not found',
       'не готов в Paseo (unavailable)',
       null,
     ])
-    expect(pickReviewer({ assessments, executor: Provider.Claude })).toEqual(claudeLaunch)
+    expect(pick(assessments, Provider.Claude)).toEqual(claudeLaunch)
   })
 
   test('a provider still loading after the wait is skipped', () => {
@@ -205,21 +210,21 @@ describe('provider selection', () => {
       { provider: 'codex', enabled: true, status: 'loading' },
     ]
 
-    expect(assess(entries)[0]?.unavailableReason).toBe('не готов в Paseo (loading)')
+    expect(assess(entries)[0]?.unavailable?.text).toBe('не готов в Paseo (loading)')
   })
 
   test('a limit hit at launch removes the provider and the next one is picked', () => {
-    const assessments = assess(allEnabled, [], new Map([[Provider.Codex, { kind: 'limit', message: codexLimitText }]]))
+    const assessments = assess(allEnabled, [], new Map([[Provider.Codex, { reason: 'limit', message: codexLimitText }]]))
 
-    expect(assessments[0]?.unavailableReason).toBe(`упёрся в лимит: ${codexLimitText}`)
-    expect(pickReviewer({ assessments, executor: Provider.Claude })).toEqual(claudeLaunch)
+    expect(assessments[0]?.unavailable?.text).toBe(`упёрся в лимит: ${codexLimitText}`)
+    expect(pick(assessments, Provider.Claude)).toEqual(claudeLaunch)
   })
 
   test('a provider that failed to start is removed with its error as the reason', () => {
-    const assessments = assess(allEnabled, [], new Map([[Provider.Codex, { kind: 'provider-failed', message: 'spawn codex ENOENT' }]]))
+    const assessments = assess(allEnabled, [], new Map([[Provider.Codex, { reason: 'provider', message: 'spawn codex ENOENT' }]]))
 
-    expect(assessments[0]?.unavailableReason).toBe('отказ провайдера: spawn codex ENOENT')
-    expect(pickReviewer({ assessments, executor: Provider.Claude })).toEqual(claudeLaunch)
+    expect(assessments[0]?.unavailable?.text).toBe('отказ провайдера: spawn codex ENOENT')
+    expect(pick(assessments, Provider.Claude)).toEqual(claudeLaunch)
   })
 
   test('a default model missing from the Paseo list makes the provider unavailable and counts as a failed attempt', () => {
@@ -229,11 +234,12 @@ describe('provider selection', () => {
     expect(assessments[0]).toEqual({
       provider: Provider.Codex,
       launch: codexLaunch,
-      unavailableReason: missingCodexModel,
-      attempt: { provider: Provider.Codex, model: 'gpt-6.2-sol', reason: missingCodexModel },
+      unavailable: { kind: 'missing-model', text: missingCodexModel },
     })
-    expect(pickReviewer({ assessments, executor: Provider.Claude })).toEqual(claudeLaunch)
-    expect(collectAttempts({ assessments, executor: Provider.Claude })).toEqual([assessments[0]?.attempt])
+    expect(pick(assessments, Provider.Claude)).toEqual(claudeLaunch)
+    expect(chooseReviewer({ assessments, executor: Provider.Claude }).attempts).toEqual([
+      { provider: Provider.Codex, model: 'gpt-6.2-sol', reason: missingCodexModel },
+    ])
   })
 
   test('a model listed by id or alias passes the check', () => {
@@ -242,7 +248,7 @@ describe('provider selection', () => {
       { provider: 'claude', enabled: true, status: 'ready', models: [{ id: 'claude-opus-5-5' }] },
     ]
 
-    expect(assess(entries).map(({ unavailableReason }) => unavailableReason)).toEqual([null, 'выключен в Paseo', null])
+    expect(reasons(assess(entries))).toEqual([null, 'выключен в Paseo', null])
   })
 
   test('an explicit REVIEW_<PROVIDER>_MODEL is launched even when Paseo does not list it', () => {
@@ -250,22 +256,37 @@ describe('provider selection', () => {
     const entries: ProviderEntry[] = [{ provider: 'codex', enabled: true, status: 'ready', models: codexModels }]
     const assessments = assessProviders({ entries, usage: [], launches: overridden, launchFailures: new Map() })
 
-    expect(assessments[0]?.unavailableReason).toBeNull()
+    expect(assessments[0]?.unavailable).toBeNull()
   })
 
   test('a missing model of the executor provider is not an attempt when another provider reviews', () => {
     const entries: ProviderEntry[] = allEnabled.map((entry) => (entry.provider === 'codex' ? { ...entry, models: codexModels } : entry))
 
-    expect(collectAttempts({ assessments: assess(entries), executor: Provider.Codex })).toEqual([])
+    expect(chooseReviewer({ assessments: assess(entries), executor: Provider.Codex }).attempts).toEqual([])
   })
 
   test('with every provider exhausted nothing is picked', () => {
     const failures = new Map<Provider, LaunchFailure>([
-      [Provider.Codex, { kind: 'limit', message: codexLimitText }],
-      [Provider.Claude, { kind: 'limit', message: 'rate limit' }],
+      [Provider.Codex, { reason: 'limit', message: codexLimitText }],
+      [Provider.Claude, { reason: 'limit', message: 'rate limit' }],
     ])
 
-    expect(pickReviewer({ assessments: assess(allEnabled, [], failures), executor: Provider.Claude })).toBeNull()
+    expect(chooseReviewer({ assessments: assess(allEnabled, [], failures), executor: Provider.Claude })).toEqual({
+      launch: null,
+      attempts: [
+        { provider: Provider.Codex, model: 'gpt-6.2-sol', reason: `упёрся в лимит: ${codexLimitText}` },
+        { provider: Provider.Claude, model: 'claude-opus-5-5', reason: 'упёрся в лимит: rate limit' },
+      ],
+    })
+  })
+
+  test('a provider skipped for quota, readiness or config is not a failed attempt', () => {
+    const usage: ProviderUsage[] = [{ providerId: 'codex', windows: [{ id: 'five_hour', usedPct: 100 }] }]
+
+    expect(chooseReviewer({ assessments: assess(allEnabled, usage), executor: Provider.Claude })).toEqual({
+      launch: claudeLaunch,
+      attempts: [],
+    })
   })
 })
 
@@ -316,19 +337,18 @@ describe('isWindowExhausted', () => {
   })
 })
 
-describe('isProviderError', () => {
+describe('isAuthOrOverloadError', () => {
   test.each([
-    [unsupportedModelText, true],
-    ['model gpt-9 not found', true],
-    ['Unknown model: claude-opus-9', true],
     ['401 Unauthorized', true],
     ['Not logged in · Please run /login', true],
+    ['authentication_error: invalid x-api-key', true],
     ['Overloaded', true],
+    [unsupportedModelText, false],
+    ['the api key is read from the env in config.ts:12', false],
+    ['returns 403 for anonymous users', false],
     ['boom', false],
-    ['Claude Code process exited with code 1', false],
-    ['ревьюер не закончил за отведённое время', false],
-  ])('%p -> %p', (message, provider) => {
-    expect(isProviderError(message)).toBe(provider)
+  ])('%p -> %p', (message, matched) => {
+    expect(isAuthOrOverloadError(message)).toBe(matched)
   })
 })
 
@@ -387,13 +407,13 @@ describe('classifyRun', () => {
   test('an idle run with text before the status line is a report', () => {
     const text = '\n\n---\n\nПроверил дифф.\nСТАТУС: готово\nнаходок нет'
 
-    expect(classifyRun({ status: 'idle', error: null, lastMessage: text, worked: true })).toEqual({ kind: 'report', text })
+    expect(classifyRun({ status: 'idle', error: null, lastMessage: text })).toEqual({ kind: 'report', text })
   })
 
   test('an idle run that reports failure is rejected with its text kept', () => {
     const text = 'СТАТУС: не удалось — нет доступа к файлу правил'
 
-    expect(classifyRun({ status: 'idle', error: null, lastMessage: text, worked: true })).toEqual({
+    expect(classifyRun({ status: 'idle', error: null, lastMessage: text })).toEqual({
       kind: 'rejected',
       text,
       reason: `ревьюер не подтвердил готовность: ${text}`,
@@ -403,92 +423,90 @@ describe('classifyRun', () => {
   test('a failure status line followed by a quoted ready line is rejected', () => {
     const text = 'Вступление.\nСТАТУС: не удалось — нет доступа к файлу правил\nОжидался формат:\nСТАТУС: готово'
 
-    expect(classifyRun({ status: 'idle', error: null, lastMessage: text, worked: true })).toEqual({
+    expect(classifyRun({ status: 'idle', error: null, lastMessage: text })).toEqual({
       kind: 'rejected',
       text,
       reason: 'ревьюер не подтвердил готовность: СТАТУС: не удалось — нет доступа к файлу правил',
     })
   })
 
-  test('an idle run whose last message is a system error about the limit is a limit', () => {
-    const text = `[System Error] ${codexLimitText}`
-
-    expect(classifyRun({ status: 'idle', error: null, lastMessage: text, worked: true })).toEqual({ kind: 'limit', message: text })
-  })
-
-  test('a system error that mentions the status line is still a failure, not a report', () => {
+  test('a system error, even one quoting the status line, is an error to settle, not a report', () => {
     const text = '[System Error] crashed\nСТАТУС: готово'
 
-    expect(classifyRun({ status: 'idle', error: null, lastMessage: text, worked: true })).toEqual({ kind: 'failed', message: text })
-  })
-
-  test('a system error before any work, or a known provider error after work, is a provider failure', () => {
-    const text = `[System Error] ${unsupportedModelText}`
-
-    expect(classifyRun({ status: 'idle', error: null, lastMessage: '[System Error] crashed', worked: false })).toEqual({
-      kind: 'provider-failed',
-      message: '[System Error] crashed',
+    expect(classifyRun({ status: 'idle', error: null, lastMessage: text })).toEqual({
+      kind: 'error',
+      message: text,
+      providerText: text,
+      ownText: false,
     })
-    expect(classifyRun({ status: 'idle', error: null, lastMessage: text, worked: true })).toEqual({ kind: 'provider-failed', message: text })
   })
 
-  test('an idle run with no text and no work is a provider failure, with work it is an empty report', () => {
-    expect(classifyRun({ status: 'idle', error: null, lastMessage: null, worked: false })).toEqual({
-      kind: 'provider-failed',
+  test('an idle run with no text is an error to settle', () => {
+    expect(classifyRun({ status: 'idle', error: null, lastMessage: null })).toEqual({
+      kind: 'error',
       message: 'агент завершился без ответа',
-    })
-    expect(classifyRun({ status: 'idle', error: null, lastMessage: null, worked: true })).toEqual({
-      kind: 'rejected',
-      text: '',
-      reason: 'пустой отчёт',
+      providerText: '',
+      ownText: false,
     })
   })
 
-  test('the incident: an unsupported model error after the agent was created is a provider failure', () => {
-    expect(classifyRun({ status: 'error', error: unsupportedModelText, lastMessage: unsupportedModelText, worked: false })).toEqual({
-      kind: 'provider-failed',
-      message: unsupportedModelText,
-    })
-  })
-
-  test('an error status with limit text is a limit, other errors fail', () => {
-    expect(classifyRun({ status: 'error', error: codexLimitText, lastMessage: null, worked: false })).toEqual({
-      kind: 'limit',
-      message: codexLimitText,
-    })
-    expect(classifyRun({ status: 'error', error: 'boom', lastMessage: codexLimitText, worked: true })).toEqual({
-      kind: 'failed',
+  test('an error status matches provider patterns only against the error and a system error, never the reviewer text', () => {
+    expect(classifyRun({ status: 'error', error: 'boom', lastMessage: 'проверил: api key берётся из env, 401 не ловится' })).toEqual({
+      kind: 'error',
       message: 'boom',
+      providerText: 'boom\n',
+      ownText: true,
     })
-  })
-
-  test('an error status without error text falls back to the last message', () => {
-    expect(classifyRun({ status: 'error', error: null, lastMessage: codexLimitText, worked: true })).toEqual({
-      kind: 'limit',
-      message: codexLimitText,
+    expect(classifyRun({ status: 'error', error: null, lastMessage: `[System Error] ${codexLimitText}` })).toEqual({
+      kind: 'error',
+      message: `[System Error] ${codexLimitText}`,
+      providerText: `\n[System Error] ${codexLimitText}`,
+      ownText: false,
     })
-  })
-
-  test('an error before the reviewer did any work is a provider failure', () => {
-    expect(classifyRun({ status: 'error', error: 'Claude Code process exited with code 1', lastMessage: null, worked: false })).toEqual({
-      kind: 'provider-failed',
-      message: 'Claude Code process exited with code 1',
-    })
-    expect(classifyRun({ status: 'error', error: null, lastMessage: ' ', worked: false })).toEqual({
-      kind: 'provider-failed',
+    expect(classifyRun({ status: 'error', error: null, lastMessage: ' ' })).toEqual({
+      kind: 'error',
       message: 'агент завершился с ошибкой без текста',
+      providerText: '\n',
+      ownText: false,
     })
   })
 
   test('timeout and a pending permission are failures', () => {
-    expect(classifyRun({ status: 'timeout', error: null, lastMessage: null, worked: false })).toEqual({
+    expect(classifyRun({ status: 'timeout', error: null, lastMessage: null })).toEqual({
       kind: 'failed',
       message: 'ревьюер не закончил за отведённое время',
     })
-    expect(classifyRun({ status: 'permission', error: null, lastMessage: null, worked: true })).toEqual({
+    expect(classifyRun({ status: 'permission', error: null, lastMessage: null })).toEqual({
       kind: 'failed',
       message: 'ревьюер остановился на запросе разрешения',
     })
+  })
+})
+
+describe('classifyError', () => {
+  test('a limit falls back whether or not the reviewer worked', () => {
+    for (const worked of [false, true]) {
+      expect(classifyError({ message: 'm', providerText: codexLimitText, worked })).toEqual({
+        kind: 'provider-failed',
+        reason: 'limit',
+        message: 'm',
+      })
+    }
+  })
+
+  test('any error before the reviewer worked falls back as a provider failure', () => {
+    expect(classifyError({ message: 'Claude Code process exited with code 1', providerText: 'Claude Code process exited with code 1', worked: false })).toEqual({
+      kind: 'provider-failed',
+      reason: 'provider',
+      message: 'Claude Code process exited with code 1',
+    })
+  })
+
+  test('after work only auth and overload fall back, other provider-looking errors fail the review', () => {
+    expect(classifyError({ message: 'm', providerText: 'Not logged in · Please run /login', worked: true }).kind).toBe('provider-failed')
+    expect(classifyError({ message: 'm', providerText: 'Overloaded', worked: true }).kind).toBe('provider-failed')
+    expect(classifyError({ message: 'm', providerText: unsupportedModelText, worked: true })).toEqual({ kind: 'failed', message: 'm' })
+    expect(classifyError({ message: 'm', providerText: 'HTTP 403', worked: true })).toEqual({ kind: 'failed', message: 'm' })
   })
 })
 
@@ -521,6 +539,7 @@ interface FakeAttempt {
   createError?: Error
   runs?: FakeRun[]
   beforeRun?: () => void | Promise<void>
+  waitError?: Error
   timeline?: string[] | Error
 }
 
@@ -545,6 +564,7 @@ function fakeSession(attempts: FakeAttempt[]) {
             id,
             waitForFinish: async () => {
               await attempt.beforeRun?.()
+              if (attempt.waitError !== undefined) throw attempt.waitError
               const run = runs.shift() ?? { status: 'timeout' }
 
               return {
@@ -628,7 +648,7 @@ describe('reviewWithFallback', () => {
       text: report,
       launch: claudeLaunch,
       agentId: 'agent-2',
-      attempts: [{ provider: Provider.Codex, model: 'gpt-6.2-sol', reason: 'spawn codex ENOENT' }],
+      attempts: [{ provider: Provider.Codex, model: 'gpt-6.2-sol', reason: 'отказ провайдера: spawn codex ENOENT' }],
     })
     expect(fake.created).toEqual(['codex/gpt-6.2-sol', 'claude/claude-opus-5-5'])
     expect(stderr).toEqual([
@@ -653,7 +673,7 @@ describe('reviewWithFallback', () => {
       text: report,
       launch: claudeLaunch,
       agentId: 'agent-2',
-      attempts: [{ provider: Provider.Codex, model: 'gpt-6.2-sol', reason: 'Codex exited before the first turn' }],
+      attempts: [{ provider: Provider.Codex, model: 'gpt-6.2-sol', reason: 'отказ провайдера: Codex exited before the first turn' }],
     })
     expect(fake.archived).toEqual(['agent-1', 'agent-2'])
   })
@@ -669,7 +689,7 @@ describe('reviewWithFallback', () => {
       text: report,
       launch: claudeLaunch,
       agentId: 'agent-2',
-      attempts: [{ provider: Provider.Codex, model: 'gpt-6.2-sol', reason: unsupportedModelText }],
+      attempts: [{ provider: Provider.Codex, model: 'gpt-6.2-sol', reason: `отказ провайдера: ${unsupportedModelText}` }],
     })
     expect(fake.created).toEqual(['codex/gpt-6.2-sol', 'claude/claude-opus-5-5'])
     expect(stderr).toContain(`попытка не удалась: codex/gpt-6.2-sol — отказ провайдера: ${unsupportedModelText}; переключаюсь\n`)
@@ -690,6 +710,43 @@ describe('reviewWithFallback', () => {
 
     expect((await review(fake.session)).kind).toBe('report')
     expect(fake.created).toEqual(['codex/gpt-6.2-sol', 'claude/claude-opus-5-5'])
+  })
+
+  test('a partial review mentioning api keys or 401 after real work fails the review instead of falling back', async () => {
+    const fake = fakeSession([
+      {
+        runs: [{ status: 'error', error: 'stream closed', lastMessage: 'Нашёл: api key читается без проверки, на 401 нет ретрая' }],
+        timeline: ['tool_call'],
+      },
+    ])
+
+    expect(await review(fake.session)).toEqual({ kind: 'failed', message: 'codex/gpt-6.2-sol, thinking high: stream closed', attempts: [] })
+    expect(fake.created).toEqual(['codex/gpt-6.2-sol'])
+  })
+
+  test('an auth error after real work still falls back', async () => {
+    const fake = fakeSession([
+      { runs: [{ status: 'error', error: 'Not logged in · Please run /login', lastMessage: 'читаю дифф' }], timeline: ['tool_call'] },
+      { runs: [{ status: 'idle', lastMessage: report }] },
+    ])
+
+    expect((await review(fake.session)).kind).toBe('report')
+    expect(fake.created).toEqual(['codex/gpt-6.2-sol', 'claude/claude-opus-5-5'])
+  })
+
+  test.each([
+    ['falls back when the timeline shows no work', ['user_message'], 'report', ['codex/gpt-6.2-sol', 'claude/claude-opus-5-5']],
+    ['fails the review after real work', ['tool_call'], 'failed', ['codex/gpt-6.2-sol']],
+    ['fails the review when the timeline is unavailable', new Error('no timeline'), 'failed', ['codex/gpt-6.2-sol']],
+  ])('a wait that throws after the agent was created %s', async (_, timeline, kind, created) => {
+    const fake = fakeSession([
+      { waitError: new Error('socket closed'), timeline },
+      { runs: [{ status: 'idle', lastMessage: report }] },
+    ])
+
+    expect((await review(fake.session)).kind).toBe(kind)
+    expect(fake.created).toEqual(created)
+    expect(fake.archived).toEqual(created.map((_, index) => `agent-${index + 1}`))
   })
 
   test('without a timeline the reviewer counts as working when its last message is its own text', async () => {
@@ -736,8 +793,8 @@ describe('reviewWithFallback', () => {
 
     expect(result.kind).toBe('no-provider')
     expect(result.attempts).toEqual([
-      { provider: Provider.Codex, model: 'gpt-6.2-sol', reason: unsupportedModelText },
-      { provider: Provider.Claude, model: 'claude-opus-5-5', reason: 'Not logged in · Please run /login' },
+      { provider: Provider.Codex, model: 'gpt-6.2-sol', reason: `отказ провайдера: ${unsupportedModelText}` },
+      { provider: Provider.Claude, model: 'claude-opus-5-5', reason: 'отказ провайдера: Not logged in · Please run /login' },
     ])
   })
 
@@ -762,6 +819,7 @@ describe('reviewWithFallback', () => {
 
   test('one review slot is held across every fallback attempt and freed once at the end', async () => {
     const slotDir = join(dir, 'slots')
+    mkdirSync(slotDir)
     const freeSlots: number[] = []
     const countFreeSlots = async () => {
       const taken: ReviewSlot[] = []
@@ -895,7 +953,7 @@ describe('reportResult summary line', () => {
       'ревьюер: claude/claude-opus-5-5, thinking high\n',
     ])
     expect(stderr.slice(-2)).toEqual([
-      `попытки: codex/gpt-6.2-sol — ${codexLimitText}\n`,
+      `попытки: codex/gpt-6.2-sol — упёрся в лимит: ${codexLimitText}\n`,
       'итог: ревьюер=claude/claude-opus-5-5 исполнитель=claude тот_же_провайдер=да\n',
     ])
   })
@@ -916,7 +974,7 @@ describe('reportResult summary line', () => {
 
     expect(await reviewAndReport(fake.session, Provider.Claude)).toBe(1)
     expect(stderr.slice(-2)).toEqual([
-      `попытки: codex/gpt-6.2-sol — ${unsupportedModelText}\n`,
+      `попытки: codex/gpt-6.2-sol — отказ провайдера: ${unsupportedModelText}\n`,
       'ревью не состоялось: claude/claude-opus-5-5, thinking high: ревьюер не закончил за отведённое время\n',
     ])
   })
@@ -934,95 +992,6 @@ describe('reportResult summary line', () => {
     expect(await reviewAndReport(fake.session, Provider.Codex)).toBe(1)
     expect(stderr.at(-1)).toBe('итог: ревьюер=claude/claude-opus-5-5 исполнитель=codex тот_же_провайдер=нет\n')
   })
-})
-
-describe('review slots', () => {
-  let dir: string
-  let stderr: string[]
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'run-reviewer-slots-'))
-    stderr = []
-    spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
-      stderr.push(String(chunk))
-      return true
-    })
-  })
-
-  afterEach(() => {
-    mock.restore()
-    rmSync(dir, { recursive: true, force: true })
-  })
-
-  test('the slot dir is the review pool under HEAVY_DIR, else under the temp dir', () => {
-    expect(getSlotDir({ HEAVY_DIR: '/x/heavy' })).toBe('/x/heavy/review')
-    expect(getSlotDir({})).toBe(join(tmpdir(), 'heavy', 'review'))
-  })
-
-  test('a reviewer beyond the cap waits with one stderr line and takes the first freed slot', async () => {
-    const first = await acquireSlot({ dir, slots: 2, timeoutMs: 5000, pollMs: 10 })
-    const second = await acquireSlot({ dir, slots: 2, timeoutMs: 5000, pollMs: 10 })
-    let third = false
-    const waiting = acquireSlot({ dir, slots: 2, timeoutMs: 5000, pollMs: 10 }).then((slot) => {
-      third = true
-      return slot
-    })
-
-    await Bun.sleep(100)
-    expect(third).toBe(false)
-
-    first.release()
-    const slot = await waiting
-    second.release()
-    slot.release()
-
-    expect(stderr).toEqual(['заняты все слоты ревью (2, REVIEW_MAX_PARALLEL), жду свободный до 0.08 мин\n'])
-  })
-
-  test('a reviewer that never gets a slot gives up with exit 1 after its wait budget', async () => {
-    const held = await acquireSlot({ dir, slots: 1, timeoutMs: 1000 })
-
-    const error = await acquireSlot({ dir, slots: 1, timeoutMs: 50, pollMs: 10 }).catch((caught: unknown) => caught)
-    held.release()
-
-    expect(error).toBeInstanceOf(ReviewerExit)
-    expect((error as ReviewerExit).code).toBe(1)
-    expect((error as ReviewerExit).message.startsWith('не дождался слота ревью')).toBe(true)
-  })
-
-  test('a review that throws frees its slot', async () => {
-    const failed = await withReviewSlot({ dir, slots: 1, timeoutMs: 1000 }, () => Promise.reject(new Error('boom'))).catch(
-      (error: unknown) => error,
-    )
-
-    const next = await acquireSlot({ dir, slots: 1, timeoutMs: 0 })
-    next.release()
-
-    expect((failed as Error).message).toBe('boom')
-  })
-
-  test('a slot held by a killed process is free again without waiting', async () => {
-    const holder = Bun.spawn(
-      [
-        process.execPath,
-        '-e',
-        `const { acquireSlot } = await import(${JSON.stringify(script)}); await acquireSlot({ dir: ${JSON.stringify(dir)}, slots: 1, timeoutMs: 1000 }); console.log('held'); await Bun.sleep(60_000)`,
-      ],
-      { stdout: 'pipe', stderr: 'inherit' },
-    )
-    const reader = holder.stdout.getReader()
-    const { value } = await reader.read()
-    expect(new TextDecoder().decode(value).trim()).toBe('held')
-
-    const blocked = await acquireSlot({ dir, slots: 1, timeoutMs: 0 }).catch((error: unknown) => error)
-    expect(blocked).toBeInstanceOf(ReviewerExit)
-
-    holder.kill('SIGKILL')
-    await holder.exited
-
-    const slot = await acquireSlot({ dir, slots: 1, timeoutMs: 0 })
-    slot.release()
-  }, 15_000)
 })
 
 describe('a daemon that rejects the protocol', () => {
