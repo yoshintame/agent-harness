@@ -970,9 +970,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: 07011be87df0a477c6325be99c16c5e4353ed719
-  resolved_ref: v1.33.1+07011be
-  version: 1.33.1+07011be
+  resolved_commit: d33c80197dead91d8872eced16332335f615d701
+  resolved_ref: v1.33.2+d33c801
+  version: 1.33.2+d33c801
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1524,8 +1524,8 @@ dependencies:
     .agents/skills/effect-ts/references/schema-and-boundaries.md: sha256:015708f5f18378f7e541a1b8dc791932dd3b178c4545abb5d3dd65231d4dd743
     .agents/skills/effect-ts/references/services-and-layers.md: sha256:0fe693d194bc9f0a73341539dc977a4c387439684cae6f0855831b4b2c7d030f
     .agents/skills/effect-ts/references/testing.md: sha256:eac4a1acfd96b12b5dca07933bf42d162b626da2e30a4831dd967303797efcdd
-    .agents/skills/extract/SKILL.md: sha256:4dbdb01f3573267f0c51fe262c8b50961ba31b449b0a4083620360b4a11bdacb
-    .agents/skills/extract/references/types.md: sha256:60213ec3f45b738c180cc66cfe05b228335d47e7baf7a8eca944282ebff93f7e
+    .agents/skills/extract/SKILL.md: sha256:01764ef1c5eccb92ea89b7bb2fe9513157510582839032084c878d1615d14533
+    .agents/skills/extract/references/types.md: sha256:432fc56d109cf3c6f5277aee474babe980c35bdaecb94aea36f8767f9d36dae1
     .agents/skills/extract/scripts/history-lint.ts: sha256:a751f07080de402780c1a5c98597ec0323918b9a37910347e8815ab5727945fd
     .agents/skills/find-session/SKILL.md: sha256:8c16f797121bc1b51ba0462ea9c81f1feda05bddfef25f4291f00adc3e8abc50
     .agents/skills/find-session/assets/cc.sql: sha256:95e3f9b22b837d4c6b32dd9df97bc50808421afdf9e24e6fcf9ba191f21ae6a8
@@ -1588,7 +1588,7 @@ dependencies:
     .agents/skills/review-cycle/scripts/reviewer-exit.ts: sha256:a3a3d23dcf2095eb67b7c91cdfe1c2ce92d814333751bf70512eea4c61eb4d29
     .agents/skills/review-cycle/scripts/run-reviewer.sh: sha256:9d5136d29505259e102b0948f8efc8747b2976291ff9a414b4d28499c8da1841
     .agents/skills/review-cycle/scripts/run-reviewer.ts: sha256:77c0747eab961343686605f485db7ce154987c9357e8dc198366c422a8d6e08e
-    .agents/skills/rewrite-audit/SKILL.md: sha256:caa4fecc562932858ef1e128db2d44682802b572374350515d1f6004fbc68267
+    .agents/skills/rewrite-audit/SKILL.md: sha256:a2dc3cc6caef3255a54bb7c29522d2aebcbea77bc8d80d12e75d4fce6057ee1e
     .agents/skills/rewrite-audit/scripts/audit-map.ts: sha256:5aac9a3dbd3993d400d7c20b83c4eda52f638d63580066055a5dacf13b372a14
     .agents/skills/rewrite/SKILL.md: sha256:d15ae6b7c227fbbda931149721e3c0ae442b99594d63ca765e26e7749b35403a
     .agents/skills/session-link/SKILL.md: sha256:86647702b4f8d608ab3900d1b47966e022d5a10a57b9ca43bcd2a642c22c88e1
@@ -1695,8 +1695,8 @@ dependencies:
     .claude/skills/effect-ts/references/schema-and-boundaries.md: sha256:015708f5f18378f7e541a1b8dc791932dd3b178c4545abb5d3dd65231d4dd743
     .claude/skills/effect-ts/references/services-and-layers.md: sha256:0fe693d194bc9f0a73341539dc977a4c387439684cae6f0855831b4b2c7d030f
     .claude/skills/effect-ts/references/testing.md: sha256:eac4a1acfd96b12b5dca07933bf42d162b626da2e30a4831dd967303797efcdd
-    .claude/skills/extract/SKILL.md: sha256:4dbdb01f3573267f0c51fe262c8b50961ba31b449b0a4083620360b4a11bdacb
-    .claude/skills/extract/references/types.md: sha256:60213ec3f45b738c180cc66cfe05b228335d47e7baf7a8eca944282ebff93f7e
+    .claude/skills/extract/SKILL.md: sha256:01764ef1c5eccb92ea89b7bb2fe9513157510582839032084c878d1615d14533
+    .claude/skills/extract/references/types.md: sha256:432fc56d109cf3c6f5277aee474babe980c35bdaecb94aea36f8767f9d36dae1
     .claude/skills/extract/scripts/history-lint.ts: sha256:a751f07080de402780c1a5c98597ec0323918b9a37910347e8815ab5727945fd
     .claude/skills/find-session/SKILL.md: sha256:8c16f797121bc1b51ba0462ea9c81f1feda05bddfef25f4291f00adc3e8abc50
     .claude/skills/find-session/assets/cc.sql: sha256:95e3f9b22b837d4c6b32dd9df97bc50808421afdf9e24e6fcf9ba191f21ae6a8
@@ -1758,7 +1758,7 @@ dependencies:
     .claude/skills/review-cycle/scripts/review-slot.ts: sha256:4990df4cfeb8840ec421b0a6eb4e66ff7cb0237ed6fdf2e7a0aaeb8d0bb6a3c4
     .claude/skills/review-cycle/scripts/reviewer-exit.ts: sha256:a3a3d23dcf2095eb67b7c91cdfe1c2ce92d814333751bf70512eea4c61eb4d29
     .claude/skills/review-cycle/scripts/run-reviewer.ts: sha256:77c0747eab961343686605f485db7ce154987c9357e8dc198366c422a8d6e08e
-    .claude/skills/rewrite-audit/SKILL.md: sha256:caa4fecc562932858ef1e128db2d44682802b572374350515d1f6004fbc68267
+    .claude/skills/rewrite-audit/SKILL.md: sha256:a2dc3cc6caef3255a54bb7c29522d2aebcbea77bc8d80d12e75d4fce6057ee1e
     .claude/skills/rewrite-audit/scripts/audit-map.ts: sha256:5aac9a3dbd3993d400d7c20b83c4eda52f638d63580066055a5dacf13b372a14
     .claude/skills/rewrite/SKILL.md: sha256:d15ae6b7c227fbbda931149721e3c0ae442b99594d63ca765e26e7749b35403a
     .claude/skills/session-link/SKILL.md: sha256:86647702b4f8d608ab3900d1b47966e022d5a10a57b9ca43bcd2a642c22c88e1
@@ -1783,10 +1783,10 @@ dependencies:
     .claude/skills/wt-workflow/SKILL.md: sha256:dd84e2e58982cb8d20fffa9ce7796d58aec2196267b42a6e7c6b6c4de0453431
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:257294ef466ab473b521310968ab8b7311d11b9f2b8d50551c86b6699a06f53c
+  content_hash: sha256:2a6565d1e4291b91e46d7baf296086b3f9dd2efd872c0a77c17f1845aa87a292
   constraint: ^1.0.0
-  resolved_tag: v1.33.1+07011be
-  resolved_at: '2026-12-06T01:33:07+00:00'
+  resolved_tag: v1.33.2+d33c801
+  resolved_at: '2026-12-06T05:35:53+00:00'
   declared_license: UNLICENSED
 deployments:
 - kind: project-relative
@@ -3291,7 +3291,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:4dbdb01f3573267f0c51fe262c8b50961ba31b449b0a4083620360b4a11bdacb
+  content_hash: sha256:01764ef1c5eccb92ea89b7bb2fe9513157510582839032084c878d1615d14533
 - kind: project-relative
   target: claude
   value: .claude/skills/extract/references/types.md
@@ -3300,7 +3300,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:60213ec3f45b738c180cc66cfe05b228335d47e7baf7a8eca944282ebff93f7e
+  content_hash: sha256:432fc56d109cf3c6f5277aee474babe980c35bdaecb94aea36f8767f9d36dae1
 - kind: project-relative
   target: claude
   value: .claude/skills/extract/scripts/history-lint.ts
@@ -4749,7 +4749,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:caa4fecc562932858ef1e128db2d44682802b572374350515d1f6004fbc68267
+  content_hash: sha256:a2dc3cc6caef3255a54bb7c29522d2aebcbea77bc8d80d12e75d4fce6057ee1e
 - kind: project-relative
   target: claude
   value: .claude/skills/rewrite-audit/scripts/audit-map.ts
@@ -7575,7 +7575,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:4dbdb01f3573267f0c51fe262c8b50961ba31b449b0a4083620360b4a11bdacb
+  content_hash: sha256:01764ef1c5eccb92ea89b7bb2fe9513157510582839032084c878d1615d14533
 - kind: project-relative
   target: legacy
   value: .agents/skills/extract/references/types.md
@@ -7584,7 +7584,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:60213ec3f45b738c180cc66cfe05b228335d47e7baf7a8eca944282ebff93f7e
+  content_hash: sha256:432fc56d109cf3c6f5277aee474babe980c35bdaecb94aea36f8767f9d36dae1
 - kind: project-relative
   target: legacy
   value: .agents/skills/extract/scripts/history-lint.ts
@@ -9042,7 +9042,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:caa4fecc562932858ef1e128db2d44682802b572374350515d1f6004fbc68267
+  content_hash: sha256:a2dc3cc6caef3255a54bb7c29522d2aebcbea77bc8d80d12e75d4fce6057ee1e
 - kind: project-relative
   target: legacy
   value: .agents/skills/rewrite-audit/scripts/audit-map.ts
