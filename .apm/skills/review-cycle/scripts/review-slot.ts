@@ -20,15 +20,16 @@ export interface ReviewSlot {
 interface ResolveSlotDirInput {
   env: Record<string, string | undefined>
   uid: number
+  defaultRoot?: string
 }
 
-export function getHeavyDir({ env, uid }: ResolveSlotDirInput): string {
-  return env.HEAVY_DIR || `/tmp/claude-${uid}/heavy`
+export function getHeavyDir({ env, uid, defaultRoot = '/tmp' }: ResolveSlotDirInput): string {
+  return env.HEAVY_DIR || `${defaultRoot}/claude-${uid}/heavy`
 }
 
 export function openReviewPool(input: ResolveSlotDirInput): string {
   const heavyDir = getHeavyDir(input)
-  const problem = prepareHeavyDir({ dir: heavyDir, uid: input.uid })
+  const problem = prepareHeavyDir({ dir: heavyDir, uid: input.uid, createParent: !input.env.HEAVY_DIR })
   if (problem !== null) throw new ReviewerExit(ExitCode.SetupError, `каталог слотов ревью ${heavyDir} не годится: ${problem}`)
 
   const pool = join(heavyDir, REVIEW_POOL)
@@ -38,9 +39,17 @@ export function openReviewPool(input: ResolveSlotDirInput): string {
   return pool
 }
 
-function prepareHeavyDir({ dir, uid }: { dir: string; uid: number }): string | null {
+function prepareHeavyDir({ dir, uid, createParent }: { dir: string; uid: number; createParent: boolean }): string | null {
   const parent = dirname(dir)
   if (!dir.startsWith('/') || dir.endsWith('/') || /\/\.{0,2}\//.test(`${dir}/`) || parent === '/') return 'нужен абсолютный путь без //, . и ..'
+
+  if (createParent && readStat(parent) === null) {
+    try {
+      mkdirSync(parent, { mode: PRIVATE_MODE })
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) return `родитель ${parent} не создаётся: ${String(error)}`
+    }
+  }
 
   const parentStat = readStat(parent)
   if (parentStat === null || !parentStat.isDirectory() || parentStat.uid !== uid) return `родитель ${parent} не каталог текущего пользователя`

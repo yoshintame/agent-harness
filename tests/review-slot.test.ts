@@ -70,6 +70,59 @@ describe('review slots', () => {
     expect((error as ReviewerExit).code).toBe(5)
   })
 
+  test('a missing default parent is created private and the pool works', async () => {
+    const parent = join(dir, `claude-${uid}`)
+
+    const pool = openReviewPool({ env: {}, uid, defaultRoot: dir })
+    const slot = await acquireSlot({ dir: pool, slots: 1, timeoutMs: 0 })
+    slot.release()
+
+    expect(pool).toBe(join(parent, 'heavy', 'review'))
+    expect(lstatSync(parent).mode & 0o777).toBe(0o700)
+    expect(lstatSync(join(parent, 'heavy')).mode & 0o777).toBe(0o700)
+  })
+
+  test.each([
+    ['a symlinked default parent', (parent: string) => symlinkSync(mkdtempSync(join(dir, 'target-')), parent)],
+    [
+      'a default parent writable by others',
+      (parent: string) => {
+        mkdirSync(parent)
+        chmodSync(parent, 0o777)
+      },
+    ],
+    ['a default parent checked for another user', (parent: string) => mkdirSync(parent, { mode: 0o700 }), uid + 1],
+  ])('%s is still a setup error', (_, prepare, owner = uid) => {
+    prepare(join(dir, `claude-${owner}`))
+
+    const error = (() => {
+      try {
+        return openReviewPool({ env: {}, uid: owner, defaultRoot: dir })
+      } catch (caught) {
+        return caught
+      }
+    })()
+
+    expect(error).toBeInstanceOf(ReviewerExit)
+    expect((error as ReviewerExit).code).toBe(5)
+  })
+
+  test('an explicit heavy dir with a missing parent is a setup error and the parent is not created', () => {
+    const parent = join(dir, 'missing')
+
+    const error = (() => {
+      try {
+        return openReviewPool({ env: { HEAVY_DIR: join(parent, 'heavy') }, uid, defaultRoot: dir })
+      } catch (caught) {
+        return caught
+      }
+    })()
+
+    expect(error).toBeInstanceOf(ReviewerExit)
+    expect((error as ReviewerExit).code).toBe(5)
+    expect(() => lstatSync(parent)).toThrow()
+  })
+
   test('a relative heavy dir is a setup error', () => {
     expect(() => openReviewPool({ env: { HEAVY_DIR: 'heavy' }, uid })).toThrow(ReviewerExit)
   })
