@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -eu
 
+[ -z "${AGENT_HARNESS_CHILD:-}" ] || { cat >/dev/null; exit 0; }
+
 input="$(cat)"
 
 session_id="$(printf '%s' "$input" | jq -r '.session_id // empty')"

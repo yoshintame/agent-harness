@@ -688,6 +688,7 @@ async function runReviewer({
         options: launch.options,
       },
       cwd: worktree,
+      env: { AGENT_HARNESS_CHILD: '1' },
       title,
       prompt,
     })

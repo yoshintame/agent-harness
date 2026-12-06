@@ -84,9 +84,10 @@ checks the vendor clone, captures the prompt with the main session's model,
 merges and rebuilds, and leaves a result the hook reports in the next session.
 After a rules change run `build-orchestrator.ts` by hand.
 
-Every headless `claude` child the harness spawns (the capture session,
-`artifact-publish`) gets `AGENT_HARNESS_CHILD=1`; the refresh hook exits at once
-when it is set.
+The capture session, `artifact-publish` and the Paseo reviewers of
+`run-reviewer.ts` (through the `env` of `agents.create`) get
+`AGENT_HARNESS_CHILD=1`; the refresh hook and
+`shared/hooks/session-title.sh` exit at once when it is set.
 
 `CLAUDE_CODE_SHELL_PREFIX` in `claude/settings.json` points at
 `~/.claude/shell-prefix`, a wrapper in the Nix store that the dotfiles
