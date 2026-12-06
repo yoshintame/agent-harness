@@ -545,15 +545,17 @@ interface FakeAttempt {
 
 function fakeSession(attempts: FakeAttempt[]) {
   const created: string[] = []
+  const envs: Array<Record<string, string> | undefined> = []
   const denied: Array<{ agentId: string; requestId: string; behavior: string }> = []
   const archived: string[] = []
   const timelines = new Map<string, FakeAttempt['timeline']>()
   const session = {
     api: {
       agents: {
-        create: async ({ config }: { config: { provider: string } }) => {
+        create: async ({ config, env }: { config: { provider: string }; env?: Record<string, string> }) => {
           const attempt = attempts[created.length] ?? {}
           created.push(config.provider)
+          envs.push(env)
           if (attempt.createError !== undefined) throw attempt.createError
 
           const id = `agent-${created.length}`
@@ -599,7 +601,7 @@ function fakeSession(attempts: FakeAttempt[]) {
     },
   } as unknown as PaseoSession
 
-  return { session, created, denied, archived }
+  return { session, created, envs, denied, archived }
 }
 
 describe('reviewWithFallback', () => {
@@ -660,6 +662,15 @@ describe('reviewWithFallback', () => {
       'ревьюер: claude/claude-opus-5-5, thinking high\n',
       'agent: agent-2\n',
     ])
+  })
+
+  test('every reviewer launch marks the agent as a harness child session', async () => {
+    const fake = fakeSession([{ createError: new Error('spawn codex ENOENT') }, { runs: [{ status: 'idle', lastMessage: report }] }])
+
+    await review(fake.session)
+
+    expect(fake.created).toEqual(['codex/gpt-6.2-sol', 'claude/claude-opus-5-5'])
+    expect(fake.envs).toEqual([{ AGENT_HARNESS_CHILD: '1' }, { AGENT_HARNESS_CHILD: '1' }])
   })
 
   test('a run that errors before writing anything falls back like a limit', async () => {
