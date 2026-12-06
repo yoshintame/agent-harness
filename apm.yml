@@ -1,5 +1,5 @@
 name: agent-harness
-version: 1.32.2
+version: 1.33.0
 description: Personal skills for Claude Code, Codex, and Cursor
 license: UNLICENSED
 targets: [claude, codex]
