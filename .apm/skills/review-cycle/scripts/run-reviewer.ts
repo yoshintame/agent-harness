@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
@@ -14,19 +14,15 @@ import {
 import { DaemonClient } from '@getpaseo/client@0.19.1/internal/daemon-client'
 import { match } from 'ts-pattern@5.9.0'
 
+import { openReviewPool, parseMaxParallel, withReviewSlot } from './review-slot.ts'
+import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
+
+export { ExitCode, ReviewerExit }
+
 export enum Provider {
   Codex = 'codex',
   Antigravity = 'antigravity',
   Claude = 'claude',
-}
-
-export enum ExitCode {
-  Ok = 0,
-  ReviewFailed = 1,
-  BadInput = 2,
-  TreeChanged = 3,
-  NoProvider = 4,
-  SetupError = 5,
 }
 
 export const PROVIDER_ORDER = [
@@ -43,7 +39,11 @@ const PROVIDER_READY_TIMEOUT_MS = 60_000
 const STATUS_PREFIX = 'СТАТУС:'
 const READY_STATUS_LINE = 'СТАТУС: готово'
 const SYSTEM_ERROR_PREFIX = '[System Error]'
-const LIMIT_ERROR = /hit your .*limit|limit reached|usage limit|rate limit|try again at/i
+const LIMIT_ERROR = /hit your .*limit|limit reached|usage limit|rate limit|try again at|insufficient (credits|quota|balance)|quota exceeded/i
+const AUTH_OR_OVERLOAD_ERROR =
+  /not authenticated|unauthori[sz]ed|authentication[ _](failed|error|required)|not logged in|log ?in required|invalid (x-)?api[ -]key|overloaded/i
+const TIMELINE_TAIL = 50
+const ATTEMPT_REASON_MAX = 300
 const MODEL_WINDOW_PREFIX = 'weekly_model_'
 const DENIED_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 const PERMISSION_DENY_MESSAGE = 'read-only reviewer'
@@ -51,6 +51,7 @@ const STDIN_BRIEF = '-'
 const PROTOCOL_REJECTED_REASON = 'Incompatible protocol version'
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/
+const EMPTY_MCP_CONFIG = JSON.stringify({ mcpServers: {} })
 const PIN_HINT = 'обнови пин @getpaseo/client (импорты и PASEO_SDK_VERSION) в run-reviewer.ts в agent-harness до версии демона и выпусти релиз'
 
 const DEFAULT_MODELS = {
@@ -62,6 +63,7 @@ export interface ReviewerLaunch {
   provider: Provider
   model: string
   thinking: string
+  modelOverridden: boolean
   modeId: string
   options: Record<string, unknown>
 }
@@ -73,6 +75,7 @@ export interface ProviderEntry {
   enabled: boolean
   status: ProviderStatus
   error?: string
+  models?: Array<{ id: string; aliases?: string[] }>
 }
 
 export interface UsageWindow {
@@ -87,34 +90,70 @@ export interface ProviderUsage {
   windows: UsageWindow[]
 }
 
+export type UnavailableKind = 'disabled' | 'not-ready' | 'no-config' | 'launch-failure' | 'missing-model' | 'quota'
+
+export interface UnavailableReason {
+  kind: UnavailableKind
+  text: string
+}
+
 export interface ProviderAssessment {
   provider: Provider
   launch: ReviewerLaunch | null
-  unavailableReason: string | null
+  unavailable: UnavailableReason | null
+}
+
+export interface ReviewerChoice {
+  launch: ReviewerLaunch | null
+  attempts: FailedAttempt[]
+}
+
+export interface FailedAttempt {
+  provider: Provider
+  model: string
+  reason: string
+}
+
+export type ProviderFailureReason = 'limit' | 'provider'
+
+export interface LaunchFailure {
+  reason: ProviderFailureReason
+  message: string
 }
 
 export type RunOutcome =
   | { kind: 'report'; text: string }
   | { kind: 'rejected'; text: string; reason: string }
-  | { kind: 'limit'; message: string }
-  | { kind: 'launch-failed'; message: string }
+  | ({ kind: 'provider-failed' } & LaunchFailure)
   | { kind: 'failed'; message: string }
 
-export interface LaunchFailure {
-  kind: 'limit' | 'launch-failed'
+export interface RunError {
+  kind: 'error'
   message: string
+  providerText: string
+  ownText: boolean
 }
+
+export type RunSignal = Pick<PaseoAgentRunResult, 'status' | 'error' | 'lastMessage'>
 
 type CliArgs =
   | { dryRun: true; executor: Provider; worktree: string | null }
-  | { dryRun: false; executor: Provider; worktree: string; brief: string; title: string | null; timeoutMin: number }
+  | {
+      dryRun: false
+      executor: Provider
+      worktree: string
+      brief: string
+      title: string | null
+      timeoutMin: number
+      maxParallel: number
+    }
 
 export interface PaseoSession {
   api: {
     agents: Pick<PaseoApi['agents'], 'create'>
     providers: Pick<PaseoApi['providers'], 'snapshot' | 'waitForReady' | 'listUsage'>
   }
-  daemon: Pick<DaemonClient, 'cancelAgent' | 'archiveAgent' | 'respondToPermissionAndWait'>
+  daemon: Pick<DaemonClient, 'cancelAgent' | 'archiveAgent' | 'respondToPermissionAndWait' | 'fetchAgentTimeline'>
 }
 
 export interface TreeState {
@@ -122,25 +161,17 @@ export interface TreeState {
   status: string
 }
 
-export type ReviewResult =
+export type ReviewResult = (
   | { kind: 'report'; text: string; launch: ReviewerLaunch; agentId: string }
   | { kind: 'rejected'; text: string; reason: string; launch: ReviewerLaunch; agentId: string }
   | { kind: 'failed'; message: string }
   | { kind: 'no-provider'; message: string }
+) & { attempts: FailedAttempt[] }
 
 export type DaemonVersionCheck =
   | { kind: 'ok' }
   | { kind: 'warn'; message: string }
   | { kind: 'setup-error'; message: string }
-
-export class ReviewerExit extends Error {
-  public constructor(
-    public readonly code: ExitCode,
-    message: string,
-  ) {
-    super(message)
-  }
-}
 
 if (import.meta.main) await main()
 
@@ -164,23 +195,27 @@ async function run(argv: string[]): Promise<ExitCode> {
 
   const prompt = await readBrief(args.brief)
   const before = readCleanTree(args.worktree)
+  const timeoutMs = args.timeoutMin * 60_000
+  const slotInput = { dir: openReviewPool({ env: process.env, uid: userInfo().uid }), slots: args.maxParallel, timeoutMs }
 
-  return withPaseo(async (session) => {
-    const result = await reviewWithFallback({
-      session,
-      assess: await loadAssessor({ session, executor: args.executor, worktree: args.worktree }),
-      executor: args.executor,
-      worktree: args.worktree,
-      before,
-      title: args.title ?? `ревью ${basename(args.worktree)}`,
-      prompt,
-      timeoutMs: args.timeoutMin * 60_000,
-    })
+  return withReviewSlot(slotInput, () =>
+    withPaseo(async (session) => {
+      const result = await reviewWithFallback({
+        session,
+        assess: await loadAssessor({ session, executor: args.executor, worktree: args.worktree }),
+        executor: args.executor,
+        worktree: args.worktree,
+        before,
+        title: args.title ?? `ревью ${basename(args.worktree)}`,
+        prompt,
+        timeoutMs,
+      })
 
-    assertTreeUnchanged({ worktree: args.worktree, before })
+      assertTreeUnchanged({ worktree: args.worktree, before })
 
-    return reportResult({ result, executor: args.executor })
-  })
+      return reportResult({ result, executor: args.executor })
+    }),
+  )
 }
 
 async function withPaseo<T>(use: (session: PaseoSession) => Promise<T>): Promise<T> {
@@ -236,11 +271,11 @@ interface DryRunInput {
 
 async function dryRun({ session, executor, worktree }: DryRunInput): Promise<ExitCode> {
   const assessments = (await loadAssessor({ session, executor, worktree }))(new Map())
-  const chosen = pickReviewer({ assessments, executor })
+  const { launch } = chooseReviewer({ assessments, executor })
   process.stdout.write(`${formatAssessments(assessments)}\n`)
-  process.stdout.write(`выбран: ${chosen === null ? 'нет' : formatLaunch(chosen)}\n`)
+  process.stdout.write(`выбран: ${launch === null ? 'нет' : formatLaunch(launch)}\n`)
 
-  return chosen === null ? ExitCode.NoProvider : ExitCode.Ok
+  return launch === null ? ExitCode.NoProvider : ExitCode.Ok
 }
 
 interface LoadAssessorInput {
@@ -278,10 +313,15 @@ interface GetLaunchConfigsInput {
 }
 
 export function getLaunchConfigs({ worktree, env }: GetLaunchConfigsInput): Partial<Record<Provider, ReviewerLaunch>> {
-  const pick = (provider: Provider.Codex | Provider.Claude) => ({
-    model: env[`REVIEW_${provider.toUpperCase()}_MODEL`] || DEFAULT_MODELS[provider].model,
-    thinking: env[`REVIEW_${provider.toUpperCase()}_THINKING`] || DEFAULT_MODELS[provider].thinking,
-  })
+  const pick = (provider: Provider.Codex | Provider.Claude) => {
+    const model = env[`REVIEW_${provider.toUpperCase()}_MODEL`]
+
+    return {
+      model: model || DEFAULT_MODELS[provider].model,
+      modelOverridden: Boolean(model),
+      thinking: env[`REVIEW_${provider.toUpperCase()}_THINKING`] || DEFAULT_MODELS[provider].thinking,
+    }
+  }
 
   return {
     [Provider.Codex]: {
@@ -296,7 +336,12 @@ export function getLaunchConfigs({ worktree, env }: GetLaunchConfigsInput): Part
       modeId: 'default',
       options: {
         disallowedTools: DENIED_TOOLS,
-        extraArgs: { 'permission-mode': 'dontAsk', agent: 'reviewer' },
+        extraArgs: {
+          'permission-mode': 'dontAsk',
+          agent: 'reviewer',
+          'strict-mcp-config': null,
+          'mcp-config': EMPTY_MCP_CONFIG,
+        },
         settings: {
           permissions: { deny: DENIED_TOOLS },
           sandbox: {
@@ -321,27 +366,51 @@ interface AssessProvidersInput {
 export function assessProviders({ entries, usage, launches, launchFailures }: AssessProvidersInput): ProviderAssessment[] {
   return PROVIDER_ORDER.map((provider) => {
     const launch = launches[provider] ?? null
-    const unavailableReason = getUnavailableReason({
+    const unavailable = getUnavailableReason({
       launch,
-      entry: entries.find((entry) => entry.provider === provider) ?? null,
-      windows: usage.find((entry) => entry.providerId === provider)?.windows ?? [],
+      entry: entries.find((candidate) => candidate.provider === provider) ?? null,
+      windows: usage.find((candidate) => candidate.providerId === provider)?.windows ?? [],
       launchFailure: launchFailures.get(provider) ?? null,
     })
 
-    return { provider, launch, unavailableReason }
+    return { provider, launch, unavailable }
   })
 }
 
-interface PickReviewerInput {
+interface ChooseReviewerInput {
   assessments: ProviderAssessment[]
   executor: Provider
 }
 
-export function pickReviewer({ assessments, executor }: PickReviewerInput): ReviewerLaunch | null {
-  const available = assessments.filter((assessment) => assessment.unavailableReason === null)
-  const chosen = available.find((assessment) => assessment.provider !== executor) ?? available.at(-1)
+export function chooseReviewer({ assessments, executor }: ChooseReviewerInput): ReviewerChoice {
+  const ordered = [
+    ...assessments.filter((assessment) => assessment.provider !== executor),
+    ...assessments.filter((assessment) => assessment.provider === executor),
+  ]
+  const attempts: FailedAttempt[] = []
 
-  return chosen?.launch ?? null
+  for (const { launch, unavailable } of ordered) {
+    if (launch !== null && unavailable === null) return { launch, attempts }
+    if (launch !== null && unavailable !== null && isAttempt(unavailable.kind)) attempts.push(toAttempt({ launch, reason: unavailable.text }))
+  }
+
+  return { launch: null, attempts }
+}
+
+function isAttempt(kind: UnavailableKind): boolean {
+  return kind === 'launch-failure' || kind === 'missing-model'
+}
+
+function toAttempt({ launch, reason }: { launch: ReviewerLaunch; reason: string }): FailedAttempt {
+  return { provider: launch.provider, model: launch.model, reason: formatAttemptReason(reason) }
+}
+
+export function formatAttempt({ provider, model, reason }: FailedAttempt): string {
+  return `${provider}/${model} — ${reason}`
+}
+
+export function formatAttempts(attempts: FailedAttempt[]): string {
+  return `попытки: ${attempts.map(formatAttempt).join('; ')}`
 }
 
 interface GetExhaustedWindowsInput {
@@ -363,13 +432,30 @@ export function isLimitError(message: string): boolean {
   return LIMIT_ERROR.test(message)
 }
 
-export function classifyRun({ status, error, lastMessage }: Pick<PaseoAgentRunResult, 'status' | 'error' | 'lastMessage'>): RunOutcome {
+export function isAuthOrOverloadError(message: string): boolean {
+  return AUTH_OR_OVERLOAD_ERROR.test(message)
+}
+
+export function classifyRun({ status, error, lastMessage }: RunSignal): RunOutcome | RunError {
   return match(status)
     .with('idle', () => classifyFinishedRun(lastMessage))
     .with('error', () => classifyRunError({ error, lastMessage }))
     .with('timeout', (): RunOutcome => ({ kind: 'failed', message: 'ревьюер не закончил за отведённое время' }))
     .with('permission', (): RunOutcome => ({ kind: 'failed', message: 'ревьюер остановился на запросе разрешения' }))
     .exhaustive()
+}
+
+interface ClassifyErrorInput {
+  message: string
+  providerText: string
+  worked: boolean
+}
+
+export function classifyError({ message, providerText, worked }: ClassifyErrorInput): RunOutcome {
+  if (isLimitError(providerText)) return { kind: 'provider-failed', reason: 'limit', message }
+  if (!worked || isAuthOrOverloadError(providerText)) return { kind: 'provider-failed', reason: 'provider', message }
+
+  return { kind: 'failed', message }
 }
 
 export function validateReport(text: string): string | null {
@@ -385,9 +471,7 @@ export function validateReport(text: string): string | null {
 
 export function formatAssessments(assessments: ProviderAssessment[]): string {
   return assessments
-    .map(({ provider, launch, unavailableReason }) =>
-      `${provider}: ${unavailableReason ?? `доступен, ${launch === null ? '' : formatLaunch(launch)}`}`,
-    )
+    .map(({ provider, launch, unavailable }) => `${provider}: ${unavailable?.text ?? `доступен, ${launch === null ? '' : formatLaunch(launch)}`}`)
     .join('\n')
 }
 
@@ -398,53 +482,112 @@ interface GetUnavailableReasonInput {
   launchFailure: LaunchFailure | null
 }
 
-function getUnavailableReason({ launch, entry, windows, launchFailure }: GetUnavailableReasonInput): string | null {
-  if (entry === null || !entry.enabled) return 'выключен в Paseo'
-  if (entry.status !== 'ready') return `не готов в Paseo (${entry.status})${entry.error ? `: ${entry.error}` : ''}`
-  if (launch === null) return 'нет конфигурации ревьюера только для чтения'
-  if (launchFailure !== null) return formatLaunchFailure(launchFailure)
+function getUnavailableReason({ launch, entry, windows, launchFailure }: GetUnavailableReasonInput): UnavailableReason | null {
+  if (entry === null || !entry.enabled) return { kind: 'disabled', text: 'выключен в Paseo' }
+  if (entry.status !== 'ready') {
+    return { kind: 'not-ready', text: `не готов в Paseo (${entry.status})${entry.error ? `: ${entry.error}` : ''}` }
+  }
+  if (launch === null) return { kind: 'no-config', text: 'нет конфигурации ревьюера только для чтения' }
+  if (launchFailure !== null) return { kind: 'launch-failure', text: describeLaunchFailure(launchFailure) }
+
+  const missingModel = getMissingModelReason({ launch, entry })
+  if (missingModel !== null) return { kind: 'missing-model', text: missingModel }
 
   const exhausted = getExhaustedWindows({ windows, model: launch.model })
+  if (exhausted.length === 0) return null
 
-  return exhausted.length === 0
-    ? null
-    : `исчерпано окно квоты ${exhausted.map((window) => `${window.id} (сброс ${window.resetsAt ?? 'неизвестно'})`).join(', ')}`
+  return {
+    kind: 'quota',
+    text: `исчерпано окно квоты ${exhausted.map((window) => `${window.id} (сброс ${window.resetsAt ?? 'неизвестно'})`).join(', ')}`,
+  }
+}
+
+function getMissingModelReason({ launch, entry }: { launch: ReviewerLaunch; entry: ProviderEntry }): string | null {
+  if (launch.modelOverridden || entry.models === undefined) return null
+
+  const offered = entry.models.flatMap(({ id, aliases }) => [id, ...(aliases ?? [])])
+  if (offered.includes(launch.model)) return null
+
+  const listed = entry.models.map(({ id }) => id).join(', ') || 'пусто'
+
+  return `модели ${launch.model} нет в списке Paseo (есть: ${listed}), REVIEW_${launch.provider.toUpperCase()}_MODEL не задан`
+}
+
+function describeLaunchFailure({ reason, message }: LaunchFailure): string {
+  return match(reason)
+    .with('limit', () => `упёрся в лимит: ${message}`)
+    .with('provider', () => `отказ провайдера: ${message}`)
+    .exhaustive()
+}
+
+function formatAttemptReason(reason: string): string {
+  const line = reason.replace(/\s+/g, ' ').trim()
+
+  return line.length > ATTEMPT_REASON_MAX ? `${line.slice(0, ATTEMPT_REASON_MAX)}…` : line
 }
 
 function isWindowForModel({ id, model }: { id: string; model: string }): boolean {
   return id.startsWith(MODEL_WINDOW_PREFIX) ? model.includes(id.slice(MODEL_WINDOW_PREFIX.length)) : true
 }
 
-function classifyFinishedRun(lastMessage: string | null): RunOutcome {
+function classifyFinishedRun(lastMessage: string | null): RunOutcome | RunError {
   const text = lastMessage ?? ''
-  if (text.startsWith(SYSTEM_ERROR_PREFIX)) return classifyError(text)
+  if (text.startsWith(SYSTEM_ERROR_PREFIX)) return { kind: 'error', message: text, providerText: text, ownText: false }
+  if (text.trim() === '') return { kind: 'error', message: 'агент завершился без ответа', providerText: '', ownText: false }
 
   const reason = validateReport(text)
 
   return reason === null ? { kind: 'report', text } : { kind: 'rejected', text, reason }
 }
 
-function classifyRunError({ error, lastMessage }: Pick<PaseoAgentRunResult, 'error' | 'lastMessage'>): RunOutcome {
+function classifyRunError({ error, lastMessage }: Pick<RunSignal, 'error' | 'lastMessage'>): RunError {
   const text = lastMessage?.trim() ?? ''
-  const message = error || text || 'агент завершился с ошибкой без текста'
-  if (isLimitError(message)) return { kind: 'limit', message }
+  const systemError = text.startsWith(SYSTEM_ERROR_PREFIX) ? text : ''
 
-  return text === '' ? { kind: 'launch-failed', message } : { kind: 'failed', message }
+  return {
+    kind: 'error',
+    message: error || text || 'агент завершился с ошибкой без текста',
+    providerText: [error ?? '', systemError].join('\n'),
+    ownText: text !== '' && systemError === '' && text !== error?.trim(),
+  }
 }
 
-function classifyError(message: string): RunOutcome {
-  return isLimitError(message) ? { kind: 'limit', message } : { kind: 'failed', message }
+function classifyThrown(error: unknown): RunError {
+  const message = error instanceof Error ? error.message : String(error)
+
+  return { kind: 'error', message, providerText: message, ownText: true }
 }
 
-function classifyLaunchError(message: string): RunOutcome {
-  return isLimitError(message) ? { kind: 'limit', message } : { kind: 'launch-failed', message }
+interface SettleRunInput {
+  daemon: PaseoSession['daemon']
+  agentId: string | null
+  outcome: RunOutcome | RunError
 }
 
-function formatLaunchFailure({ kind, message }: LaunchFailure): string {
-  return match(kind)
-    .with('limit', () => `упёрся в лимит: ${message}`)
-    .with('launch-failed', () => `не запустился: ${message}`)
-    .exhaustive()
+async function settleRun({ daemon, agentId, outcome }: SettleRunInput): Promise<RunOutcome> {
+  if (outcome.kind !== 'error') return outcome
+
+  const worked = agentId !== null && (await hasReviewerWorked({ daemon, agentId, fallback: outcome.ownText }))
+
+  return classifyError({ message: outcome.message, providerText: outcome.providerText, worked })
+}
+
+interface HasReviewerWorkedInput {
+  daemon: PaseoSession['daemon']
+  agentId: string
+  fallback: boolean
+}
+
+async function hasReviewerWorked({ daemon, agentId, fallback }: HasReviewerWorkedInput): Promise<boolean> {
+  const timeline = await daemon.fetchAgentTimeline(agentId, { direction: 'tail', limit: TIMELINE_TAIL }).catch(() => null)
+  if (timeline === null || timeline.error) return fallback
+
+  return timeline.entries.some(({ item }) =>
+    match(item)
+      .with({ type: 'tool_call' }, { type: 'reasoning' }, { type: 'todo' }, () => true)
+      .with({ type: 'assistant_message' }, ({ text }) => text.trim() !== '' && !text.startsWith(SYSTEM_ERROR_PREFIX))
+      .otherwise(() => false),
+  )
 }
 
 function formatLaunch({ provider, model, thinking }: ReviewerLaunch): string {
@@ -477,27 +620,31 @@ export async function reviewWithFallback({
 
   while (true) {
     const assessments = assess(launchFailures)
-    const launch = pickReviewer({ assessments, executor })
-    if (launch === null) return { kind: 'no-provider', message: `нет доступного провайдера для ревью:\n${formatAssessments(assessments)}` }
+    const { launch, attempts } = chooseReviewer({ assessments, executor })
+    if (launch === null) {
+      return { kind: 'no-provider', message: `нет доступного провайдера для ревью:\n${formatAssessments(assessments)}`, attempts }
+    }
 
-    for (const { provider, unavailableReason } of assessments) {
-      if (unavailableReason !== null) process.stderr.write(`${provider} пропущен: ${unavailableReason}\n`)
+    for (const { provider, unavailable } of assessments) {
+      if (unavailable !== null) process.stderr.write(`${provider} пропущен: ${unavailable.text}\n`)
     }
     process.stderr.write(`ревьюер: ${formatLaunch(launch)}\n`)
 
     assertTreeUnchanged({ worktree, before })
     const attempt = await runReviewer({ session, launch, worktree, title, prompt, deadline })
-    if (attempt.outcome.kind === 'limit' || attempt.outcome.kind === 'launch-failed') {
-      const failure = { kind: attempt.outcome.kind, message: attempt.outcome.message }
-      process.stderr.write(`${launch.provider} ${formatLaunchFailure(failure)}; переключаюсь\n`)
+    if (attempt.outcome.kind === 'provider-failed') {
+      const failure = { reason: attempt.outcome.reason, message: attempt.outcome.message }
+      process.stderr.write(`попытка не удалась: ${formatAttempt(toAttempt({ launch, reason: describeLaunchFailure(failure) }))}; переключаюсь\n`)
       launchFailures.set(launch.provider, failure)
       continue
     }
 
+    const agentId = attempt.agentId ?? ''
+
     return match(attempt.outcome)
-      .with({ kind: 'report' }, ({ text }): ReviewResult => ({ kind: 'report', text, launch, agentId: attempt.agentId ?? '' }))
-      .with({ kind: 'rejected' }, ({ text, reason }): ReviewResult => ({ kind: 'rejected', text, reason, launch, agentId: attempt.agentId ?? '' }))
-      .with({ kind: 'failed' }, ({ message }): ReviewResult => ({ kind: 'failed', message: `${formatLaunch(launch)}: ${message}` }))
+      .with({ kind: 'report' }, ({ text }): ReviewResult => ({ kind: 'report', text, launch, agentId, attempts }))
+      .with({ kind: 'rejected' }, ({ text, reason }): ReviewResult => ({ kind: 'rejected', text, reason, launch, agentId, attempts }))
+      .with({ kind: 'failed' }, ({ message }): ReviewResult => ({ kind: 'failed', message: `${formatLaunch(launch)}: ${message}`, attempts }))
       .exhaustive()
   }
 }
@@ -546,13 +693,13 @@ async function runReviewer({
     })
     process.stderr.write(`agent: ${agent.id}\n`)
 
-    const result = await waitDenyingPermissions({ agent, daemon, deadline })
+    const outcome = classifyRun(await waitDenyingPermissions({ agent, daemon, deadline }))
 
-    return { outcome: classifyRun(result), agentId: agent.id }
+    return { outcome: await settleRun({ daemon, agentId: agent.id, outcome }), agentId: agent.id }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const agentId = agent?.id ?? null
 
-    return { outcome: agent === null ? classifyLaunchError(message) : classifyError(message), agentId: agent?.id ?? null }
+    return { outcome: await settleRun({ daemon, agentId, outcome: classifyThrown(error) }), agentId }
   } finally {
     process.off('SIGINT', stop)
     process.off('SIGTERM', stop)
@@ -607,10 +754,15 @@ interface ReportResultInput {
 }
 
 export function reportResult({ result, executor }: ReportResultInput): ExitCode {
+  const writeAttempts = () => {
+    if (result.attempts.length > 0) process.stderr.write(`${formatAttempts(result.attempts)}\n`)
+  }
+
   return match(result)
     .with({ kind: 'report' }, ({ text, launch, agentId }) => {
       const path = writeReport(text)
       process.stderr.write(`${launch.provider}/${launch.model} agent ${agentId}\n`)
+      writeAttempts()
       process.stderr.write(`${formatSummary({ launch, executor })}\n`)
       process.stdout.write(`${path}\n`)
       return ExitCode.Ok
@@ -618,14 +770,17 @@ export function reportResult({ result, executor }: ReportResultInput): ExitCode 
     .with({ kind: 'rejected' }, ({ text, reason, launch, agentId }) => {
       const path = writeReport(text)
       process.stderr.write(`${launch.provider}/${launch.model} agent ${agentId}\n${reason}; отчёт: ${path}\n`)
+      writeAttempts()
       process.stderr.write(`${formatSummary({ launch, executor })}\n`)
       return ExitCode.ReviewFailed
     })
     .with({ kind: 'failed' }, ({ message }) => {
+      writeAttempts()
       process.stderr.write(`ревью не состоялось: ${message}\n`)
       return ExitCode.ReviewFailed
     })
     .with({ kind: 'no-provider' }, ({ message }) => {
+      writeAttempts()
       process.stderr.write(`${message}\n`)
       return ExitCode.NoProvider
     })
@@ -791,13 +946,21 @@ function parseCliArgs(argv: string[]): CliArgs {
   if (worktree === null) throw new ReviewerExit(ExitCode.BadInput, `нет --worktree\n${getUsageText()}`)
   if (values.brief === undefined) throw new ReviewerExit(ExitCode.BadInput, `нет --brief\n${getUsageText()}`)
 
-  return { dryRun: false, executor, worktree, brief: values.brief, title: values.title ?? null, timeoutMin }
+  return {
+    dryRun: false,
+    executor,
+    worktree,
+    brief: values.brief,
+    title: values.title ?? null,
+    timeoutMin,
+    maxParallel: parseMaxParallel(process.env.REVIEW_MAX_PARALLEL),
+  }
 }
 
 function getUsageText(): string {
   return [
     'usage: run-reviewer.ts --worktree <abs> --brief <file|-> --executor <claude|codex|antigravity> [--title <s>] [--timeout-min <n>]',
     '       run-reviewer.ts --dry-run --executor <provider> [--worktree <abs>]',
-    'env: REVIEW_<PROVIDER>_MODEL, REVIEW_<PROVIDER>_THINKING (PROVIDER = CODEX | CLAUDE)',
+    'env: REVIEW_<PROVIDER>_MODEL, REVIEW_<PROVIDER>_THINKING (PROVIDER = CODEX | CLAUDE), REVIEW_MAX_PARALLEL (по умолчанию 3)',
   ].join('\n')
 }
