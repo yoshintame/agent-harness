@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
-import { readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { PROJECTS, titleOf } from "./session-meta.ts";
@@ -142,44 +143,104 @@ if (args.bm25) {
     return out;
   };
 
-  const build = () => {
+  const spec = needsMsg
+    ? { src: "msg_src", extra: ["kind", "tool"], txt: "index_text(kind, text)" }
+    : { src: "me_src", extra: [] as string[], txt: "nullif(strip_injections(text), '')" };
+
+  const buildInto = (db: string) => {
     const parts = fileBatches(128 * 1024 * 1024);
     console.error(`bm25: building ${table} (cleaned + fork-deduped, chunked scan, ${parts.length} batches)…`);
-    const ddl = needsMsg
-      ? `CREATE OR REPLACE TABLE ${table}(project VARCHAR, session_id VARCHAR, ts VARCHAR, kind VARCHAR, tool VARCHAR, text VARCHAR);`
-      : `CREATE OR REPLACE TABLE ${table}(project VARCHAR, session_id VARCHAR, ts VARCHAR, text VARCHAR);`;
-    const b0 = duck(ddl, { db: DB });
-    if (!b0.ok) { process.stderr.write(b0.err); process.exit(1); }
+    const cols = ["project", "session_id", "ts", ...spec.extra, "text"];
+    const run = (sql: string, init = false) => {
+      const r = duck(sql, { init, db });
+      if (!r.ok) throw new Error(r.err.trim());
+    };
+    // id via sequence (NOT row_number() OVER () — global window hangs the scan)
+    run(`CREATE OR REPLACE TABLE ${table}(${cols.map((c) => `${c} VARCHAR`).join(", ")}, id BIGINT);
+         CREATE OR REPLACE SEQUENCE seq_${table};`);
+    const pick = spec.extra.map((c) => `, any_value(${c}) AS ${c}`).join("");
+    const inner = spec.extra.map((c) => `, ${c}`).join("");
     for (let i = 0; i < parts.length; i++) {
       const list = parts[i].map((p) => `'${sq(p)}'`).join(",");
       // index_text() cleans prose and tool_use, drops tool_result/self-tooling;
       // GROUP BY (session, text) collapses byte-identical branch copies so a
       // common parentUuid prefix stops inflating term frequency.
-      const ins = needsMsg
-        ? `INSERT INTO ${table}
-             SELECT project, session_id, min(ts) AS ts, any_value(kind) AS kind, any_value(tool) AS tool, txt
-             FROM (SELECT project, session_id, ts, kind, tool, index_text(kind, text) AS txt FROM msg_src([${list}]))
-             WHERE txt IS NOT NULL AND length(txt) > 0
-             GROUP BY project, session_id, txt;`
-        : `INSERT INTO ${table}
-             SELECT project, session_id, min(ts) AS ts, txt
-             FROM (SELECT project, session_id, ts, nullif(strip_injections(text), '') AS txt FROM me_src([${list}]))
-             WHERE txt IS NOT NULL AND length(txt) > 0
-             GROUP BY project, session_id, txt;`;
-      const b1 = duck(ins, { init: true, db: DB });
-      if (!b1.ok) { process.stderr.write(b1.err); process.exit(1); }
+      const ins = `INSERT INTO ${table}
+        SELECT *, nextval('seq_${table}') FROM (
+          SELECT project, session_id, min(ts) AS ts${pick}, txt
+          FROM (SELECT project, session_id, ts${inner}, ${spec.txt} AS txt FROM ${spec.src}([${list}]))
+          WHERE txt IS NOT NULL AND length(txt) > 0
+          GROUP BY project, session_id, txt);`;
+      const b1 = duck(ins, { init: true, db });
+      if (!b1.ok && b1.err.includes("Out of Memory")) run(`SET threads = 1; ${ins}`, true);
+      else if (!b1.ok) throw new Error(b1.err.trim());
       console.error(`  batch ${i + 1}/${parts.length}`);
     }
-    // id via sequence (NOT row_number() OVER () — global window hangs the scan)
-    const b2 = duck(
-      `ALTER TABLE ${table} ADD COLUMN id BIGINT;
-       CREATE OR REPLACE SEQUENCE seq_${table};
-       UPDATE ${table} SET id = nextval('seq_${table}');
-       LOAD fts;
-       PRAGMA create_fts_index('${table}', 'id', 'text', stemmer='russian', overwrite=1);`,
-      { db: DB },
-    );
-    if (!b2.ok) { process.stderr.write(b2.err); process.exit(1); }
+    run(`LOAD fts;
+         PRAGMA create_fts_index('${table}', 'id', 'text', stemmer='russian', overwrite=1);
+         CHECKPOINT;`, true);
+  };
+
+  const pidAlive = (pid: number): boolean => {
+    try { process.kill(pid, 0); return true; } catch (e) {
+      return (e as NodeJS.ErrnoException).code === "EPERM";
+    }
+  };
+
+  const sweepOrphans = () => {
+    const dir = dirname(DB);
+    const prefix = `${basename(DB)}.build-`;
+    for (const f of readdirSync(dir)) {
+      if (!f.startsWith(prefix)) continue;
+      const pid = parseInt(f.slice(prefix.length), 10);
+      if (pid !== process.pid && pidAlive(pid)) continue;
+      rmSync(`${dir}/${f}`, { force: true });
+    }
+  };
+
+  const LOCK = `${DB}.build.lock`;
+  const takeLock = (): boolean => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { writeFileSync(LOCK, String(process.pid), { flag: "wx" }); return true; } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      }
+      let holder = NaN;
+      try { holder = parseInt(readFileSync(LOCK, "utf8"), 10); } catch {}
+      if (holder !== process.pid && pidAlive(holder)) return false;
+      rmSync(LOCK, { force: true });
+    }
+    return false;
+  };
+  const releaseLock = () => {
+    try { if (readFileSync(LOCK, "utf8") === String(process.pid)) rmSync(LOCK, { force: true }); } catch {}
+  };
+
+  const build = () => {
+    sweepOrphans();
+    if (!takeLock()) {
+      console.error(`bm25: another build is running (${LOCK}); not starting a second one`);
+      process.exit(1);
+    }
+    const tmp = `${DB}.build-${process.pid}`;
+    const drop = () => { rmSync(tmp, { force: true }); rmSync(`${tmp}.wal`, { force: true }); };
+    let failed = false;
+    try {
+      if (existsSync(`${DB}.wal`)) {
+        const c = duck("CHECKPOINT;", { db: DB });
+        if (!c.ok) throw new Error(c.err.trim());
+      }
+      drop();
+      if (existsSync(DB)) copyFileSync(DB, tmp, constants.COPYFILE_FICLONE);
+      buildInto(tmp);
+      renameSync(tmp, DB);
+    } catch (e) {
+      drop();
+      console.error(`${(e as Error).message}\nbm25: build failed, ${DB} left unchanged`);
+      failed = true;
+    } finally {
+      releaseLock();
+    }
+    if (failed) process.exit(1);
   };
 
   const scored = `SELECT *, fts_main_${table}.match_bm25(id, '${q}') AS score FROM ${table}`;

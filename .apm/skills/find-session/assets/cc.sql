@@ -8,40 +8,46 @@
 SET preserve_insertion_order = false;
 SET threads = 3;
 SET memory_limit = '3GB';
-SET temp_directory = '/tmp/duckdb-cc-spill';
+SET temp_directory = '/tmp/duckdb-cc-spill-' || uuid();
 
 CREATE OR REPLACE MACRO msg_src(pat) AS TABLE
-WITH raw AS (
-  SELECT json, regexp_extract(filename, '/projects/([^/]+)/', 1) AS project
+WITH lines AS (
+  SELECT regexp_extract(filename, '/projects/([^/]+)/', 1) AS project,
+         json_extract(json, ['$.type', '$.sessionId', '$.timestamp', '$.message.content']) AS f
   FROM read_json_objects(pat,
                          format='newline_delimited', ignore_errors=true, filename=true)
-  WHERE json->>'$.type' IN ('user','assistant')
 ),
-strs AS (
-  SELECT project, json->>'$.sessionId' AS session_id, json->>'$.timestamp' AS ts,
-         'user' AS kind, NULL AS tool, json->>'$.message.content' AS text
-  FROM raw
-  WHERE json->>'$.type'='user' AND json_type(json->'$.message.content')='VARCHAR'
+raw AS (
+  SELECT project, f[2]->>'$' AS session_id, f[3]->>'$' AS ts,
+         f[1]->>'$' AS rowtype, f[4] AS content
+  FROM lines
+  WHERE f[1]->>'$' IN ('user','assistant')
 ),
 blocks AS (
-  SELECT project, json->>'$.sessionId' AS session_id, json->>'$.timestamp' AS ts,
-         json->>'$.type' AS rowtype, block
-  FROM raw,
-       unnest(CASE WHEN json_type(json->'$.message.content')='ARRAY'
-                   THEN CAST(json->'$.message.content' AS JSON[]) ELSE [] END) AS u(block)
+  SELECT project, session_id, ts, rowtype, json_type(content) = 'VARCHAR' AS is_str,
+         unnest(CASE WHEN json_type(content) = 'ARRAY' THEN CAST(content AS JSON[])
+                     WHEN rowtype = 'user' AND json_type(content) = 'VARCHAR' THEN [content]
+                     ELSE [] END) AS block
+  FROM raw
+),
+fields AS (
+  SELECT project, session_id, ts, rowtype, is_str, block,
+         json_extract_string(block, ['$.type', '$.name', '$.text', '$.thinking', '$.input', '$.content']) AS b
+  FROM blocks
 )
-SELECT * FROM strs
-UNION ALL
 SELECT project, session_id, ts,
-  CASE block->>'$.type' WHEN 'text' THEN rowtype ELSE block->>'$.type' END AS kind,
-  block->>'$.name' AS tool,
-  CASE block->>'$.type'
-    WHEN 'text'        THEN block->>'$.text'
-    WHEN 'thinking'    THEN block->>'$.thinking'
-    WHEN 'tool_use'    THEN block->>'$.input'
-    WHEN 'tool_result' THEN block->>'$.content'
-    ELSE block::VARCHAR END AS text
-FROM blocks;
+  CASE WHEN is_str THEN 'user'
+       WHEN b[1] = 'text' THEN rowtype ELSE b[1] END AS kind,
+  CASE WHEN is_str THEN NULL ELSE b[2] END AS tool,
+  CASE WHEN is_str THEN block->>'$'
+       ELSE CASE b[1]
+         WHEN 'text'        THEN b[3]
+         WHEN 'thinking'    THEN b[4]
+         WHEN 'tool_use'    THEN b[5]
+         WHEN 'tool_result' THEN b[6]
+         ELSE block::VARCHAR END
+  END AS text
+FROM fields;
 
 CREATE OR REPLACE VIEW msg AS
 SELECT * FROM msg_src('/Users/yoshintame/.claude/projects/**/*.jsonl');
@@ -91,11 +97,11 @@ CREATE OR REPLACE MACRO jx(t, p) AS json_extract_string(try_cast(t AS JSON), p);
 -- tool_use input is a JSON object. Index its identifying fields (paths, command,
 -- pattern, query, prompt…), not the brace/escape serialization.
 CREATE OR REPLACE MACRO tool_use_fields(t) AS
-  concat_ws(' ',
-    jx(t, '$.file_path'), jx(t, '$.path'), jx(t, '$.notebook_path'),
-    jx(t, '$.pattern'), jx(t, '$.glob'), jx(t, '$.command'),
-    jx(t, '$.query'), jx(t, '$.url'), jx(t, '$.description'),
-    jx(t, '$.prompt'), jx(t, '$.subagent_type'));
+  array_to_string(list_filter(jx(t, [
+    '$.file_path', '$.path', '$.notebook_path',
+    '$.pattern', '$.glob', '$.command',
+    '$.query', '$.url', '$.description',
+    '$.prompt', '$.subagent_type']), lambda x: x IS NOT NULL), ' ');
 
 -- …and drop the call outright when it is the search tooling itself, so a session
 -- searching its own history stops self-hitting first. Cuts the document (the tool
