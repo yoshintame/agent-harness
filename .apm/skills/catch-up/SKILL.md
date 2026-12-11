@@ -16,33 +16,33 @@ description: Сводка текущего состояния темы, прое
 
 ## 2. Скрипты
 
-Три прогона параллельно, вывод в файлы, `<skill-dir>/scripts/`:
+Три прогона параллельно, `<skill-dir>/scripts/`:
 
 ```bash
-bun <skill-dir>/scripts/vault-region.ts --vault <abs vault root> <anchor-note> [--hops N] [--grep <regex>] > $TMPDIR/catch-up-vault.md
-bun <skill-dir>/scripts/code-region.ts --match '<regex>' <abs repo>… > $TMPDIR/catch-up-code.md
-bun <skill-dir>/scripts/session-region.ts <substr>… --exclude <uuid текущей сессии> > $TMPDIR/catch-up-sessions.md
+bun <skill-dir>/scripts/vault-region.ts --vault <abs vault root> <anchor-note> [--hops N] [--grep <regex>]
+bun <skill-dir>/scripts/code-region.ts --match '<regex>' <abs repo>…
+bun <skill-dir>/scripts/session-region.ts <substr>… --exclude <uuid текущей сессии>
 ```
 
-Вывод — десятки КБ; целиком в контекст не читай, бери секции (`awk '/^## Needs/,0'`):
+Отчёты — десятки КБ; целиком в контекст не читай, бери секции (`awk '/^## Needs/,0'`):
 
-| файл | читать | пропускать |
+| отчёт | читать | пропускать |
 |---|---|---|
-| `catch-up-code.md` | `## Needs attention`: невлитые ветки, незапушенные коммиты на default-ветках, dirty-воркдеревья, кандидаты на чистку | `Outside the match` — не по теме |
-| `catch-up-sessions.md` | `## 2. Handoff chains` (OPEN, UNKNOWN) и `## 4. Unfinished` | peripheral-сессии |
-| `catch-up-vault.md` | сам не читай, отдай агенту на шаге 3 | |
+| `code-region` | `## Needs attention`: невлитые ветки, незапушенные коммиты на default-ветках, dirty-воркдеревья, кандидаты на чистку | `Outside the match` — не по теме |
+| `session-region` | `## 2. Handoff chains` (OPEN, UNKNOWN) и `## 4. Unfinished` | peripheral-сессии |
+| `vault-region` | сам не читай, отдай агенту на шаге 3 | |
 
 Второй прогон сессий — по каждой невлитой ветке из `Needs attention`:
 
 ```bash
-bun <skill-dir>/scripts/session-region.ts <substr>… --branch <ветка> [--branch <ветка>]… --exclude <uuid> > $TMPDIR/catch-up-branches.md
+bun <skill-dir>/scripts/session-region.ts <substr>… --branch <ветка> [--branch <ветка>]… --exclude <uuid>
 ```
 
 `## 3. Branch owners` даёт сессию, создавшую ветку и тронувшую её последней.
 
 ## 3. Агент по vault
 
-Один `general-purpose`, отчёт на английском. В бриф: путь к `catch-up-vault.md`, головная заметка, сегодняшняя дата. Задача: прочитать головную заметку и самые свежие по таблице, выдать статус каждой части с датой, открытые problems/open-questions, противоречия нового старому (`superseded`, неотмеченный пункт чек-листа, который в хронологии уже выпущен). Даты брать из таблицы скрипта, не из текста.
+Один `general-purpose`, отчёт на английском. В бриф: путь к отчёту `vault-region`, головная заметка, сегодняшняя дата. Задача: прочитать головную заметку и самые свежие по таблице, выдать статус каждой части с датой, открытые problems/open-questions, противоречия нового старому (`superseded`, неотмеченный пункт чек-листа, который в хронологии уже выпущен). Даты брать из таблицы скрипта, не из текста.
 
 Пока агент читает, сведи код и сессии сам.
 

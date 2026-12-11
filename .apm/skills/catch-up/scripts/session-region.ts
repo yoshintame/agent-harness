@@ -14,6 +14,7 @@ import {
 } from './lib/handoffs.ts'
 import { createLimiter } from './lib/limit.ts'
 import { cell, EMPTY } from './lib/md.ts'
+import { writeReport } from './lib/report.ts'
 import { resumeOf } from './lib/resume.ts'
 import { isoMinute } from './lib/time.ts'
 import {
@@ -631,4 +632,5 @@ function render(r: Report): string {
   return body.map((line) => `${line}\n`).join('')
 }
 
-process.stdout.write(render(await buildReport(parseCommandLine())))
+const report = await buildReport(parseCommandLine())
+writeReport(report.args.branches.length > 0 ? 'branches' : 'sessions', render(report))

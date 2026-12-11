@@ -11,6 +11,7 @@ const hasVaultTypes = existsSync(join(vaultTypesModules, 'vault-types', 'package
 
 let root: string
 let vault: string
+let reports: string
 let env: Record<string, string>
 
 const committed = '2026-11-01T12:00:00+00:00'
@@ -31,7 +32,13 @@ function note(rel: string, content: string) {
 
 function run(...args: string[]) {
   const res = Bun.spawnSync(['bun', script, '--vault', vault, ...args], { env })
-  return { code: res.exitCode, out: res.stdout.toString(), err: res.stderr.toString() }
+  return { code: res.exitCode, out: report(res.stdout.toString()), err: res.stderr.toString() }
+}
+
+function report(stdout: string): string {
+  if (stdout === '') return ''
+  expect(stdout).toMatch(new RegExp(`^${reports}/catch-up-vault-[0-9a-f]{12}\\.md\n$`))
+  return readFileSync(stdout.trimEnd(), 'utf8')
 }
 
 function section(out: string, heading: string): string[] {
@@ -48,8 +55,10 @@ describe.skipIf(!hasVaultTypes)('vault-region', () => {
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'catch-up-vault-region-')))
     vault = join(root, 'v')
+    reports = realpathSync(mkdtempSync(join(tmpdir(), 'catch-up-vault-reports-')))
     env = {
       ...(process.env as Record<string, string>),
+      TMPDIR: reports,
       TZ: 'UTC',
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
@@ -76,6 +85,7 @@ describe.skipIf(!hasVaultTypes)('vault-region', () => {
 
   afterEach(() => {
     rmSync(root, { recursive: true, force: true })
+    rmSync(reports, { recursive: true, force: true })
   })
 
   test('lists the anchor, its one-hop links both ways and grep hits with git state and status groups', () => {

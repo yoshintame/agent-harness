@@ -5,6 +5,7 @@ import { basename, join, resolve } from 'node:path'
 import { parseCli, usageError } from './lib/cli.ts'
 import { git, nonEmptyLines, nulFields, runGit } from './lib/git.ts'
 import { bullets, cell, table } from './lib/md.ts'
+import { writeReport } from './lib/report.ts'
 import { DAY_MS, daysBetween, localDate } from './lib/time.ts'
 
 type LandedVia = 'merged' | 'cherry' | 'squash' | 'content'
@@ -705,4 +706,4 @@ const regexes: Match[] = values.match.map((source) => {
 })
 const repos = positionals.map((p) => resolve(p))
 const reports = await Promise.all(repos.map((p) => inspect(p, regexes, since)))
-process.stdout.write(render(reports, since, regexes))
+writeReport('code', render(reports, since, regexes))

@@ -42,7 +42,13 @@ function commit(files: Record<string, string>, message: string, daysAgo = 10): s
 
 function run(...args: string[]) {
   const res = Bun.spawnSync(['bun', script, ...args], { env })
-  return { code: res.exitCode, out: res.stdout.toString(), err: res.stderr.toString() }
+  return { code: res.exitCode, out: report(res.stdout.toString()), err: res.stderr.toString() }
+}
+
+function report(stdout: string): string {
+  if (stdout === '') return ''
+  expect(stdout).toMatch(new RegExp(`^${root}/catch-up-code-[0-9a-f]{12}\\.md\n$`))
+  return readFileSync(stdout.trimEnd(), 'utf8')
 }
 
 function section(out: string, repoLabel: string, heading: string): string[] {
@@ -75,6 +81,7 @@ beforeEach(() => {
   env = {
     ...(process.env as Record<string, string>),
     HOME: root,
+    TMPDIR: root,
     GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_AUTHOR_NAME: 't',

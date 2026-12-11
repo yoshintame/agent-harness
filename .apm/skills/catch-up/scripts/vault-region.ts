@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import { EXIT_USAGE, fail, parseCli, usageError } from './lib/cli.ts'
 import { git, nonEmptyLines, nulFields } from './lib/git.ts'
 import { bullets, cell, EMPTY, table, truncate } from './lib/md.ts'
+import { writeReport } from './lib/report.ts'
 import { localDateTime, localIso } from './lib/time.ts'
 
 interface VtBacklink {
@@ -383,7 +384,8 @@ const info = await gitInfo(root)
 const rows = await buildRows(root, region, info)
 vault.close()
 
-process.stdout.write(
+writeReport(
+  'vault',
   render({
     anchors: positionals,
     root,
