@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -98,8 +98,15 @@ afterEach(() => {
 })
 
 function run(args: string[]) {
-  const proc = Bun.spawnSync(['bun', script, ...args], { env: { ...process.env, HOME: home }, stdout: 'pipe', stderr: 'pipe' })
-  return { code: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() }
+  const proc = Bun.spawnSync(['bun', script, ...args], { env: { ...process.env, HOME: home, TMPDIR: home }, stdout: 'pipe', stderr: 'pipe' })
+  const region = args.includes('--branch') ? 'branches' : 'sessions'
+  return { code: proc.exitCode, out: report(proc.stdout.toString(), region), stderr: proc.stderr.toString() }
+}
+
+function report(stdout: string, region: string): string {
+  if (stdout === '') return ''
+  expect(stdout).toMatch(new RegExp(`^${home}/catch-up-${region}-[0-9a-f]{12}\\.md\n$`))
+  return readFileSync(stdout.trimEnd(), 'utf8')
 }
 
 function section(out: string, heading: string): string {
@@ -112,7 +119,7 @@ test('links the handoff chain creator to the open consumer and flags the chain O
   const r = run(['widget-x', 'TICKET-7', '--branch', 'feat/widget-x'])
 
   expect(r.code, r.stderr).toBe(0)
-  expect(section(r.stdout, '2. Handoff chains')).toBe(
+  expect(section(r.out, '2. Handoff chains')).toBe(
     [
       '## 2. Handoff chains',
       '### Chain 1 — OPEN',
@@ -126,7 +133,7 @@ test('links the handoff chain creator to the open consumer and flags the chain O
 
 test('names the session that switched into the branch as its creator and last toucher, ignoring probe turns', () => {
   const r = run(['widget-x', 'TICKET-7', '--branch', 'feat/widget-x'])
-  const branch = section(r.stdout, '3. Branch owners')
+  const branch = section(r.out, '3. Branch owners')
 
   expect(branch).toContain('- created by: bbbbbbbb 🔴 «impl/widget-land» at 2026-11-21 09:01 — HEAD switched into it from `lucky-otter`\n')
   expect(branch).toContain('- touched last: bbbbbbbb 🔴 «impl/widget-land» at 2026-11-21 09:04 (probe turns ignored)\n')
@@ -135,7 +142,7 @@ test('names the session that switched into the branch as its creator and last to
 
 test('reports the open session as waiting on the user with its work-time activity and a resolvable resume command', () => {
   const r = run(['widget-x', 'TICKET-7', '--branch', 'feat/widget-x'])
-  const unfinished = section(r.stdout, '4. Unfinished')
+  const unfinished = section(r.out, '4. Unfinished')
 
   expect(unfinished).toContain(
     [
@@ -156,14 +163,14 @@ test('reports the open session as waiting on the user with its work-time activit
 test('marks a session whose last real message is from the user as interrupted mid-turn', () => {
   const r = run(['widget-x', 'TICKET-7'])
 
-  expect(section(r.stdout, '4. Unfinished')).toContain(
+  expect(section(r.out, '4. Unfinished')).toContain(
     `### 🟡 ask/widget-compare — ${ASKER}\n- last work: 2026-11-22 10:02 · last speaker: user (no reply: interrupted mid-turn)\n`,
   )
 })
 
 test('dedupes hardlinked transcripts, lists every project dir and attributes subagent hits to the parent', () => {
   const r = run(['widget-x', 'TICKET-7', '--branch', 'feat/widget-x'])
-  const row = r.stdout.split('\n').find((l) => l.startsWith(`| ${BUILDER} |`))
+  const row = r.out.split('\n').find((l) => l.startsWith(`| ${BUILDER} |`))
 
   expect(row).toBe(
     `| ${BUILDER} | 🔴 impl/widget-land | 🔴 | ${[slug(altDir), slug(workDir)].sort().join('<br>')} | 2026-11-21 09:00 | 2026-11-21 09:04 | 2026-11-30 08:01 (/session-status) | 0/0/1/1/0/2 (1) | widget-x, TICKET-7 · path 2 | assistant (waiting on the user) |`,
@@ -173,17 +180,17 @@ test('dedupes hardlinked transcripts, lists every project dir and attributes sub
 test('keeps a single incidental mention out of the core table and the unfinished list', () => {
   const r = run(['widget-x', 'TICKET-7'])
 
-  expect(section(r.stdout, '1. Sessions')).toContain(`### Peripheral (1: one substring, few path hits — likely incidental)\n- ${BYSTANDER} · last hit 2026-11-25 10:00 · widget-x · 0/0/0/0/0/1\n`)
-  expect(r.stdout.split('\n').some((l) => l.startsWith(`| ${BYSTANDER} |`))).toBe(false)
-  expect(section(r.stdout, '4. Unfinished')).not.toContain(BYSTANDER)
+  expect(section(r.out, '1. Sessions')).toContain(`### Peripheral (1: one substring, few path hits — likely incidental)\n- ${BYSTANDER} · last hit 2026-11-25 10:00 · widget-x · 0/0/0/0/0/1\n`)
+  expect(r.out.split('\n').some((l) => l.startsWith(`| ${BYSTANDER} |`))).toBe(false)
+  expect(section(r.out, '4. Unfinished')).not.toContain(BYSTANDER)
 })
 
 test('drops an excluded session from the tables while keeping it visible in chains', () => {
   const r = run(['widget-x', 'TICKET-7', '--exclude', BUILDER])
 
-  expect(r.stdout.split('\n').some((l) => l.startsWith(`| ${BUILDER} |`))).toBe(false)
-  expect(section(r.stdout, '4. Unfinished')).not.toContain(`### 🔴 impl/widget-land`)
-  expect(section(r.stdout, '2. Handoff chains')).toContain('→ bbbbbbbb 🔴 «impl/widget-land» [excluded]')
+  expect(r.out.split('\n').some((l) => l.startsWith(`| ${BUILDER} |`))).toBe(false)
+  expect(section(r.out, '4. Unfinished')).not.toContain(`### 🔴 impl/widget-land`)
+  expect(section(r.out, '2. Handoff chains')).toContain('→ bbbbbbbb 🔴 «impl/widget-land» [excluded]')
 })
 
 test('rejects a call without substrings or branches', () => {
@@ -240,10 +247,10 @@ test('only the new-branch argument of a create or rename command makes a session
   const r = run(['widget-x', 'TICKET-7', '--branch', 'feat/widget-x', '--branch', 'feat/renamed'])
   expect(r.code, r.stderr).toBe(0)
 
-  expect(branchSection(r.stdout, 'feat/widget-x')).toContain('- created by: 11111111 🟢 «ops/start» at 2026-11-20 08:01 — explicit create/rename command\n')
-  expect(rowOf(r.stdout, 'feat/widget-x', RENAMER)).toBe(`| ${RENAMER} | 🟢 ops/rename | 0 | 0 | 0 | 1 | 0 | 0 | 2026-11-19 08:01 | 2026-11-19 08:01 |`)
-  expect(rowOf(r.stdout, 'feat/widget-x', FORKER)).toBe(`| ${FORKER} | 🟢 ops/fork | 0 | 0 | 0 | 1 | 0 | 0 | 2026-11-19 09:01 | 2026-11-19 09:01 |`)
-  expect(branchSection(r.stdout, 'feat/renamed')).toContain('- created by: eeeeeeee 🟢 «ops/rename» at 2026-11-19 08:01 — explicit create/rename command\n')
+  expect(branchSection(r.out, 'feat/widget-x')).toContain('- created by: 11111111 🟢 «ops/start» at 2026-11-20 08:01 — explicit create/rename command\n')
+  expect(rowOf(r.out, 'feat/widget-x', RENAMER)).toBe(`| ${RENAMER} | 🟢 ops/rename | 0 | 0 | 0 | 1 | 0 | 0 | 2026-11-19 08:01 | 2026-11-19 08:01 |`)
+  expect(rowOf(r.out, 'feat/widget-x', FORKER)).toBe(`| ${FORKER} | 🟢 ops/fork | 0 | 0 | 0 | 1 | 0 | 0 | 2026-11-19 09:01 | 2026-11-19 09:01 |`)
+  expect(branchSection(r.out, 'feat/renamed')).toContain('- created by: eeeeeeee 🟢 «ops/rename» at 2026-11-19 08:01 — explicit create/rename command\n')
 })
 
 test('commit and create markers count only in the output of a git command that writes the branch', () => {
@@ -267,15 +274,15 @@ test('commit and create markers count only in the output of a git command that w
   const r = run(['widget-x', 'TICKET-7', '--branch', 'feat/widget-x', '--branch', 'feat/solo', '--branch', 'feat/wrapped'])
   expect(r.code, r.stderr).toBe(0)
 
-  const widget = branchSection(r.stdout, 'feat/widget-x')
+  const widget = branchSection(r.out, 'feat/widget-x')
   expect(widget).toContain('- created by: bbbbbbbb 🔴 «impl/widget-land» at 2026-11-21 09:01 — HEAD switched into it from `lucky-otter`\n')
   expect(widget).toContain('- touched last: bbbbbbbb 🔴 «impl/widget-land» at 2026-11-21 09:04 (probe turns ignored)\n')
-  expect(rowOf(r.stdout, 'feat/widget-x', GREPPER)).toBe(`| ${GREPPER} | 🔴 ask/who-did-it | 0 | 0 | 0 | 1 | 1 | 1 | 2026-12-01 10:00 | 2026-12-01 10:01 |`)
-  const solo = branchSection(r.stdout, 'feat/solo')
+  expect(rowOf(r.out, 'feat/widget-x', GREPPER)).toBe(`| ${GREPPER} | 🔴 ask/who-did-it | 0 | 0 | 0 | 1 | 1 | 1 | 2026-12-01 10:00 | 2026-12-01 10:01 |`)
+  const solo = branchSection(r.out, 'feat/solo')
   expect(solo).toContain('- created by: 33333333 🟢 «impl/solo» at 2026-11-26 10:01 — earliest session committing to it\n')
   expect(solo).toContain('- touched last: 33333333 🟢 «impl/solo» at 2026-11-26 10:01 (probe turns ignored)\n')
-  expect(branchSection(r.stdout, 'feat/wrapped')).toContain('- created by: 66666666 🟢 «impl/wrapped» at 2026-11-27 10:01 — earliest session committing to it\n')
-  expect(rowOf(r.stdout, 'feat/solo', GREPPER)).toBe(`| ${GREPPER} | 🔴 ask/who-did-it | 0 | 0 | 0 | 0 | 0 | 1 | 2026-12-01 10:01 | 2026-12-01 10:01 |`)
+  expect(branchSection(r.out, 'feat/wrapped')).toContain('- created by: 66666666 🟢 «impl/wrapped» at 2026-11-27 10:01 — earliest session committing to it\n')
+  expect(rowOf(r.out, 'feat/solo', GREPPER)).toBe(`| ${GREPPER} | 🔴 ask/who-did-it | 0 | 0 | 0 | 0 | 0 | 1 | 2026-12-01 10:01 | 2026-12-01 10:01 |`)
 })
 
 test('a session that only mentions a branch is neither its owner nor core', () => {
@@ -289,9 +296,9 @@ test('a session that only mentions a branch is neither its owner nor core', () =
   const r = run(['widget-x', 'TICKET-7', '--branch', 'feat/widget-x', '--branch', 'feat/ghost'])
   expect(r.code, r.stderr).toBe(0)
 
-  expect(r.stdout.split('\n').some((l) => l.startsWith(`| ${MENTIONER} | 🔴 ask/branches | 🔴 |`))).toBe(false)
-  expect(section(r.stdout, '4. Unfinished')).not.toContain(MENTIONER)
-  expect(branchSection(r.stdout, 'feat/ghost')).toBe(
+  expect(r.out.split('\n').some((l) => l.startsWith(`| ${MENTIONER} | 🔴 ask/branches | 🔴 |`))).toBe(false)
+  expect(section(r.out, '4. Unfinished')).not.toContain(MENTIONER)
+  expect(branchSection(r.out, 'feat/ghost')).toBe(
     [
       '### `feat/ghost`',
       '- owner: not found',
@@ -311,9 +318,9 @@ test('markdown notes without created_by in the handoff dirs are not handoffs', (
 
   const r = run(['widget-x', 'TICKET-7'])
   expect(r.code, r.stderr).toBe(0)
-  expect(r.stdout).not.toContain('context-notes.md')
-  expect(section(r.stdout, '2. Handoff chains')).toContain('### Chain 1 — OPEN\n')
-  expect(section(r.stdout, '2. Handoff chains')).not.toContain('### Chain 2')
+  expect(r.out).not.toContain('context-notes.md')
+  expect(section(r.out, '2. Handoff chains')).toContain('### Chain 1 — OPEN\n')
+  expect(section(r.out, '2. Handoff chains')).not.toContain('### Chain 2')
 })
 
 test('a chain that ends in a codex session is UNKNOWN, not OPEN', () => {
@@ -325,7 +332,7 @@ test('a chain that ends in a codex session is UNKNOWN, not OPEN', () => {
 
   const r = run(['widget-x', 'TICKET-7'])
   expect(r.code, r.stderr).toBe(0)
-  expect(section(r.stdout, '2. Handoff chains')).toBe(
+  expect(section(r.out, '2. Handoff chains')).toBe(
     [
       '## 2. Handoff chains',
       '### Chain 1 — UNKNOWN',
@@ -364,7 +371,7 @@ test('a chain pulls in upstream handoffs that match nothing themselves', () => {
 
   const r = run(['widget-x', 'TICKET-7'])
   expect(r.code, r.stderr).toBe(0)
-  expect(section(r.stdout, '2. Handoff chains').split('\n').filter((l) => l.startsWith('- ') || l.startsWith('###'))).toEqual([
+  expect(section(r.out, '2. Handoff chains').split('\n').filter((l) => l.startsWith('- ') || l.startsWith('###'))).toEqual([
     '### Chain 1 — OPEN',
     '- 77777777 (no transcript) → `prep.md` (consumed, 2026-11-18 10:00) → 88888888 (no transcript)',
     '- 88888888 (no transcript) → `mid.md` (consumed, 2026-11-19 10:00) → aaaaaaaa 🟢 «impl/widget-strip»',
