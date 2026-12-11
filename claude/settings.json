@@ -405,5 +405,6 @@
     "/Users/yoshintame/.local/share/worktrees",
     "/Users/yoshintame/Documents/obsidian/yoshintame"
   ],
-  "agent": "orchestrator"
+  "agent": "orchestrator",
+  "autoCompactWindow": 1000000
 }
