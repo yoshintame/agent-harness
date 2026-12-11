@@ -63,18 +63,22 @@ services.foo.passwordFile = config.stencil.refs.app.API_TOKEN;
 - `stencil.namespaces.<ns>.env.enable` gives an env file of every key of the namespace that is a variable name (`.env.path`); other keys stay out with a warning.
 - Nix code reads a rendered file through `stencil.files.<id>.path` or the option that exposes it. Set `name` only when something outside Nix, such as a runbook command, uses the old `/run/secrets/rendered/<name>` path of a replaced `sops.templates` entry.
 
-## nix-link (dotfiles)
+## nix-link
 
-`lib/nix-link.nix`: configs are live symlinks into the repo, not store copies.
+A native Home Manager module (`home.file` + `mkOutOfStoreSymlink`) from the flake `github:yoshintame/nix-link`: configs are live symlinks into a checkout, not store copies (a root without its clone is the exception, see roots below). dotfiles pin v0.1.0 and import `inputs.nix-link.homeManagerModules.default`. The module has `key = "nix-link"`, so of several imported copies only the first loads, even at another revision: keep one revision with `follows` (dotfiles: `agent-harness.inputs.nix-link.follows = "nix-link"`). Home Manager links go through nix-link; dotbot remains only for the Windows-side links of lasthaze-gaming (`hosts/lasthaze-gaming/windows/links.yaml`).
 
 ```nix
 nixLink.links = {
   "~/.config/x" = "modules/home/x/config";
-  "~/.config/y/conf.d" = { path = "modules/home/y/config/conf.d/**"; glob = true; };
+  "~/.config/y/" = { path = "modules/home/y/config/**"; glob = true; };
+  "~/.config/karabiner/karabiner.json" = { root = "karabiner-config"; path = "build/karabiner.json"; };
+  "~/.hammerspoon".root = "hammerspoon-config";
 };
 ```
 
-- A folder link sees new files at once; a glob link needs `mise run dot:link` for a new file.
+- `path` is relative to a root, `nixLink.roots.<name> = { pinned; live; }`; without `root` it is `dotfiles`. dotfiles' `modules/home-manager.nix` declares only its own roots: `dotfiles` (`live = flakeRoot`), `karabiner-config` and `hammerspoon-config` (`pinned = inputs.<name>`). The `agent-harness` root is declared by the Home Manager module of `agent-harness` itself (`nix/home/shared`), with `pinned = self` and `live = agentHarness.checkout`; dotfiles only set `agentHarness.checkout`. A root links its live path (`live`, else `<nixLink.liveBase>/<name>`) when one is set and it exists or the root has no `pinned`; otherwise the `pinned` store copy, with an eval warning only if a live path was set; with neither, eval throws. lasthaze-mbp sets `nixLink.liveBase` to `~/Development/yoshintame`, so `karabiner-config` and `hammerspoon-config` link live into their clones there when present: edit the clone, no bump needed. A file of a component goes through `root`, never `"${inputs.x}/…"` or a literal clone path.
+- A folder link points at the folder itself, so files the tool writes there land in the repo. Use a glob link (real folder, per-file links) where the tool writes into its config directory.
+- A folder link sees new files at once. A glob link lists files at eval, so a new file, like a changed `nixLink.links`, needs `mise run dot:link` (no sudo, no `git add`: eval reads the live tree under `--impure`). `mise run dot:rebuild` (sudo, `git add -A`) is for the system layer, packages and sops. The `nixLink.links` declarations of a component's own module (`agent-harness/nix/home/`) are evaluated from the pinned input: adding or changing one needs a pushed commit, a bump of the `agent-harness` input in dotfiles (rev in the `flake.nix` URL, `flake.lock`), then `dot:link`. Their targets still point into the clone (`live = agentHarness.checkout`), so a new file under one of its globs (`claude/hooks/**`) needs only `dot:link`.
 - Do not put an editable config through `home.file.<x>.source = ./x`: it lands read-only in the store.
 
 ## Modules
