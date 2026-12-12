@@ -970,9 +970,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: 1a57dbd2142e2919e66d7910b81949f638997300
-  resolved_ref: v1.33.4+1a57dbd
-  version: 1.33.4+1a57dbd
+  resolved_commit: ed96bfb66dbbdb3cf1baca7c096145bd63ffc192
+  resolved_ref: v1.34.0+ed96bfb
+  version: 1.34.0+ed96bfb
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1553,7 +1553,7 @@ dependencies:
     .agents/skills/homelab-add-service/scripts/compose-to-homelab.ts: sha256:8b8e89f9db9c02496cbf8576101fa85ccd65952b2ab2438d2e34549285fe8233
     .agents/skills/homelab-add-service/scripts/convert.ts: sha256:92617eaa4641a990319d71cc7394f7417da85e2e59e2a2c5472ff614992f1ba0
     .agents/skills/homelab-deploy/SKILL.md: sha256:490134dadf01bf74b95ca3b3a3ad565e7b94b1fd21543c4df1a678807540220f
-    .agents/skills/humanize/SKILL.md: sha256:131d9ef7fa51f9db68e529a93a680ec2c2953de07fe786ade547b05b0090a8a4
+    .agents/skills/humanize/SKILL.md: sha256:ef0ac463bd85df5784127da36730ff7b48ee7d0c2897f11c6dc0987ee547a2dc
     .agents/skills/implementation-cycle/SKILL.md: sha256:a64d73c1b3229c89f2b9782a4f361b000ef7c7a57f5e725fd7a524d429da2383
     .agents/skills/implementation-cycle/scripts/executor-context.ts: sha256:31cb87e0d095c08bce90c3be44d9a502b7a267bac52d39bc5ff91f7f2252ae5a
     .agents/skills/keybind/SKILL.md: sha256:10923ff32ee3db32d5e3263041441f3949f28cd567fa5f1ecbf65bf15b529fac
@@ -1725,7 +1725,7 @@ dependencies:
     .claude/skills/homelab-add-service/scripts/compose-to-homelab.ts: sha256:8b8e89f9db9c02496cbf8576101fa85ccd65952b2ab2438d2e34549285fe8233
     .claude/skills/homelab-add-service/scripts/convert.ts: sha256:92617eaa4641a990319d71cc7394f7417da85e2e59e2a2c5472ff614992f1ba0
     .claude/skills/homelab-deploy/SKILL.md: sha256:490134dadf01bf74b95ca3b3a3ad565e7b94b1fd21543c4df1a678807540220f
-    .claude/skills/humanize/SKILL.md: sha256:131d9ef7fa51f9db68e529a93a680ec2c2953de07fe786ade547b05b0090a8a4
+    .claude/skills/humanize/SKILL.md: sha256:ef0ac463bd85df5784127da36730ff7b48ee7d0c2897f11c6dc0987ee547a2dc
     .claude/skills/implementation-cycle/SKILL.md: sha256:a64d73c1b3229c89f2b9782a4f361b000ef7c7a57f5e725fd7a524d429da2383
     .claude/skills/implementation-cycle/scripts/executor-context.ts: sha256:31cb87e0d095c08bce90c3be44d9a502b7a267bac52d39bc5ff91f7f2252ae5a
     .claude/skills/keybind/SKILL.md: sha256:10923ff32ee3db32d5e3263041441f3949f28cd567fa5f1ecbf65bf15b529fac
@@ -1787,10 +1787,10 @@ dependencies:
     .claude/skills/wt-workflow/SKILL.md: sha256:dd84e2e58982cb8d20fffa9ce7796d58aec2196267b42a6e7c6b6c4de0453431
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:d92a7687804465d6acbf681d3627e020f6582423c291fc6be3ea3251d7bebbca
+  content_hash: sha256:3e06cc3a5eb84b2a09936123d10cbdcca54b76465420f6de70f8f4e12ea770bd
   constraint: ^1.0.0
-  resolved_tag: v1.33.4+1a57dbd
-  resolved_at: '2026-12-11T08:02:48+00:00'
+  resolved_tag: v1.34.0+ed96bfb
+  resolved_at: '2026-12-12T03:11:45+00:00'
   declared_license: UNLICENSED
 deployments:
 - kind: project-relative
@@ -3628,7 +3628,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:131d9ef7fa51f9db68e529a93a680ec2c2953de07fe786ade547b05b0090a8a4
+  content_hash: sha256:ef0ac463bd85df5784127da36730ff7b48ee7d0c2897f11c6dc0987ee547a2dc
 - kind: project-relative
   target: claude
   value: .claude/skills/implementation-cycle
@@ -7921,7 +7921,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:131d9ef7fa51f9db68e529a93a680ec2c2953de07fe786ade547b05b0090a8a4
+  content_hash: sha256:ef0ac463bd85df5784127da36730ff7b48ee7d0c2897f11c6dc0987ee547a2dc
 - kind: project-relative
   target: legacy
   value: .agents/skills/implementation-cycle
