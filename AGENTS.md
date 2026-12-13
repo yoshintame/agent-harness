@@ -15,20 +15,34 @@ change, corrupts this repo's source-of-truth and global state.
 
 ## Layout
 
-The repo also holds the agent configuration of this Mac. Dotfiles only link it
-into place through the `agent-harness` nixLink root; the originals live here.
+The repo also holds the agent configuration of this Mac; the originals live
+here. Dotfiles link the configs into place through the `agent-harness` nixLink
+root and import this flake's darwin modules (`darwinModules.default`) for the
+system-level files.
 
 - `apm.yml`, `.apm/skills/<name>/`, `.apm/prompts/` — the APM skill package.
+- `flake.nix`, `nix/darwin/` — nix-darwin modules, off until enabled:
+  `claude/` (`agentHarness.claude.enable`; its installer script
+  `install-managed-settings.sh` runs as root at the end of activation and
+  refuses when the target directory is a symlink or holds another entry that is
+  not owned by root, is writable by group or others, or carries an ACL) and
+  `codex/` (`agentHarness.codex.enable`, `agentHarness.checkout`).
 - `shared/` — used by both Claude Code and Codex: `apm/` (global APM manifest
   and lock), `hooks/`, `tools/`.
 - `claude/` — Claude Code only: `settings.json` (main session runs as the
-  `orchestrator` agent), `agent.gitconfig`, `agents/` (`general-purpose`
-  overrides the built-in default subagent), `orchestrator/rules.md`,
+  `orchestrator` agent), `managed-settings.json` (installed by the
+  `nix/darwin/claude` module as root-owned
+  `/Library/Application Support/ClaudeCode/managed-settings.json`; managed
+  values win over `settings.json`, so a value that must survive a broken
+  `settings.json` link lives here, and its copy in `settings.json` —
+  `cleanupPeriodDays` — is only a fallback for hosts without the module),
+  `agent.gitconfig`, `agents/` (`general-purpose` overrides the built-in
+  default subagent), `orchestrator/rules.md`,
   `instructions/dev-profile.md`, `hooks/` (with `hooks/lib/`), `tools/`.
   There is no global `CLAUDE.md`: orchestrator rules live in its agent,
   executor rules in `general-purpose`.
 - `codex/` — Codex only: `config.toml`, `hooks.toml` (hook list with
-  harness-relative commands, rendered by dotfiles into
+  harness-relative commands, rendered by the `nix/darwin/codex` module into
   `/etc/codex/requirements.toml`), `rules/`, `instructions/AGENTS.md` (linked
   as `~/.codex/AGENTS.md`).
 - `scripts/`, `tests/`, `package.json` — repo-level tooling and tests.
@@ -50,7 +64,7 @@ commands, `$HOME` and `${HOME}` are never expanded in these files.
 | `trustedDirectories` (read by `cross-repo-claude-md.sh`) | no | the hook compares strings |
 | Codex `sandbox_workspace_write.writable_roots` | yes | Codex 0.166, isolated probe |
 | Claude hook `command` | yes, it runs through a shell (settings use `$HOME/.claude/hooks/…`, which the shell also expands) | Claude Code 2.1.322, live hooks |
-| Codex hook `command` in `codex/hooks.toml` | no `~/`: commands are harness-relative and the dotfiles `codex-hooks` module makes them absolute | dotfiles `modules/darwin/codex-hooks` |
+| Codex hook `command` in `codex/hooks.toml` | no `~/`: commands are harness-relative and the `nix/darwin/codex` module makes them absolute | `nix/darwin/codex` |
 
 `Write(path)` permission rules never match; `Edit(path)` covers the Write tool.
 
