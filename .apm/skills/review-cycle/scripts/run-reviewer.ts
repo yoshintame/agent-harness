@@ -15,7 +15,7 @@ import { DaemonClient } from '@getpaseo/client@0.19.1/internal/daemon-client'
 import { match } from 'ts-pattern@5.9.0'
 
 import { openReviewPool, parseMaxParallel, withReviewSlot } from './review-slot.ts'
-import { REVIEW_TIME_UP, type ReviewPlacement, withReviewWorkspace } from './review-workspace.ts'
+import { REVIEW_TIME_UP, type ReviewPlacement, ReviewTimeUp, withReviewWorkspace } from './review-workspace.ts'
 import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
 
 export { ExitCode, ReviewerExit }
@@ -53,7 +53,7 @@ const PROTOCOL_REJECTED_REASON = 'Incompatible protocol version'
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/
 const EMPTY_MCP_CONFIG = JSON.stringify({ mcpServers: {} })
-const PIN_HINT = 'обнови пин @getpaseo/client (импорты и PASEO_SDK_VERSION) в run-reviewer.ts в agent-harness до версии демона и выпусти релиз'
+const PIN_HINT = 'update the @getpaseo/client pin (imports and PASEO_SDK_VERSION) in run-reviewer.ts in agent-harness to the daemon version and cut a release'
 
 const DEFAULT_MODELS = {
   [Provider.Codex]: { model: 'gpt-6.2-sol', thinking: 'high' },
@@ -218,7 +218,7 @@ async function run(argv: string[]): Promise<ExitCode> {
           executor: args.executor,
           worktree: args.worktree,
           before,
-          title: args.title ?? `ревью ${basename(args.worktree)}`,
+          title: args.title ?? `review ${basename(args.worktree)}`,
           prompt,
           deadline,
         }),
@@ -255,7 +255,7 @@ async function withPaseo<T>(use: (session: { api: PaseoApi; daemon: DaemonClient
     unsubscribe()
     await daemon.close().catch(() => undefined)
     if (error instanceof ReviewerExit) throw error
-    throw new ReviewerExit(ExitCode.ReviewFailed, `демон Paseo недоступен на ${url}: ${String(error)}`)
+    throw new ReviewerExit(ExitCode.ReviewFailed, `Paseo daemon unreachable at ${url}: ${String(error)}`)
   })
   const api = createPaseoApi(daemon)
 
@@ -272,7 +272,7 @@ async function withPaseo<T>(use: (session: { api: PaseoApi; daemon: DaemonClient
 
 function rejectAfter(ms: number): Promise<never> {
   return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(`нет ответа за ${ms} мс`)), ms).unref()
+    setTimeout(() => reject(new Error(`no response within ${ms} ms`)), ms).unref()
   })
 }
 
@@ -286,7 +286,7 @@ async function dryRun({ session, executor, worktree }: DryRunInput): Promise<Exi
   const assessments = (await loadAssessor({ session, executor, worktree }))(new Map())
   const { launch } = chooseReviewer({ assessments, executor })
   process.stdout.write(`${formatAssessments(assessments)}\n`)
-  process.stdout.write(`выбран: ${launch === null ? 'нет' : formatLaunch(launch)}\n`)
+  process.stdout.write(`chosen: ${launch === null ? 'none' : formatLaunch(launch)}\n`)
 
   return launch === null ? ExitCode.NoProvider : ExitCode.Ok
 }
@@ -423,7 +423,7 @@ export function formatAttempt({ provider, model, reason }: FailedAttempt): strin
 }
 
 export function formatAttempts(attempts: FailedAttempt[]): string {
-  return `попытки: ${attempts.map(formatAttempt).join('; ')}`
+  return `attempts: ${attempts.map(formatAttempt).join('; ')}`
 }
 
 interface GetExhaustedWindowsInput {
@@ -453,8 +453,8 @@ export function classifyRun({ status, error, lastMessage }: RunSignal): RunOutco
   return match(status)
     .with('idle', () => classifyFinishedRun(lastMessage))
     .with('error', () => classifyRunError({ error, lastMessage }))
-    .with('timeout', (): RunOutcome => ({ kind: 'failed', message: 'ревьюер не закончил за отведённое время' }))
-    .with('permission', (): RunOutcome => ({ kind: 'failed', message: 'ревьюер остановился на запросе разрешения' }))
+    .with('timeout', (): RunOutcome => ({ kind: 'failed', message: 'reviewer did not finish in time' }))
+    .with('permission', (): RunOutcome => ({ kind: 'failed', message: 'reviewer stopped on a permission request' }))
     .exhaustive()
 }
 
@@ -474,17 +474,17 @@ export function classifyError({ message, providerText, worked }: ClassifyErrorIn
 export function validateReport(text: string): string | null {
   const lines = text.split('\n').map((line) => line.trimEnd())
   const firstLine = lines.find((line) => line.trim() !== '')
-  if (firstLine === undefined) return 'пустой отчёт'
+  if (firstLine === undefined) return 'empty report'
 
   const statusLine = lines.find((line) => line.startsWith(STATUS_PREFIX))
-  if (statusLine === undefined) return `в отчёте нет строки «${STATUS_PREFIX} …»: ${firstLine}`
+  if (statusLine === undefined) return `report has no "${STATUS_PREFIX} …" line: ${firstLine}`
 
-  return statusLine === READY_STATUS_LINE ? null : `ревьюер не подтвердил готовность: ${statusLine}`
+  return statusLine === READY_STATUS_LINE ? null : `reviewer did not confirm completion: ${statusLine}`
 }
 
 export function formatAssessments(assessments: ProviderAssessment[]): string {
   return assessments
-    .map(({ provider, launch, unavailable }) => `${provider}: ${unavailable?.text ?? `доступен, ${launch === null ? '' : formatLaunch(launch)}`}`)
+    .map(({ provider, launch, unavailable }) => `${provider}: ${unavailable?.text ?? `available, ${launch === null ? '' : formatLaunch(launch)}`}`)
     .join('\n')
 }
 
@@ -496,11 +496,11 @@ interface GetUnavailableReasonInput {
 }
 
 function getUnavailableReason({ launch, entry, windows, launchFailure }: GetUnavailableReasonInput): UnavailableReason | null {
-  if (entry === null || !entry.enabled) return { kind: 'disabled', text: 'выключен в Paseo' }
+  if (entry === null || !entry.enabled) return { kind: 'disabled', text: 'disabled in Paseo' }
   if (entry.status !== 'ready') {
-    return { kind: 'not-ready', text: `не готов в Paseo (${entry.status})${entry.error ? `: ${entry.error}` : ''}` }
+    return { kind: 'not-ready', text: `not ready in Paseo (${entry.status})${entry.error ? `: ${entry.error}` : ''}` }
   }
-  if (launch === null) return { kind: 'no-config', text: 'нет конфигурации ревьюера только для чтения' }
+  if (launch === null) return { kind: 'no-config', text: 'no read-only reviewer configuration' }
   if (launchFailure !== null) return { kind: 'launch-failure', text: describeLaunchFailure(launchFailure) }
 
   const missingModel = getMissingModelReason({ launch, entry })
@@ -511,7 +511,7 @@ function getUnavailableReason({ launch, entry, windows, launchFailure }: GetUnav
 
   return {
     kind: 'quota',
-    text: `исчерпано окно квоты ${exhausted.map((window) => `${window.id} (сброс ${window.resetsAt ?? 'неизвестно'})`).join(', ')}`,
+    text: `quota window exhausted: ${exhausted.map((window) => `${window.id} (resets ${window.resetsAt ?? 'unknown'})`).join(', ')}`,
   }
 }
 
@@ -521,15 +521,15 @@ function getMissingModelReason({ launch, entry }: { launch: ReviewerLaunch; entr
   const offered = entry.models.flatMap(({ id, aliases }) => [id, ...(aliases ?? [])])
   if (offered.includes(launch.model)) return null
 
-  const listed = entry.models.map(({ id }) => id).join(', ') || 'пусто'
+  const listed = entry.models.map(({ id }) => id).join(', ') || 'none'
 
-  return `модели ${launch.model} нет в списке Paseo (есть: ${listed}), REVIEW_${launch.provider.toUpperCase()}_MODEL не задан`
+  return `model ${launch.model} is not in the Paseo list (available: ${listed}), REVIEW_${launch.provider.toUpperCase()}_MODEL is not set`
 }
 
 function describeLaunchFailure({ reason, message }: LaunchFailure): string {
   return match(reason)
-    .with('limit', () => `упёрся в лимит: ${message}`)
-    .with('provider', () => `отказ провайдера: ${message}`)
+    .with('limit', () => `hit a limit: ${message}`)
+    .with('provider', () => `provider refused: ${message}`)
     .exhaustive()
 }
 
@@ -546,7 +546,7 @@ function isWindowForModel({ id, model }: { id: string; model: string }): boolean
 function classifyFinishedRun(lastMessage: string | null): RunOutcome | RunError {
   const text = lastMessage ?? ''
   if (text.startsWith(SYSTEM_ERROR_PREFIX)) return { kind: 'error', message: text, providerText: text, ownText: false }
-  if (text.trim() === '') return { kind: 'error', message: 'агент завершился без ответа', providerText: '', ownText: false }
+  if (text.trim() === '') return { kind: 'error', message: 'agent finished without a reply', providerText: '', ownText: false }
 
   const reason = validateReport(text)
 
@@ -559,7 +559,7 @@ function classifyRunError({ error, lastMessage }: Pick<RunSignal, 'error' | 'las
 
   return {
     kind: 'error',
-    message: error || text || 'агент завершился с ошибкой без текста',
+    message: error || text || 'agent failed without an error text',
     providerText: [error ?? '', systemError].join('\n'),
     ownText: text !== '' && systemError === '' && text !== error?.trim(),
   }
@@ -636,20 +636,24 @@ export async function reviewWithFallback({
     const assessments = assess(launchFailures)
     const { launch, attempts } = chooseReviewer({ assessments, executor })
     if (launch === null) {
-      return { kind: 'no-provider', message: `нет доступного провайдера для ревью:\n${formatAssessments(assessments)}`, attempts }
+      return { kind: 'no-provider', message: `no provider available for review:\n${formatAssessments(assessments)}`, attempts }
     }
     if (Date.now() >= deadline) return { kind: 'failed', message: REVIEW_TIME_UP, attempts }
 
     for (const { provider, unavailable } of assessments) {
-      if (unavailable !== null) process.stderr.write(`${provider} пропущен: ${unavailable.text}\n`)
+      if (unavailable !== null) process.stderr.write(`${provider} skipped: ${unavailable.text}\n`)
     }
-    process.stderr.write(`ревьюер: ${formatLaunch(launch)}\n`)
+    process.stderr.write(`reviewer: ${formatLaunch(launch)}\n`)
 
     assertTreeUnchanged({ worktree, before })
-    const attempt = await runReviewer({ session, placement, launch, title, prompt, deadline })
+    const attempt = await runReviewer({ session, placement, launch, title, prompt, deadline }).catch((error: unknown) => {
+      if (error instanceof ReviewTimeUp) return null
+      throw error
+    })
+    if (attempt === null) return { kind: 'failed', message: REVIEW_TIME_UP, attempts }
     if (attempt.outcome.kind === 'provider-failed') {
       const failure = { reason: attempt.outcome.reason, message: attempt.outcome.message }
-      process.stderr.write(`попытка не удалась: ${formatAttempt(toAttempt({ launch, reason: describeLaunchFailure(failure) }))}; переключаюсь\n`)
+      process.stderr.write(`attempt failed: ${formatAttempt(toAttempt({ launch, reason: describeLaunchFailure(failure) }))}; switching\n`)
       launchFailures.set(launch.provider, failure)
       continue
     }
@@ -712,7 +716,7 @@ async function runReviewer({
     if (agent !== null) {
       const id = agent.id
       await agent.archive().catch((error: unknown) => {
-        process.stderr.write(`не удалось архивировать агента ${id}: ${String(error)}\n`)
+        process.stderr.write(`cannot archive agent ${id}: ${String(error)}\n`)
       })
     }
   }
@@ -755,7 +759,7 @@ async function waitDenyingPermissions({ agent, daemon, deadline }: WaitDenyingPe
 
     for (const request of pending) {
       denied.add(request.id)
-      process.stderr.write(`отклонён запрос разрешения: ${request.name}\n`)
+      process.stderr.write(`denied permission request: ${request.name}\n`)
       await daemon.respondToPermissionAndWait(agent.id, request.id, {
         behavior: 'deny',
         message: PERMISSION_DENY_MESSAGE,
@@ -785,14 +789,14 @@ export function reportResult({ result, executor }: ReportResultInput): ExitCode 
     })
     .with({ kind: 'rejected' }, ({ text, reason, launch, agentId }) => {
       const path = writeReport(text)
-      process.stderr.write(`${launch.provider}/${launch.model} agent ${agentId}\n${reason}; отчёт: ${path}\n`)
+      process.stderr.write(`${launch.provider}/${launch.model} agent ${agentId}\n${reason}; report: ${path}\n`)
       writeAttempts()
       process.stderr.write(`${formatSummary({ launch, executor })}\n`)
       return ExitCode.ReviewFailed
     })
     .with({ kind: 'failed' }, ({ message }) => {
       writeAttempts()
-      process.stderr.write(`ревью не состоялось: ${message}\n`)
+      process.stderr.write(`review failed: ${message}\n`)
       return ExitCode.ReviewFailed
     })
     .with({ kind: 'no-provider' }, ({ message }) => {
@@ -809,7 +813,7 @@ interface FormatSummaryInput {
 }
 
 export function formatSummary({ launch, executor }: FormatSummaryInput): string {
-  return `итог: ревьюер=${launch.provider}/${launch.model} исполнитель=${executor} тот_же_провайдер=${launch.provider === executor ? 'да' : 'нет'}`
+  return `result: reviewer=${launch.provider}/${launch.model} executor=${executor} same_provider=${launch.provider === executor ? 'yes' : 'no'}`
 }
 
 function writeReport(text: string): string {
@@ -836,23 +840,23 @@ export function checkDaemonVersion({ daemon, sdk }: CheckDaemonVersionInput): Da
   if (daemon === null || daemonParts === null || sdkParts === null) {
     return {
       kind: 'setup-error',
-      message: `версия демона Paseo ${daemon ?? 'неизвестна'} не распознана (SDK ${sdk} в run-reviewer.ts): обнови Paseo или ${PIN_HINT}`,
+      message: `Paseo daemon version ${daemon ?? 'unknown'} not recognized (SDK ${sdk} in run-reviewer.ts): update Paseo or ${PIN_HINT}`,
     }
   }
 
   const [daemonMajor, daemonMinor] = daemonParts
   const [sdkMajor, sdkMinor] = sdkParts
   if (daemonMajor !== sdkMajor) {
-    return { kind: 'setup-error', message: `мажорная версия демона Paseo ${daemon} не совпадает с SDK ${sdk} в run-reviewer.ts: ${PIN_HINT}` }
+    return { kind: 'setup-error', message: `Paseo daemon major version ${daemon} does not match SDK ${sdk} in run-reviewer.ts: ${PIN_HINT}` }
   }
   if (Bun.semver.order(daemon, sdk) < 0) {
     return {
       kind: 'setup-error',
-      message: `демон Paseo ${daemon} старше SDK ${sdk} в run-reviewer.ts: обнови Paseo до ${sdk} или новее`,
+      message: `Paseo daemon ${daemon} is older than SDK ${sdk} in run-reviewer.ts: update Paseo to ${sdk} or newer`,
     }
   }
   if (daemonMinor !== sdkMinor) {
-    return { kind: 'warn', message: `предупреждение: демон Paseo ${daemon} новее SDK ${sdk} в run-reviewer.ts, продолжаю; ${PIN_HINT}` }
+    return { kind: 'warn', message: `warning: Paseo daemon ${daemon} is newer than SDK ${sdk} in run-reviewer.ts, continuing; ${PIN_HINT}` }
   }
 
   return { kind: 'ok' }
@@ -865,13 +869,13 @@ function parseVersion(version: string | null): [number, number] | null {
 }
 
 function formatProtocolRejected(): string {
-  return `демон Paseo отклонил протокол SDK ${PASEO_SDK_VERSION} в run-reviewer.ts (incompatible_protocol): ${PIN_HINT}`
+  return `Paseo daemon rejected the protocol of SDK ${PASEO_SDK_VERSION} in run-reviewer.ts (incompatible_protocol): ${PIN_HINT}`
 }
 
 function readCleanTree(worktree: string): TreeState {
   const state = readTree(worktree)
   if (state.status !== '') {
-    throw new ReviewerExit(ExitCode.BadInput, `дерево не чистое, ревью не запускается: ${worktree}\n${state.status}`)
+    throw new ReviewerExit(ExitCode.BadInput, `tree not clean, review not started: ${worktree}\n${state.status}`)
   }
 
   return state
@@ -889,9 +893,9 @@ function assertTreeUnchanged({ worktree, before }: AssertTreeUnchangedInput): vo
   throw new ReviewerExit(
     ExitCode.TreeChanged,
     [
-      `дерево изменилось во время ревью: ${worktree}`,
+      `tree changed during review: ${worktree}`,
       `HEAD: ${before.head} -> ${after.head}`,
-      'git status --porcelain после ревью:',
+      'git status --porcelain after review:',
       after.status,
     ].join('\n'),
   )
@@ -899,10 +903,10 @@ function assertTreeUnchanged({ worktree, before }: AssertTreeUnchangedInput): vo
 
 function readTree(worktree: string): TreeState {
   const head = git(['-C', worktree, 'rev-parse', '--verify', 'HEAD'])
-  if (head === null) throw new ReviewerExit(ExitCode.BadInput, `не git-репозиторий или нет HEAD: ${worktree}`)
+  if (head === null) throw new ReviewerExit(ExitCode.BadInput, `not a git repository or no HEAD: ${worktree}`)
 
   const status = git(['--no-optional-locks', '-C', worktree, 'status', '--porcelain'])
-  if (status === null) throw new ReviewerExit(ExitCode.BadInput, `git status не выполнился: ${worktree}`)
+  if (status === null) throw new ReviewerExit(ExitCode.BadInput, `git status failed: ${worktree}`)
 
   return { head: head.trim(), status: status.trimEnd() }
 }
@@ -916,13 +920,13 @@ function git(args: string[]): string | null {
 async function readBrief(path: string): Promise<string> {
   if (path === STDIN_BRIEF) {
     const text = await Bun.stdin.text()
-    if (text.trim() === '') throw new ReviewerExit(ExitCode.BadInput, 'задание на stdin пустое')
+    if (text.trim() === '') throw new ReviewerExit(ExitCode.BadInput, 'brief on stdin is empty')
 
     return text
   }
 
   const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
-  if (text.trim() === '') throw new ReviewerExit(ExitCode.BadInput, `файл задания не найден или пуст: ${path}`)
+  if (text.trim() === '') throw new ReviewerExit(ExitCode.BadInput, `brief file not found or empty: ${path}`)
 
   return text
 }
@@ -949,18 +953,18 @@ function parseCliArgs(argv: string[]): CliArgs {
   })()
 
   const executor = Object.values(Provider).find((provider) => provider === values.executor)
-  if (executor === undefined) throw new ReviewerExit(ExitCode.BadInput, `неизвестный --executor: ${values.executor ?? ''}\n${getUsageText()}`)
+  if (executor === undefined) throw new ReviewerExit(ExitCode.BadInput, `unknown --executor: ${values.executor ?? ''}\n${getUsageText()}`)
 
   const timeoutMin = values['timeout-min'] === undefined ? DEFAULT_TIMEOUT_MIN : Number(values['timeout-min'])
   if (!Number.isFinite(timeoutMin) || timeoutMin <= 0) {
-    throw new ReviewerExit(ExitCode.BadInput, `--timeout-min должен быть положительным числом: ${values['timeout-min']}`)
+    throw new ReviewerExit(ExitCode.BadInput, `--timeout-min must be a positive number: ${values['timeout-min']}`)
   }
 
   const worktree = values.worktree ?? null
-  if (worktree !== null && !isAbsolute(worktree)) throw new ReviewerExit(ExitCode.BadInput, `--worktree должен быть абсолютным путём: ${worktree}`)
+  if (worktree !== null && !isAbsolute(worktree)) throw new ReviewerExit(ExitCode.BadInput, `--worktree must be an absolute path: ${worktree}`)
   if (values['dry-run'] === true) return { dryRun: true, executor, worktree }
-  if (worktree === null) throw new ReviewerExit(ExitCode.BadInput, `нет --worktree\n${getUsageText()}`)
-  if (values.brief === undefined) throw new ReviewerExit(ExitCode.BadInput, `нет --brief\n${getUsageText()}`)
+  if (worktree === null) throw new ReviewerExit(ExitCode.BadInput, `missing --worktree\n${getUsageText()}`)
+  if (values.brief === undefined) throw new ReviewerExit(ExitCode.BadInput, `missing --brief\n${getUsageText()}`)
 
   return {
     dryRun: false,
@@ -977,6 +981,6 @@ function getUsageText(): string {
   return [
     'usage: run-reviewer.ts --worktree <abs> --brief <file|-> --executor <claude|codex|antigravity> [--title <s>] [--timeout-min <n>]',
     '       run-reviewer.ts --dry-run --executor <provider> [--worktree <abs>]',
-    'env: REVIEW_<PROVIDER>_MODEL, REVIEW_<PROVIDER>_THINKING (PROVIDER = CODEX | CLAUDE), REVIEW_MAX_PARALLEL (по умолчанию 3)',
+    'env: REVIEW_<PROVIDER>_MODEL, REVIEW_<PROVIDER>_THINKING (PROVIDER = CODEX | CLAUDE), REVIEW_MAX_PARALLEL (default 3)',
   ].join('\n')
 }

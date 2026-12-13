@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import { tryLockFile } from '../.apm/skills/review-cycle/scripts/review-slot'
-import { type WorkspaceSession, withReviewWorkspace } from '../.apm/skills/review-cycle/scripts/review-workspace'
+import { ReviewTimeUp, type WorkspaceSession, withReviewWorkspace } from '../.apm/skills/review-cycle/scripts/review-workspace'
 import { ReviewerExit } from '../.apm/skills/review-cycle/scripts/reviewer-exit'
 
 const reviewSlot = resolve(import.meta.dir, '..', '.apm', 'skills', 'review-cycle', 'scripts', 'review-slot.ts')
@@ -326,7 +326,7 @@ describe('withReviewWorkspace', () => {
     })
 
     expect(fake.archivedWorkspaces).toEqual([])
-    expect(stderr).toContain('workspace wks_created_1 оставлен: в нём уже есть агенты (agent-other)\n')
+    expect(stderr).toContain('workspace wks_created_1 kept: it already has agents (agent-other)\n')
   })
 
   test('a created workspace whose agents cannot be listed is kept rather than archived blind', async () => {
@@ -339,7 +339,7 @@ describe('withReviewWorkspace', () => {
     await startReviewers(fake, orchestrator)
 
     expect(fake.archivedWorkspaces).toEqual([])
-    expect(stderr).toContain('workspace wks_created_1 оставлен: не удалось проверить его агентов: Error: daemon went away\n')
+    expect(stderr).toContain('workspace wks_created_1 kept: cannot check its agents: Error: daemon went away\n')
   })
 
   test('once its reviewer has started, a review that created the workspace lets the next review place without waiting for it to finish', async () => {
@@ -374,7 +374,7 @@ describe('withReviewWorkspace', () => {
         createAgent({ config: { provider: 'codex/x' } }).then(({ id }) => id, (error: Error) => error.message),
       )
 
-    expect(await startWithShortLock()).toBe(`не удалось подготовить workspace Paseo для ${worktreeDir}: daemon refused`)
+    expect(await startWithShortLock()).toBe(`cannot prepare a Paseo workspace for ${worktreeDir}: daemon refused`)
     expect(await startWithShortLock()).toBe('agent-1')
   })
 
@@ -388,7 +388,7 @@ describe('withReviewWorkspace', () => {
 
     expect(outcome).toBeInstanceOf(ReviewerExit)
     expect((outcome as ReviewerExit).code).toBe(1)
-    expect((outcome as ReviewerExit).message).toStartWith(`не удалось подготовить workspace Paseo для ${worktreeDir}: ENOENT`)
+    expect((outcome as ReviewerExit).message).toStartWith(`cannot prepare a Paseo workspace for ${worktreeDir}: ENOENT`)
     expect([fake.placedIn, fake.workspaceCreates]).toEqual([[], []])
   })
 
@@ -410,7 +410,7 @@ describe('withReviewWorkspace', () => {
     await startReviewers(fake, orchestrator)
 
     expect(fake.archivedWorkspaces).toEqual([])
-    expect(stderr).toContain('workspace wks_created_1 оставлен: он на воркдереве Paseo, архивация удалила бы воркдерево\n')
+    expect(stderr).toContain('workspace wks_created_1 kept: it is on a Paseo worktree, archiving would delete the worktree\n')
   })
 
   test('a review that ends normally leaves no signal handler behind', async () => {
@@ -437,7 +437,7 @@ describe('withReviewWorkspace', () => {
     )
 
     expect(error).toBeInstanceOf(ReviewerExit)
-    expect([(error as ReviewerExit).code, (error as ReviewerExit).message]).toEqual([1, 'ревью прервано сигналом SIGINT'])
+    expect([(error as ReviewerExit).code, (error as ReviewerExit).message]).toEqual([1, 'review interrupted by SIGINT'])
     expect([fake.placedIn, fake.archivedWorkspaces]).toEqual([[], ['wks_created_1']])
     expect(process.listenerCount('SIGINT')).toBe(0)
   })
@@ -450,11 +450,11 @@ describe('withReviewWorkspace', () => {
     })
 
     expect(reason).toBeInstanceOf(ReviewerExit)
-    expect([(reason as ReviewerExit).code, (reason as ReviewerExit).message]).toEqual([1, 'ревью прервано сигналом SIGTERM'])
+    expect([(reason as ReviewerExit).code, (reason as ReviewerExit).message]).toEqual([1, 'review interrupted by SIGTERM'])
     expect(process.listenerCount('SIGTERM')).toBe(0)
   })
 
-  test('a review waiting on a lock held by another review fails exactly at its own deadline, not before', async () => {
+  test('a review waiting on a lock held by another review runs out of time exactly at its own deadline, not before, and names the lock', async () => {
     const lockPath = await discoverLockPath()
     const held = tryLockFile(lockPath)
     const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
@@ -472,8 +472,9 @@ describe('withReviewWorkspace', () => {
     held?.release()
 
     expect(settledBeforeDeadline).toBe(0)
-    expect(settled[0]).toBeInstanceOf(ReviewerExit)
-    expect([(settled[0] as ReviewerExit).code, (settled[0] as ReviewerExit).message]).toEqual([1, `не дождался блокировки workspace ${lockPath} до конца времени ревью`])
+    expect(settled[0]).toBeInstanceOf(ReviewTimeUp)
+    expect([(settled[0] as ReviewerExit).code, (settled[0] as ReviewerExit).message]).toEqual([1, 'review time ran out before a reviewer started'])
+    expect(stderr).toContain(`workspace lock ${lockPath} not acquired before the review deadline\n`)
     expect(fake.workspaceCreates).toEqual([])
   })
 
@@ -503,8 +504,8 @@ describe('withReviewWorkspace', () => {
       createAgent({ config: { provider: 'codex/x' } }).catch((caught: unknown) => caught),
     )
 
-    expect(outcome).toBeInstanceOf(ReviewerExit)
-    expect([(outcome as ReviewerExit).code, (outcome as ReviewerExit).message]).toEqual([1, 'время ревью истекло до запуска ревьюера'])
+    expect(outcome).toBeInstanceOf(ReviewTimeUp)
+    expect([(outcome as ReviewerExit).code, (outcome as ReviewerExit).message]).toEqual([1, 'review time ran out before a reviewer started'])
     expect([fake.workspaceCreates.length, fake.placedIn, fake.archivedWorkspaces]).toEqual([1, [], ['wks_created_1']])
     expect(await startReviewers(fake, orchestrator)).toEqual(['agent-1'])
   })

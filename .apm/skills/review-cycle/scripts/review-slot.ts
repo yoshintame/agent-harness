@@ -30,30 +30,30 @@ export function getHeavyDir({ env, uid, defaultRoot = '/tmp' }: ResolveSlotDirIn
 export function openReviewPool(input: ResolveSlotDirInput): string {
   const heavyDir = getHeavyDir(input)
   const problem = prepareHeavyDir({ dir: heavyDir, uid: input.uid, createParent: !input.env.HEAVY_DIR })
-  if (problem !== null) throw new ReviewerExit(ExitCode.SetupError, `каталог слотов ревью ${heavyDir} не годится: ${problem}`)
+  if (problem !== null) throw new ReviewerExit(ExitCode.SetupError, `review slot directory ${heavyDir} is unusable: ${problem}`)
 
   const pool = join(heavyDir, REVIEW_POOL)
   const poolProblem = ensureOwnDir({ dir: pool, uid: input.uid })
-  if (poolProblem !== null) throw new ReviewerExit(ExitCode.SetupError, `каталог слотов ревью ${pool} не годится: ${poolProblem}`)
+  if (poolProblem !== null) throw new ReviewerExit(ExitCode.SetupError, `review slot directory ${pool} is unusable: ${poolProblem}`)
 
   return pool
 }
 
 function prepareHeavyDir({ dir, uid, createParent }: { dir: string; uid: number; createParent: boolean }): string | null {
   const parent = dirname(dir)
-  if (!dir.startsWith('/') || dir.endsWith('/') || /\/\.{0,2}\//.test(`${dir}/`) || parent === '/') return 'нужен абсолютный путь без //, . и ..'
+  if (!dir.startsWith('/') || dir.endsWith('/') || /\/\.{0,2}\//.test(`${dir}/`) || parent === '/') return 'needs an absolute path without //, . and ..'
 
   if (createParent && readStat(parent) === null) {
     try {
       mkdirSync(parent, { mode: PRIVATE_MODE })
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) return `родитель ${parent} не создаётся: ${String(error)}`
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) return `parent ${parent} cannot be created: ${String(error)}`
     }
   }
 
   const parentStat = readStat(parent)
-  if (parentStat === null || !parentStat.isDirectory() || parentStat.uid !== uid) return `родитель ${parent} не каталог текущего пользователя`
-  if ((parentStat.mode & GROUP_OTHER_WRITE) !== 0) return `в родителя ${parent} могут писать группа или другие`
+  if (parentStat === null || !parentStat.isDirectory() || parentStat.uid !== uid) return `parent ${parent} is not a directory of the current user`
+  if ((parentStat.mode & GROUP_OTHER_WRITE) !== 0) return `parent ${parent} is writable by group or others`
 
   const problem = ensureOwnDir({ dir, uid })
   if (problem !== null) return problem
@@ -69,13 +69,13 @@ function ensureOwnDir({ dir, uid }: { dir: string; uid: number }): string | null
     try {
       mkdirSync(dir, { mode: PRIVATE_MODE })
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) return `не создаётся: ${String(error)}`
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) return `cannot be created: ${String(error)}`
     }
   }
 
   const stat = readStat(dir)
 
-  return stat !== null && stat.isDirectory() && stat.uid === uid ? null : 'не каталог текущего пользователя или симлинк'
+  return stat !== null && stat.isDirectory() && stat.uid === uid ? null : 'not a directory of the current user, or a symlink'
 }
 
 function readStat(path: string): Stats | null {
@@ -112,10 +112,10 @@ export async function acquireSlot({ dir, slots, timeoutMs, pollMs = SLOT_POLL_MS
     if (slot !== null) return slot
 
     if (Date.now() >= deadline) {
-      throw new ReviewerExit(ExitCode.ReviewFailed, `не дождался слота ревью за ${formatMinutes(timeoutMs)}: заняты все ${slots} (${dir})`)
+      throw new ReviewerExit(ExitCode.ReviewFailed, `no review slot freed within ${formatMinutes(timeoutMs)}: all ${slots} busy (${dir})`)
     }
     if (!announced) {
-      process.stderr.write(`заняты все слоты ревью (${slots}, REVIEW_MAX_PARALLEL), жду свободный до ${formatMinutes(timeoutMs)}\n`)
+      process.stderr.write(`all review slots busy (${slots}, REVIEW_MAX_PARALLEL), waiting up to ${formatMinutes(timeoutMs)} for a free one\n`)
       announced = true
     }
     await Bun.sleep(Math.min(pollMs, Math.max(deadline - Date.now(), 0)))
@@ -127,7 +127,7 @@ export function parseMaxParallel(value: string | undefined): number {
 
   const parsed = Number(value)
   if (!Number.isInteger(parsed) || parsed <= 0) {
-    throw new ReviewerExit(ExitCode.BadInput, `REVIEW_MAX_PARALLEL должен быть целым числом больше нуля: ${value}`)
+    throw new ReviewerExit(ExitCode.BadInput, `REVIEW_MAX_PARALLEL must be a positive integer: ${value}`)
   }
 
   return parsed
@@ -162,5 +162,5 @@ function openLibc() {
 }
 
 function formatMinutes(ms: number): string {
-  return `${Number((ms / 60_000).toFixed(2))} мин`
+  return `${Number((ms / 60_000).toFixed(2))} min`
 }

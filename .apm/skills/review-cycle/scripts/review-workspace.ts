@@ -12,7 +12,13 @@ const WORKSPACE_PAGE_LIMIT = 200
 const AGENT_PAGE_LIMIT = 200
 const LOCK_POLL_MS = 200
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM'] as const
-export const REVIEW_TIME_UP = 'время ревью истекло до запуска ревьюера'
+export const REVIEW_TIME_UP = 'review time ran out before a reviewer started'
+
+export class ReviewTimeUp extends ReviewerExit {
+  public constructor() {
+    super(ExitCode.ReviewFailed, REVIEW_TIME_UP)
+  }
+}
 
 export interface WorkspaceSession {
   api: {
@@ -50,7 +56,7 @@ export async function withReviewWorkspace<T>(input: WithReviewWorkspaceInput, us
   const controller = new AbortController()
   const stops = STOP_SIGNALS.map((signal) => ({
     signal,
-    stop: () => controller.abort(new ReviewerExit(ExitCode.ReviewFailed, `ревью прервано сигналом ${signal}`)),
+    stop: () => controller.abort(new ReviewerExit(ExitCode.ReviewFailed, `review interrupted by ${signal}`)),
   }))
   for (const { signal, stop } of stops) process.once(signal, stop)
   const state: { placing: Promise<HeldPlacement> | null } = { placing: null }
@@ -59,7 +65,7 @@ export async function withReviewWorkspace<T>(input: WithReviewWorkspaceInput, us
     state.placing ??= placeUnderLock({ ...input, signal: controller.signal })
     const placed = await state.placing
     controller.signal.throwIfAborted()
-    if (Date.now() >= input.deadline) throw new ReviewerExit(ExitCode.ReviewFailed, REVIEW_TIME_UP)
+    if (Date.now() >= input.deadline) throw new ReviewTimeUp()
     const agent = await input.session.api.workspaces.ref(placed.workspace).agents.create(options)
     releaseLock(placed)
 
@@ -95,7 +101,7 @@ async function placeUnderLock({ lockDir, deadline, signal, ...input }: PlaceUnde
 
   try {
     const mainRoot = readMainRepoRoot(input.worktree)
-    if (mainRoot === null) throw new ReviewerExit(ExitCode.ReviewFailed, `не удалось определить основной checkout репозитория для ${input.worktree}`)
+    if (mainRoot === null) throw new ReviewerExit(ExitCode.ReviewFailed, `cannot determine the main checkout of the repository for ${input.worktree}`)
 
     lock = await acquireLock({ path: join(lockDir, `workspace-${hashPath(mainRoot)}.lock`), deadline, signal })
     const placed = await findOrCreateWorkspace({ ...input, mainRoot })
@@ -106,7 +112,7 @@ async function placeUnderLock({ lockDir, deadline, signal, ...input }: PlaceUnde
   } catch (error) {
     lock?.release()
     if (error instanceof ReviewerExit) throw error
-    throw new ReviewerExit(ExitCode.ReviewFailed, `не удалось подготовить workspace Paseo для ${input.worktree}: ${error instanceof Error ? error.message : String(error)}`)
+    throw new ReviewerExit(ExitCode.ReviewFailed, `cannot prepare a Paseo workspace for ${input.worktree}: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 
@@ -121,7 +127,10 @@ async function acquireLock({ path, deadline, signal }: AcquireLockInput): Promis
     signal.throwIfAborted()
     const lock = tryLockFile(path)
     if (lock !== null) return lock
-    if (Date.now() >= deadline) throw new ReviewerExit(ExitCode.ReviewFailed, `не дождался блокировки workspace ${path} до конца времени ревью`)
+    if (Date.now() >= deadline) {
+      process.stderr.write(`workspace lock ${path} not acquired before the review deadline\n`)
+      throw new ReviewTimeUp()
+    }
     await Bun.sleep(LOCK_POLL_MS)
   }
 }
@@ -155,8 +164,8 @@ async function findOrCreateWorkspace({
     ...(callerAgentId ? { callerAgentId } : {}),
   })
   const workspace = handle.current()
-  if (workspace === null) throw new Error(`демон Paseo не вернул созданный workspace для ${worktree}`)
-  process.stderr.write(`workspace: ${workspace.id} создан в проекте ${projectId}\n`)
+  if (workspace === null) throw new Error(`Paseo daemon returned no created workspace for ${worktree}`)
+  process.stderr.write(`workspace: ${workspace.id} created in project ${projectId}\n`)
 
   return { workspace, created: true }
 }
@@ -188,8 +197,8 @@ async function resolveProjectId({ session, mainRoot, own }: ResolveProjectIdInpu
   if (project) return project.projectId
 
   const added = await session.daemon.addProject(mainRoot)
-  if (added.project === null) throw new Error(`демон Paseo не создал проект для ${mainRoot}: ${added.error ?? 'без ошибки'}`)
-  process.stderr.write(`проект Paseo ${added.project.projectId} создан для ${mainRoot}\n`)
+  if (added.project === null) throw new Error(`Paseo daemon did not create a project for ${mainRoot}: ${added.error ?? 'no error given'}`)
+  process.stderr.write(`Paseo project ${added.project.projectId} created for ${mainRoot}\n`)
 
   return added.project.projectId
 }
@@ -201,22 +210,22 @@ interface DiscardWorkspaceInput {
 
 async function discardWorkspace({ session, workspace }: DiscardWorkspaceInput): Promise<void> {
   if (workspace.worktreeSlug !== undefined) {
-    process.stderr.write(`workspace ${workspace.id} оставлен: он на воркдереве Paseo, архивация удалила бы воркдерево\n`)
+    process.stderr.write(`workspace ${workspace.id} kept: it is on a Paseo worktree, archiving would delete the worktree\n`)
     return
   }
 
   const agentIds = await listWorkspaceAgentIds(session.api.agents, workspace.id).catch((error: unknown) => String(error))
   if (typeof agentIds === 'string') {
-    process.stderr.write(`workspace ${workspace.id} оставлен: не удалось проверить его агентов: ${agentIds}\n`)
+    process.stderr.write(`workspace ${workspace.id} kept: cannot check its agents: ${agentIds}\n`)
     return
   }
   if (agentIds.length > 0) {
-    process.stderr.write(`workspace ${workspace.id} оставлен: в нём уже есть агенты (${agentIds.join(', ')})\n`)
+    process.stderr.write(`workspace ${workspace.id} kept: it already has agents (${agentIds.join(', ')})\n`)
     return
   }
 
   const result = await session.api.workspaces.archive(workspace.id).catch((error: unknown) => ({ error: String(error) }))
-  if (result.error) process.stderr.write(`не удалось архивировать пустой workspace ${workspace.id}: ${result.error}\n`)
+  if (result.error) process.stderr.write(`cannot archive empty workspace ${workspace.id}: ${result.error}\n`)
 }
 
 async function listWorkspaceAgentIds(agents: WorkspaceSession['api']['agents'], workspaceId: string): Promise<string[]> {
