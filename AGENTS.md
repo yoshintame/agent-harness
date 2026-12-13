@@ -16,9 +16,9 @@ change, corrupts this repo's source-of-truth and global state.
 ## Layout
 
 The repo also holds the agent configuration of this Mac; the originals live
-here. Dotfiles link the configs into place through the `agent-harness` nixLink
-root and import this flake's darwin modules (`darwinModules.default`) for the
-system-level files.
+here. Dotfiles import this flake's Home Manager module (`homeModules.default`),
+which links the configs into place through the nixLink root `agent-harness`, and
+its darwin modules (`darwinModules.default`) for the system-level files.
 
 - `apm.yml`, `.apm/skills/<name>/`, `.apm/prompts/` — the APM skill package.
 - `flake.nix`, `nix/darwin/` — nix-darwin modules, off until enabled:
@@ -27,8 +27,37 @@ system-level files.
   refuses when the target directory is a symlink or holds another entry that is
   not owned by root, is writable by group or others, or carries an ACL) and
   `codex/` (`agentHarness.codex.enable`, `agentHarness.checkout`).
+- `nix/home/` — Home Manager modules, off until enabled: `homeModules.claude`,
+  `.codex`, `.telemetry` and `.default` importing all of them (the same set as
+  `homeManagerModules`). `default.nix` builds them with the flake's
+  `importApply`, which `darwinModules` use too. `shared/` imports the nix-link
+  module from the flake input `nix-link`, declares the root `agent-harness`
+  (`pinned` is the flake source, `live` is `agentHarness.checkout`) and links
+  `~/.apm`, shared tools and `git-commit` scripts when `claude` or `codex` is on;
+  both of them import it. The links name that root and never set
+  `nixLink.defaultRoot`. `claude/` (`agentHarness.claude.enable`: links into
+  `~/.claude`, Claude tools in `~/.local/bin`, `~/.claude/shell-prefix`,
+  `heavy`), `codex/` (`agentHarness.codex.enable`: links into `~/.codex`) and
+  `telemetry/` (`agentHarness.telemetry.enable`: the launchd agent
+  `agent-telemetry` runs otelcol-contrib with `shared/telemetry/collector.yaml`
+  from the store copy, writing `~/.local/state/agent-telemetry`; the agent
+  `agent-telemetry-compress-rotated` runs `compress-rotated.sh` hourly and
+  compresses the rotated top-level `*-size.jsonl` files with zstd into
+  `<file>.zst.tmp`, tests it, flushes it to the drive with `F_FULLFSYNC`
+  (`full-fsync.py`), links it to `<file>.zst`, flushes the directory the same
+  way and only then removes the source; a stale `.zst.tmp` from an interrupted
+  run is redone, an existing `.zst` is never overwritten). Machine values —
+  checkout path, `CLAUDE.md` links into work directories, MCP secrets, apm and
+  mise wrappers — stay in dotfiles.
 - `shared/` — used by both Claude Code and Codex: `apm/` (global APM manifest
-  and lock), `hooks/`, `tools/`.
+  and lock), `hooks/`, `tools/`, `telemetry/` (`collector.yaml`: OTLP on
+  127.0.0.1:4317/4318, file exporters under `${env:AGENT_TELEMETRY_DIR}`, which
+  the module sets, rotation at 100 MB keeping every old file, and a filter that
+  drops listed Codex internal spans from services named `codex*`, plus
+  `handle_responses` spans that carry neither `from` nor
+  `gen_ai.usage.input_tokens`). The data directory and file names are fixed:
+  the restic backup and the Claude `SessionEnd` hook (`session-end.jsonl`)
+  depend on them.
 - `claude/` — Claude Code only: `settings.json` (main session runs as the
   `orchestrator` agent), `managed-settings.json` (installed by the
   `nix/darwin/claude` module as root-owned
@@ -104,8 +133,8 @@ The capture session, `artifact-publish` and the Paseo reviewers of
 `shared/hooks/session-title.sh` exit at once when it is set.
 
 `CLAUDE_CODE_SHELL_PREFIX` in `claude/settings.json` points at
-`~/.claude/shell-prefix`, a wrapper in the Nix store that the dotfiles
-`agent-harness` module installs. It runs `claude/hooks/heavy-shell-prefix.sh`
+`~/.claude/shell-prefix`, a wrapper in the Nix store that the home module
+installs with `agentHarness.claude.enable`. It runs `claude/hooks/heavy-shell-prefix.sh`
 from the live clone, else from the pinned copy, else the command unchanged.
 Claude Code runs every Bash call, hook, status line and stdio MCP server through
 the prefix, so a missing file stops all of them: never point the variable at a
