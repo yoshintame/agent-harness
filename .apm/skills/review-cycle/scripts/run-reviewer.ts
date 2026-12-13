@@ -10,8 +10,8 @@ import {
   type PaseoAgentRunResult,
   type PaseoApi,
   type PaseoProviderSnapshotResult,
-} from '@getpaseo/client@0.19.1'
-import { DaemonClient } from '@getpaseo/client@0.19.1/internal/daemon-client'
+} from '@getpaseo/client@0.21.1'
+import { DaemonClient } from '@getpaseo/client@0.21.1/internal/daemon-client'
 import { match } from 'ts-pattern@5.9.0'
 
 import { openReviewPool, parseMaxParallel, withReviewSlot } from './review-slot.ts'
@@ -32,7 +32,7 @@ export const PROVIDER_ORDER = [
   Provider.Claude,
 ] as const satisfies readonly Provider[]
 
-const PASEO_SDK_VERSION = '0.19.1'
+const PASEO_SDK_VERSION = '0.21.1'
 const DEFAULT_DAEMON_LISTEN = '127.0.0.1:6767'
 const CONNECT_TIMEOUT_MS = 5000
 const DEFAULT_TIMEOUT_MIN = 20
@@ -53,7 +53,8 @@ const PROTOCOL_REJECTED_REASON = 'Incompatible protocol version'
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/
 const EMPTY_MCP_CONFIG = JSON.stringify({ mcpServers: {} })
-const PIN_HINT = 'update the @getpaseo/client pin (imports and PASEO_SDK_VERSION) in run-reviewer.ts in agent-harness to the daemon version and cut a release'
+const PIN_HINT =
+  'update the @getpaseo/client pin in agent-harness to the daemon version (the versioned imports in run-reviewer.ts and review-workspace.ts, PASEO_SDK_VERSION in run-reviewer.ts, the dependency in package.json, then bun install for bun.lock) and cut a release'
 
 const DEFAULT_MODELS = {
   [Provider.Codex]: { model: 'gpt-6.2-sol', thinking: 'high' },
