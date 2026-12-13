@@ -134,13 +134,19 @@ export function parseMaxParallel(value: string | undefined): number {
 }
 
 function tryLockSlot({ dir, slots }: { dir: string; slots: number }): ReviewSlot | null {
-  const { flock } = loadLibc().symbols
-
   for (let index = 0; index < slots; index++) {
-    const fd = openSync(join(dir, `slot-${index}`), 'a')
-    if (flock(fd, LOCK_EX_NB) === 0) return { release: () => closeSync(fd) }
-    closeSync(fd)
+    const slot = tryLockFile(join(dir, `slot-${index}`))
+    if (slot !== null) return slot
   }
+
+  return null
+}
+
+export function tryLockFile(path: string): ReviewSlot | null {
+  const { flock } = loadLibc().symbols
+  const fd = openSync(path, 'a')
+  if (flock(fd, LOCK_EX_NB) === 0) return { release: () => closeSync(fd) }
+  closeSync(fd)
 
   return null
 }

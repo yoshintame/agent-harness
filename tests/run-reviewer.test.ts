@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import type { PaseoAgentRunResult } from '@getpaseo/client'
 
 import { acquireSlot, type ReviewSlot, withReviewSlot } from '../.apm/skills/review-cycle/scripts/review-slot'
+import { type ReviewPlacement, type WorkspaceSession, withReviewWorkspace } from '../.apm/skills/review-cycle/scripts/review-workspace'
 import {
   assessProviders,
   checkDaemonVersion,
@@ -548,45 +549,48 @@ function fakeSession(attempts: FakeAttempt[]) {
   const envs: Array<Record<string, string> | undefined> = []
   const denied: Array<{ agentId: string; requestId: string; behavior: string }> = []
   const archived: string[] = []
+  const cancelled: string[] = []
+  const interrupt = new AbortController()
   const timelines = new Map<string, FakeAttempt['timeline']>()
-  const session = {
-    api: {
-      agents: {
-        create: async ({ config, env }: { config: { provider: string }; env?: Record<string, string> }) => {
-          const attempt = attempts[created.length] ?? {}
-          created.push(config.provider)
-          envs.push(env)
-          if (attempt.createError !== undefined) throw attempt.createError
+  const placement = {
+    signal: interrupt.signal,
+    createAgent: async ({ config, env }: { config: { provider: string }; env?: Record<string, string> }) => {
+      const attempt = attempts[created.length] ?? {}
+      created.push(config.provider)
+      envs.push(env)
+      if (attempt.createError !== undefined) throw attempt.createError
 
-          const id = `agent-${created.length}`
-          const runs = [...(attempt.runs ?? [])]
-          timelines.set(id, attempt.timeline)
+      const id = `agent-${created.length}`
+      const runs = [...(attempt.runs ?? [])]
+      timelines.set(id, attempt.timeline)
+
+      return {
+        id,
+        waitForFinish: async () => {
+          await attempt.beforeRun?.()
+          if (attempt.waitError !== undefined) throw attempt.waitError
+          const run = runs.shift() ?? { status: 'timeout' }
 
           return {
-            id,
-            waitForFinish: async () => {
-              await attempt.beforeRun?.()
-              if (attempt.waitError !== undefined) throw attempt.waitError
-              const run = runs.shift() ?? { status: 'timeout' }
-
-              return {
-                status: run.status,
-                error: run.error ?? null,
-                lastMessage: run.lastMessage ?? null,
-                final: { pendingPermissions: (run.pending ?? []).map((requestId) => ({ id: requestId, name: 'Write' })) },
-              }
-            },
-            archive: async () => {
-              archived.push(id)
-              return { archivedAt: '' }
-            },
+            status: run.status,
+            error: run.error ?? null,
+            lastMessage: run.lastMessage ?? null,
+            final: { pendingPermissions: (run.pending ?? []).map((requestId) => ({ id: requestId, name: 'Write' })) },
           }
         },
-      },
-      providers: {},
+        archive: async () => {
+          archived.push(id)
+          return { archivedAt: '' }
+        },
+      }
     },
+  } as unknown as ReviewPlacement
+  const session = {
+    api: { providers: {} },
     daemon: {
-      cancelAgent: async () => undefined,
+      cancelAgent: async (agentId: string) => {
+        cancelled.push(agentId)
+      },
       archiveAgent: async () => ({}),
       fetchAgentTimeline: async (agentId: string) => {
         const timeline = timelines.get(agentId) ?? []
@@ -601,8 +605,10 @@ function fakeSession(attempts: FakeAttempt[]) {
     },
   } as unknown as PaseoSession
 
-  return { session, created, envs, denied, archived }
+  return { session, placement, interrupt, created, envs, denied, archived, cancelled }
 }
+
+type FakeSession = ReturnType<typeof fakeSession>
 
 describe('reviewWithFallback', () => {
   const report = 'Вступление.\nСТАТУС: готово\nнаходок нет'
@@ -625,27 +631,55 @@ describe('reviewWithFallback', () => {
   })
 
   afterEach(() => {
+    setSystemTime()
     mock.restore()
     rmSync(dir, { recursive: true, force: true })
   })
 
-  function review(session: PaseoSession) {
+  function review(fake: FakeSession, deadline = Date.now() + 60_000) {
     return reviewWithFallback({
-      session,
+      session: fake.session,
+      placement: fake.placement,
       assess: (launchFailures) => assess(allEnabled, [], launchFailures),
       executor: Provider.Claude,
       worktree: repo,
       before: { head, status: '' },
       title: 'ревью',
       prompt: 'проверь',
-      timeoutMs: 60_000,
+      deadline,
     })
   }
+
+  test('a review whose time is up before the first attempt starts no agent and fails the review', async () => {
+    const fake = fakeSession([{ runs: [{ status: 'idle', lastMessage: report }] }])
+    const deadline = Date.now()
+    setSystemTime(new Date(deadline))
+
+    const result = await review(fake, deadline)
+
+    expect(result).toEqual({ kind: 'failed', message: 'время ревью истекло до запуска ревьюера', attempts: [] })
+    expect(fake.created).toEqual([])
+    expect(reportResult({ result, executor: Provider.Claude })).toBe(1)
+  })
+
+  test('when the time runs out during a failed attempt, the next provider is not tried', async () => {
+    const fake = fakeSession([{ createError: new Error('spawn codex ENOENT') }, { runs: [{ status: 'idle', lastMessage: report }] }])
+    const deadline = Date.now() + 60_000
+    const createAgent = fake.placement.createAgent
+    const placement = { ...fake.placement, createAgent: (options) => createAgent(options).finally(() => setSystemTime(new Date(deadline))) } satisfies ReviewPlacement
+
+    expect(await review({ ...fake, placement }, deadline)).toEqual({
+      kind: 'failed',
+      message: 'время ревью истекло до запуска ревьюера',
+      attempts: [{ provider: Provider.Codex, model: 'gpt-6.2-sol', reason: 'отказ провайдера: spawn codex ENOENT' }],
+    })
+    expect(fake.created).toEqual(['codex/gpt-6.2-sol'])
+  })
 
   test('a create that fails with a non-limit error falls back to the next provider and says why', async () => {
     const fake = fakeSession([{ createError: new Error('spawn codex ENOENT') }, { runs: [{ status: 'idle', lastMessage: report }] }])
 
-    expect(await review(fake.session)).toEqual({
+    expect(await review(fake)).toEqual({
       kind: 'report',
       text: report,
       launch: claudeLaunch,
@@ -667,7 +701,7 @@ describe('reviewWithFallback', () => {
   test('every reviewer launch marks the agent as a harness child session', async () => {
     const fake = fakeSession([{ createError: new Error('spawn codex ENOENT') }, { runs: [{ status: 'idle', lastMessage: report }] }])
 
-    await review(fake.session)
+    await review(fake)
 
     expect(fake.created).toEqual(['codex/gpt-6.2-sol', 'claude/claude-opus-5-5'])
     expect(fake.envs).toEqual([{ AGENT_HARNESS_CHILD: '1' }, { AGENT_HARNESS_CHILD: '1' }])
@@ -679,7 +713,7 @@ describe('reviewWithFallback', () => {
       { runs: [{ status: 'idle', lastMessage: report }] },
     ])
 
-    expect(await review(fake.session)).toEqual({
+    expect(await review(fake)).toEqual({
       kind: 'report',
       text: report,
       launch: claudeLaunch,
@@ -695,7 +729,7 @@ describe('reviewWithFallback', () => {
       { runs: [{ status: 'idle', lastMessage: report }] },
     ])
 
-    expect(await review(fake.session)).toEqual({
+    expect(await review(fake)).toEqual({
       kind: 'report',
       text: report,
       launch: claudeLaunch,
@@ -709,7 +743,7 @@ describe('reviewWithFallback', () => {
   test('an unknown error after the reviewer worked is a failed review without fallback', async () => {
     const fake = fakeSession([{ runs: [{ status: 'error', error: 'boom', lastMessage: 'читаю дифф' }], timeline: ['tool_call'] }])
 
-    expect(await review(fake.session)).toEqual({ kind: 'failed', message: 'codex/gpt-6.2-sol, thinking high: boom', attempts: [] })
+    expect(await review(fake)).toEqual({ kind: 'failed', message: 'codex/gpt-6.2-sol, thinking high: boom', attempts: [] })
     expect(fake.created).toEqual(['codex/gpt-6.2-sol'])
   })
 
@@ -719,7 +753,7 @@ describe('reviewWithFallback', () => {
       { runs: [{ status: 'idle', lastMessage: report }] },
     ])
 
-    expect((await review(fake.session)).kind).toBe('report')
+    expect((await review(fake)).kind).toBe('report')
     expect(fake.created).toEqual(['codex/gpt-6.2-sol', 'claude/claude-opus-5-5'])
   })
 
@@ -731,7 +765,7 @@ describe('reviewWithFallback', () => {
       },
     ])
 
-    expect(await review(fake.session)).toEqual({ kind: 'failed', message: 'codex/gpt-6.2-sol, thinking high: stream closed', attempts: [] })
+    expect(await review(fake)).toEqual({ kind: 'failed', message: 'codex/gpt-6.2-sol, thinking high: stream closed', attempts: [] })
     expect(fake.created).toEqual(['codex/gpt-6.2-sol'])
   })
 
@@ -741,7 +775,7 @@ describe('reviewWithFallback', () => {
       { runs: [{ status: 'idle', lastMessage: report }] },
     ])
 
-    expect((await review(fake.session)).kind).toBe('report')
+    expect((await review(fake)).kind).toBe('report')
     expect(fake.created).toEqual(['codex/gpt-6.2-sol', 'claude/claude-opus-5-5'])
   })
 
@@ -755,7 +789,7 @@ describe('reviewWithFallback', () => {
       { runs: [{ status: 'idle', lastMessage: report }] },
     ])
 
-    expect((await review(fake.session)).kind).toBe(kind)
+    expect((await review(fake)).kind).toBe(kind)
     expect(fake.created).toEqual(created)
     expect(fake.archived).toEqual(created.map((_, index) => `agent-${index + 1}`))
   })
@@ -765,7 +799,7 @@ describe('reviewWithFallback', () => {
       { runs: [{ status: 'error', error: 'boom', lastMessage: 'читаю дифф' }], timeline: new Error('no timeline') },
     ])
 
-    expect((await review(fake.session)).kind).toBe('failed')
+    expect((await review(fake)).kind).toBe('failed')
     expect(fake.created).toEqual(['codex/gpt-6.2-sol'])
   })
 
@@ -774,13 +808,14 @@ describe('reviewWithFallback', () => {
     const entries: ProviderEntry[] = allEnabled.map((entry) => (entry.provider === 'codex' ? { ...entry, models: codexModels } : entry))
     const result = await reviewWithFallback({
       session: fake.session,
+      placement: fake.placement,
       assess: (launchFailures) => assess(entries, [], launchFailures),
       executor: Provider.Claude,
       worktree: repo,
       before: { head, status: '' },
       title: 'ревью',
       prompt: 'проверь',
-      timeoutMs: 60_000,
+      deadline: Date.now() + 60_000,
     })
 
     expect(result).toEqual({
@@ -800,7 +835,7 @@ describe('reviewWithFallback', () => {
       { createError: new Error('Not logged in · Please run /login') },
     ])
 
-    const result = await review(fake.session)
+    const result = await review(fake)
 
     expect(result.kind).toBe('no-provider')
     expect(result.attempts).toEqual([
@@ -818,7 +853,7 @@ describe('reviewWithFallback', () => {
       { runs: [{ status: 'idle', lastMessage: report }] },
     ])
 
-    const error = await review(fake.session).catch((caught: unknown) => caught)
+    const error = await review(fake).catch((caught: unknown) => caught)
 
     expect(error).toBeInstanceOf(ReviewerExit)
     expect([(error as ReviewerExit).code, (error as ReviewerExit).message.split('\n')[0]]).toEqual([
@@ -851,12 +886,62 @@ describe('reviewWithFallback', () => {
       { runs: [{ status: 'idle', lastMessage: report }], beforeRun: recordFreeSlots },
     ])
 
-    const result = await withReviewSlot({ dir: slotDir, slots: 2, timeoutMs: 1000 }, () => review(fake.session))
+    const result = await withReviewSlot({ dir: slotDir, slots: 2, timeoutMs: 1000 }, () => review(fake))
 
     expect(result.kind).toBe('report')
     expect(fake.created).toEqual(['codex/gpt-6.2-sol', 'claude/claude-opus-5-5'])
     expect(freeSlots).toEqual([1, 1])
     expect(await countFreeSlots()).toBe(2)
+  })
+
+  test('an interrupt during the run cancels and archives the agent and ends the review without a fallback', async () => {
+    const interrupted = new ReviewerExit(1, 'ревью прервано сигналом SIGINT')
+    const fake: FakeSession = fakeSession([
+      {
+        beforeRun: () => {
+          fake.interrupt.abort(interrupted)
+          return new Promise(() => undefined)
+        },
+      },
+      { runs: [{ status: 'idle', lastMessage: report }] },
+    ])
+
+    expect(await review(fake).catch((caught: unknown) => caught)).toBe(interrupted)
+    expect([fake.created, fake.cancelled, fake.archived]).toEqual([['codex/gpt-6.2-sol'], ['agent-1'], ['agent-1']])
+  })
+
+  test('a failure to place the reviewer ends the review instead of counting as a provider failure', async () => {
+    const placementFailure = new ReviewerExit(1, 'не удалось подготовить workspace Paseo')
+    const fake = fakeSession([{ createError: placementFailure }, { runs: [{ status: 'idle', lastMessage: report }] }])
+
+    expect(await review(fake).catch((caught: unknown) => caught)).toBe(placementFailure)
+    expect([fake.created, fake.cancelled, fake.archived]).toEqual([['codex/gpt-6.2-sol'], [], []])
+  })
+
+  test('a workspace lock that cannot be opened fails the review with exit 1 without marking any provider failed', async () => {
+    const fake = fakeSession([{ runs: [{ status: 'idle', lastMessage: report }] }])
+    const paseoCalls: string[] = []
+    const record = (name: string) => async () => {
+      paseoCalls.push(name)
+      throw new Error(`${name} не должен вызываться`)
+    }
+    const workspaceSession = {
+      api: {
+        agents: { list: record('agents.list') },
+        workspaces: { list: record('workspaces.list'), ref: record('workspaces.ref'), create: record('workspaces.create'), archive: record('workspaces.archive') },
+        projects: { list: record('projects.list') },
+      },
+      daemon: { addProject: record('addProject') },
+    } as unknown as WorkspaceSession
+    const workspaceInput = { session: workspaceSession, worktree: repo, ownWorkspaceId: null, callerAgentId: null, lockDir: join(dir, 'missing'), deadline: Date.now() + 60_000 }
+
+    const error = await withReviewWorkspace(workspaceInput, (placement) => review({ ...fake, placement })).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(ReviewerExit)
+    expect((error as ReviewerExit).code).toBe(1)
+    expect((error as ReviewerExit).message).toStartWith(`не удалось подготовить workspace Paseo для ${repo}: ENOENT`)
+    expect(paseoCalls).toEqual([])
+    expect(stderr.filter((line) => line.startsWith('попытка не удалась'))).toEqual([])
   })
 
   test('each permission request is denied once and waited for before the run resumes', async () => {
@@ -870,7 +955,7 @@ describe('reviewWithFallback', () => {
       },
     ])
 
-    expect(await review(fake.session)).toEqual({ kind: 'report', text: report, launch: codexLaunch, agentId: 'agent-1', attempts: [] })
+    expect(await review(fake)).toEqual({ kind: 'report', text: report, launch: codexLaunch, agentId: 'agent-1', attempts: [] })
     expect(fake.denied).toEqual([
       { agentId: 'agent-1', requestId: 'p1', behavior: 'deny' },
       { agentId: 'agent-1', requestId: 'p2', behavior: 'deny' },
@@ -887,7 +972,7 @@ describe('reviewWithFallback', () => {
       },
     ])
 
-    expect(await review(fake.session)).toEqual({
+    expect(await review(fake)).toEqual({
       kind: 'failed',
       message: 'codex/gpt-6.2-sol, thinking high: ревьюер остановился на запросе разрешения',
       attempts: [],
@@ -930,16 +1015,17 @@ describe('reportResult summary line', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  async function reviewAndReport(session: PaseoSession, executor: Provider) {
+  async function reviewAndReport(fake: FakeSession, executor: Provider) {
     const result = await reviewWithFallback({
-      session,
+      session: fake.session,
+      placement: fake.placement,
       assess: (launchFailures) => assess(allEnabled, [], launchFailures),
       executor,
       worktree: repo,
       before: { head, status: '' },
       title: 'ревью',
       prompt: 'проверь',
-      timeoutMs: 60_000,
+      deadline: Date.now() + 60_000,
     })
 
     return reportResult({ result, executor })
@@ -948,7 +1034,7 @@ describe('reportResult summary line', () => {
   test('a report by another provider ends stderr with a summary saying the providers differ', async () => {
     const fake = fakeSession([{ runs: [{ status: 'idle', lastMessage: report }] }])
 
-    expect(await reviewAndReport(fake.session, Provider.Claude)).toBe(0)
+    expect(await reviewAndReport(fake, Provider.Claude)).toBe(0)
     expect(stderr.at(-1)).toBe('итог: ревьюер=codex/gpt-6.2-sol исполнитель=claude тот_же_провайдер=нет\n')
   })
 
@@ -958,7 +1044,7 @@ describe('reportResult summary line', () => {
       { runs: [{ status: 'idle', lastMessage: report }] },
     ])
 
-    expect(await reviewAndReport(fake.session, Provider.Claude)).toBe(0)
+    expect(await reviewAndReport(fake, Provider.Claude)).toBe(0)
     expect(stderr.filter((line) => line.startsWith('ревьюер: '))).toEqual([
       'ревьюер: codex/gpt-6.2-sol, thinking high\n',
       'ревьюер: claude/claude-opus-5-5, thinking high\n',
@@ -972,7 +1058,7 @@ describe('reportResult summary line', () => {
   test('a report without fallback has no attempts line', async () => {
     const fake = fakeSession([{ runs: [{ status: 'idle', lastMessage: report }] }])
 
-    await reviewAndReport(fake.session, Provider.Claude)
+    await reviewAndReport(fake, Provider.Claude)
 
     expect(stderr.some((line) => line.startsWith('попытки:'))).toBe(false)
   })
@@ -983,7 +1069,7 @@ describe('reportResult summary line', () => {
       { runs: [{ status: 'timeout' }] },
     ])
 
-    expect(await reviewAndReport(fake.session, Provider.Claude)).toBe(1)
+    expect(await reviewAndReport(fake, Provider.Claude)).toBe(1)
     expect(stderr.slice(-2)).toEqual([
       `попытки: codex/gpt-6.2-sol — отказ провайдера: ${unsupportedModelText}\n`,
       'ревью не состоялось: claude/claude-opus-5-5, thinking high: ревьюер не закончил за отведённое время\n',
@@ -993,14 +1079,14 @@ describe('reportResult summary line', () => {
   test('a report without a valid status line exits 1 without trying another provider', async () => {
     const fake = fakeSession([{ runs: [{ status: 'idle', lastMessage: 'Посмотрел дифф, всё хорошо.' }] }])
 
-    expect(await reviewAndReport(fake.session, Provider.Claude)).toBe(1)
+    expect(await reviewAndReport(fake, Provider.Claude)).toBe(1)
     expect(fake.created).toEqual(['codex/gpt-6.2-sol'])
   })
 
   test('a rejected report also ends stderr with the summary', async () => {
     const fake = fakeSession([{ runs: [{ status: 'idle', lastMessage: 'СТАТУС: не удалось — нет файла правил' }] }])
 
-    expect(await reviewAndReport(fake.session, Provider.Codex)).toBe(1)
+    expect(await reviewAndReport(fake, Provider.Codex)).toBe(1)
     expect(stderr.at(-1)).toBe('итог: ревьюер=claude/claude-opus-5-5 исполнитель=codex тот_же_провайдер=нет\n')
   })
 })

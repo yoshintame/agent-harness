@@ -15,6 +15,7 @@ import { DaemonClient } from '@getpaseo/client@0.19.1/internal/daemon-client'
 import { match } from 'ts-pattern@5.9.0'
 
 import { openReviewPool, parseMaxParallel, withReviewSlot } from './review-slot.ts'
+import { REVIEW_TIME_UP, type ReviewPlacement, withReviewWorkspace } from './review-workspace.ts'
 import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
 
 export { ExitCode, ReviewerExit }
@@ -150,7 +151,6 @@ type CliArgs =
 
 export interface PaseoSession {
   api: {
-    agents: Pick<PaseoApi['agents'], 'create'>
     providers: Pick<PaseoApi['providers'], 'snapshot' | 'waitForReady' | 'listUsage'>
   }
   daemon: Pick<DaemonClient, 'cancelAgent' | 'archiveAgent' | 'respondToPermissionAndWait' | 'fetchAgentTimeline'>
@@ -200,16 +200,29 @@ async function run(argv: string[]): Promise<ExitCode> {
 
   return withReviewSlot(slotInput, () =>
     withPaseo(async (session) => {
-      const result = await reviewWithFallback({
+      const assess = await loadAssessor({ session, executor: args.executor, worktree: args.worktree })
+      const deadline = Date.now() + timeoutMs
+      const workspaceInput = {
         session,
-        assess: await loadAssessor({ session, executor: args.executor, worktree: args.worktree }),
-        executor: args.executor,
         worktree: args.worktree,
-        before,
-        title: args.title ?? `ревью ${basename(args.worktree)}`,
-        prompt,
-        timeoutMs,
-      })
+        ownWorkspaceId: process.env.PASEO_WORKSPACE_ID || null,
+        callerAgentId: process.env.PASEO_AGENT_ID || null,
+        lockDir: slotInput.dir,
+        deadline,
+      }
+      const result = await withReviewWorkspace(workspaceInput, (placement) =>
+        reviewWithFallback({
+          session,
+          placement,
+          assess,
+          executor: args.executor,
+          worktree: args.worktree,
+          before,
+          title: args.title ?? `ревью ${basename(args.worktree)}`,
+          prompt,
+          deadline,
+        }),
+      )
 
       assertTreeUnchanged({ worktree: args.worktree, before })
 
@@ -218,7 +231,7 @@ async function run(argv: string[]): Promise<ExitCode> {
   )
 }
 
-async function withPaseo<T>(use: (session: PaseoSession) => Promise<T>): Promise<T> {
+async function withPaseo<T>(use: (session: { api: PaseoApi; daemon: DaemonClient }) => Promise<T>): Promise<T> {
   const url = `ws://${process.env.PASEO_LISTEN || DEFAULT_DAEMON_LISTEN}/ws`
   const protocolRejected = Promise.withResolvers<never>()
   protocolRejected.promise.catch(() => undefined)
@@ -596,27 +609,28 @@ function formatLaunch({ provider, model, thinking }: ReviewerLaunch): string {
 
 interface ReviewWithFallbackInput {
   session: PaseoSession
+  placement: ReviewPlacement
   assess: (launchFailures: Map<Provider, LaunchFailure>) => ProviderAssessment[]
   executor: Provider
   worktree: string
   before: TreeState
   title: string
   prompt: string
-  timeoutMs: number
+  deadline: number
 }
 
 export async function reviewWithFallback({
   session,
+  placement,
   assess,
   executor,
   worktree,
   before,
   title,
   prompt,
-  timeoutMs,
+  deadline,
 }: ReviewWithFallbackInput): Promise<ReviewResult> {
   const launchFailures = new Map<Provider, LaunchFailure>()
-  const deadline = Date.now() + timeoutMs
 
   while (true) {
     const assessments = assess(launchFailures)
@@ -624,6 +638,7 @@ export async function reviewWithFallback({
     if (launch === null) {
       return { kind: 'no-provider', message: `нет доступного провайдера для ревью:\n${formatAssessments(assessments)}`, attempts }
     }
+    if (Date.now() >= deadline) return { kind: 'failed', message: REVIEW_TIME_UP, attempts }
 
     for (const { provider, unavailable } of assessments) {
       if (unavailable !== null) process.stderr.write(`${provider} пропущен: ${unavailable.text}\n`)
@@ -631,7 +646,7 @@ export async function reviewWithFallback({
     process.stderr.write(`ревьюер: ${formatLaunch(launch)}\n`)
 
     assertTreeUnchanged({ worktree, before })
-    const attempt = await runReviewer({ session, launch, worktree, title, prompt, deadline })
+    const attempt = await runReviewer({ session, placement, launch, title, prompt, deadline })
     if (attempt.outcome.kind === 'provider-failed') {
       const failure = { reason: attempt.outcome.reason, message: attempt.outcome.message }
       process.stderr.write(`попытка не удалась: ${formatAttempt(toAttempt({ launch, reason: describeLaunchFailure(failure) }))}; переключаюсь\n`)
@@ -651,59 +666,49 @@ export async function reviewWithFallback({
 
 interface RunReviewerInput {
   session: PaseoSession
+  placement: ReviewPlacement
   launch: ReviewerLaunch
-  worktree: string
   title: string
   prompt: string
   deadline: number
 }
 
 async function runReviewer({
-  session: { api, daemon },
+  session: { daemon },
+  placement,
   launch,
-  worktree,
   title,
   prompt,
   deadline,
 }: RunReviewerInput): Promise<{ outcome: RunOutcome; agentId: string | null }> {
   let agent: PaseoAgentHandle | null = null
-  const stop = () => {
-    if (agent === null) process.exit(ExitCode.ReviewFailed)
-    const id = agent.id
-    void daemon
-      .cancelAgent(id)
-      .catch(() => undefined)
-      .then(() => daemon.archiveAgent(id))
-      .finally(() => process.exit(ExitCode.ReviewFailed))
-  }
-  process.once('SIGINT', stop)
-  process.once('SIGTERM', stop)
 
   try {
-    agent = await api.agents.create({
+    agent = await placement.createAgent({
       config: {
         provider: `${launch.provider}/${launch.model}`,
         modeId: launch.modeId,
         thinkingOptionId: launch.thinking,
         options: launch.options,
       },
-      cwd: worktree,
       env: { AGENT_HARNESS_CHILD: '1' },
       title,
       prompt,
     })
     process.stderr.write(`agent: ${agent.id}\n`)
 
-    const outcome = classifyRun(await waitDenyingPermissions({ agent, daemon, deadline }))
+    const outcome = classifyRun(await untilAborted(waitDenyingPermissions({ agent, daemon, deadline }), placement.signal))
 
     return { outcome: await settleRun({ daemon, agentId: agent.id, outcome }), agentId: agent.id }
   } catch (error) {
+    if (error instanceof ReviewerExit) {
+      if (agent !== null) await daemon.cancelAgent(agent.id).catch(() => undefined)
+      throw error
+    }
     const agentId = agent?.id ?? null
 
     return { outcome: await settleRun({ daemon, agentId, outcome: classifyThrown(error) }), agentId }
   } finally {
-    process.off('SIGINT', stop)
-    process.off('SIGTERM', stop)
     if (agent !== null) {
       const id = agent.id
       await agent.archive().catch((error: unknown) => {
@@ -711,6 +716,16 @@ async function runReviewer({
       })
     }
   }
+}
+
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason)
+
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
+  })
 }
 
 interface WaitDenyingPermissionsInput {
