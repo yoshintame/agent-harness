@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
@@ -402,6 +402,18 @@ describe('checkDaemonVersion', () => {
       kind: 'setup-error',
       message: 'Paseo daemon 0.18.2 is older than SDK 0.19.1 in run-reviewer.ts: update Paseo to 0.19.1 or newer',
     })
+  })
+})
+
+describe('@getpaseo/client pin', () => {
+  test('the script imports, PASEO_SDK_VERSION and package.json name the same version', () => {
+    const scripts = ['run-reviewer.ts', 'review-workspace.ts'].map((name) => readFileSync(join(dirname(script), name), 'utf8'))
+    const imported = scripts.flatMap((source) => [...source.matchAll(/'@getpaseo\/client@([^'/]+)/g)].map((found) => found[1]))
+    const sdk = scripts[0]?.match(/const PASEO_SDK_VERSION = '([^']+)'/)?.[1]
+    const manifest = JSON.parse(readFileSync(resolve(import.meta.dir, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
+
+    expect(imported).toHaveLength(4)
+    expect(new Set([...imported, sdk, manifest.dependencies['@getpaseo/client']])).toEqual(new Set([sdk]))
   })
 })
 

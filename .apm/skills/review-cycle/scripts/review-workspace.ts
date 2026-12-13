@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import type { PaseoAgentHandle, PaseoApi, PaseoWorkspace, PaseoWorkspaceAgentCreateOptions } from '@getpaseo/client@0.19.1'
-import type { DaemonClient } from '@getpaseo/client@0.19.1/internal/daemon-client'
+import type { PaseoAgentHandle, PaseoApi, PaseoWorkspace, PaseoWorkspaceAgentCreateOptions } from '@getpaseo/client@0.21.1'
+import type { DaemonClient } from '@getpaseo/client@0.21.1/internal/daemon-client'
 
 import { type ReviewSlot, tryLockFile } from './review-slot.ts'
 import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
