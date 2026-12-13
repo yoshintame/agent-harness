@@ -144,7 +144,7 @@ describe('review slots', () => {
     second.release()
     slot.release()
 
-    expect(stderr).toEqual(['заняты все слоты ревью (2, REVIEW_MAX_PARALLEL), жду свободный до 0.08 мин\n'])
+    expect(stderr).toEqual(['all review slots busy (2, REVIEW_MAX_PARALLEL), waiting up to 0.08 min for a free one\n'])
   })
 
   test('a reviewer that never gets a slot gives up with exit 1 after its wait budget', async () => {
@@ -155,7 +155,7 @@ describe('review slots', () => {
 
     expect(error).toBeInstanceOf(ReviewerExit)
     expect((error as ReviewerExit).code).toBe(1)
-    expect((error as ReviewerExit).message.startsWith('не дождался слота ревью')).toBe(true)
+    expect((error as ReviewerExit).message.startsWith('no review slot freed')).toBe(true)
   })
 
   test('a review that throws frees its slot', async () => {
