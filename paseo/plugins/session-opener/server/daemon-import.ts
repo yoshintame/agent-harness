@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { DaemonClient } from '@getpaseo/client/internal/daemon-client'
+import { match } from 'ts-pattern'
 import { z } from 'zod'
 
 import type { Provider } from '../shared/contracts'
@@ -12,6 +13,7 @@ const CONNECT_TIMEOUT_MS = 5000
 const LOCAL_CREDENTIAL_FILE = 'local-credential'
 const DAEMON_LOCK_FILE = 'paseo.pid'
 const LOCAL_CREDENTIAL = /^[A-Za-z0-9_-]{43}$/
+const WORKSPACE_NOT_ARCHIVED = 'workspace_not_archived'
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '0.0.0.0', 'localhost', '[::1]', '[::]'])
 
 const persistedConfigSchema = z.object({ daemon: z.object({ listen: z.string().min(1).optional() }).optional() })
@@ -25,14 +27,46 @@ export interface ImportRequest {
   timeoutMs: number
 }
 
+export interface ImportedAgent {
+  id: string
+  title: string | null
+  createdAt: string
+}
+
+export interface RenameAgentRequest {
+  agentId: string
+  title: string
+}
+
+export interface ArchivedWorkspace {
+  projectId: string
+  branch: string | null
+}
+
+export interface PaseoWorktreeRestore {
+  branch: string | null
+}
+
 export interface DaemonConnection {
-  importSession(request: ImportRequest): Promise<string>
+  importSession(request: ImportRequest): Promise<ImportedAgent>
+  renameAgent(request: RenameAgentRequest): Promise<void>
+  restoreWorkspace(workspaceId: string): Promise<void>
+  archivedWorkspace(workspaceId: string): Promise<ArchivedWorkspace | null>
+  worktreeRestoreOf(workspaceId: string): Promise<PaseoWorktreeRestore | null>
+  isWorkspaceArchived(workspaceId: string): Promise<boolean>
 }
 
 export class ImportTimeoutError extends Error {
   public constructor(timeoutMs: number) {
     super(`the Paseo daemon did not finish the import within ${Math.round(timeoutMs / 1000)} s`)
     this.name = 'ImportTimeoutError'
+  }
+}
+
+export class DaemonUnreachableError extends Error {
+  public constructor(message: string, options: ErrorOptions) {
+    super(message, options)
+    this.name = 'DaemonUnreachableError'
   }
 }
 
@@ -50,15 +84,32 @@ export async function withDaemonConnection<T>(use: (connection: DaemonConnection
   await Promise.race([daemon.connect(), rejectAfter(CONNECT_TIMEOUT_MS)]).catch(async (error: unknown) => {
     const refused = daemon.authFailureReason
     await daemon.close().catch(() => undefined)
-    if (refused !== null) throw new Error(authFailureTextOf({ url, home }), { cause: error })
-    throw new Error(`Paseo daemon unreachable at ${url}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+    if (refused !== null) throw new DaemonUnreachableError(authFailureTextOf({ url, home }), { cause: error })
+    throw new DaemonUnreachableError(`Paseo daemon unreachable at ${url}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
   })
 
   try {
     return await use({
       importSession: async ({ provider, sessionId, cwd, workspaceId, timeoutMs }) => {
         const agent = await Promise.race([daemon.importAgent({ provider, sessionId, cwd, workspaceId }), rejectAfter(timeoutMs, () => new ImportTimeoutError(timeoutMs))])
-        return agent.id
+        return { id: agent.id, title: agent.title ?? null, createdAt: agent.createdAt }
+      },
+      renameAgent: ({ agentId, title }) => daemon.updateAgent(agentId, { name: title }),
+      restoreWorkspace: (workspaceId) => daemon.restoreWorkspace(workspaceId),
+      archivedWorkspace: async (workspaceId) => {
+        const { workspaces } = await daemon.listArchivedWorkspaces({ limit: 1, workspaceId, includeBackground: true })
+        const found = workspaces.find((workspace) => workspace.workspaceId === workspaceId)
+        return found === undefined ? null : { projectId: found.projectId, branch: found.branch }
+      },
+      worktreeRestoreOf: async (workspaceId) => {
+        const state = await daemon.inspectWorkspaceRecovery(workspaceId)
+        return state.kind === 'recoverable' && state.action === 'restore' ? { branch: state.branch } : null
+      },
+      isWorkspaceArchived: async (workspaceId) => {
+        const state = await daemon.inspectWorkspaceRecovery(workspaceId)
+        return match(state)
+          .with({ kind: 'unavailable', reason: WORKSPACE_NOT_ARCHIVED }, () => false)
+          .otherwise(() => true)
       },
     })
   } finally {

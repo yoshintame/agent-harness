@@ -5,6 +5,8 @@ import { type NativeSyntheticEvent, Pressable, TextInput, type TextInputKeyPress
 
 import { type OpenerStyles, SEARCH_ICON_SIZE } from './styles'
 
+const INPUT_WITHOUT_FOCUS_OUTLINE = { outlineWidth: 0, outlineColor: 'transparent' } as const
+
 export interface SearchFieldProps {
   value: string
   placeholder: string
@@ -48,7 +50,7 @@ export function SearchField({ value, placeholder, accessibilityLabel, styles, th
         onSubmitEditing={onSubmitEditing}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        style={styles.searchInput}
+        style={[styles.searchInput, INPUT_WITHOUT_FOCUS_OUTLINE]}
       />
     </Pressable>
   )

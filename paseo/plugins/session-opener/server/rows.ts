@@ -1,7 +1,7 @@
 import { match } from 'ts-pattern'
 
 import { MatchKind, type OpenerRow, RowKind } from '../shared/contracts'
-import { MatchTier, pathsOf, type Target, TargetKind } from './session-target'
+import { isArchivedAgent, MatchTier, pathsOf, type Target, TargetKind } from './session-target'
 
 const matchKindByTier = {
   [MatchTier.ExactId]: MatchKind.Id,
@@ -15,10 +15,16 @@ export function matchKindOf(tier: MatchTier): MatchKind {
   return matchKindByTier[tier]
 }
 
-export function toOpenerRow(target: Target, matchedBy: MatchKind): OpenerRow {
+export interface ToOpenerRowInput {
+  target: Target
+  matchedBy: MatchKind
+  directoryMissing: boolean
+}
+
+export function toOpenerRow({ target, matchedBy, directoryMissing }: ToOpenerRowInput): OpenerRow {
   return match(target)
     .with({ kind: TargetKind.Agent }, ({ agent }): OpenerRow => ({
-      kind: agent.archived ? RowKind.ArchivedAgent : RowKind.LiveAgent,
+      kind: isArchivedAgent(agent) ? RowKind.ArchivedAgent : RowKind.LiveAgent,
       id: agent.id,
       provider: agent.provider,
       title: agent.title,
@@ -26,8 +32,10 @@ export function toOpenerRow(target: Target, matchedBy: MatchKind): OpenerRow {
       projectName: agent.projectName,
       workspaceName: agent.workspaceName,
       hidden: agent.hidden,
+      workspaceArchived: agent.workspaceArchived,
       updatedAt: agent.updatedAt,
       matchedBy,
+      directoryMissing,
     }))
     .with({ kind: TargetKind.Workspace }, ({ workspace }): OpenerRow => ({
       kind: workspace.background ? RowKind.HiddenWorkspace : RowKind.Workspace,
@@ -37,6 +45,7 @@ export function toOpenerRow(target: Target, matchedBy: MatchKind): OpenerRow {
       projectName: workspace.projectName,
       updatedAt: workspace.updatedAt,
       matchedBy,
+      directoryMissing,
     }))
     .with({ kind: TargetKind.Session }, ({ session }): OpenerRow => ({
       kind: RowKind.Session,
@@ -46,6 +55,7 @@ export function toOpenerRow(target: Target, matchedBy: MatchKind): OpenerRow {
       directory: pathsOf(session.cwds) || null,
       updatedAt: session.updatedAt,
       matchedBy,
+      directoryMissing,
     }))
     .exhaustive()
 }

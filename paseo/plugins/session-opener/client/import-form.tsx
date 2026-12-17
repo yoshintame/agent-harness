@@ -6,7 +6,8 @@ import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 
 import { type ImportResult, importRpc, type PlacementChoice, placementsRpc, type SessionRow } from '../shared/contracts'
-import { type ImportOption, importChoiceOf, OptionKind } from './import-choice'
+import { type ImportOption, importChoiceOf, importDirectoryOf, OptionKind, projectOptionLabelOf } from './import-choice'
+import { RESTORE_PREVIOUS_AGENT_NOTE, recoveryTextOf } from './recovery-text'
 import { rpcErrorTextOf } from './rpc-error'
 import type { OpenerStyles } from './styles'
 import { OPENER_QUERY_KEY } from './use-opener-actions'
@@ -38,6 +39,8 @@ export function ImportForm({ target, theme, styles, onClose, onImported }: Impor
   const { option: chosenOption, projectId: chosenProjectId, placement } = data ? importChoiceOf({ placements: data, option, projectId }) : { option: null, projectId: null, placement: null }
   const chosenProject = data?.projects.find(({ id }) => id === chosenProjectId) ?? null
   const blocked = [(data?.problem ?? null) !== null, placement === null, importing.isPending].some(Boolean)
+  const importDirectory = data ? importDirectoryOf({ placements: data, placement }) : null
+  const recoveryNote = importDirectory === null ? null : recoveryTextOf(importDirectory)
 
   return (
     <View style={styles.modalSection}>
@@ -52,7 +55,7 @@ export function ImportForm({ target, theme, styles, onClose, onImported }: Impor
           </Text>
           {data ? (
             <Text numberOfLines={2} style={styles.modalMono}>
-              {data.session.directories.join(', ') || 'no working directory recorded'}
+              {data.session.directories.map(({ path }) => path).join(', ') || 'no working directory recorded'}
             </Text>
           ) : null}
         </View>
@@ -137,7 +140,7 @@ export function ImportForm({ target, theme, styles, onClose, onImported }: Impor
                   <Icon name={project.id === chosenProjectId ? 'Check' : 'Folder'} size={14} color={theme.colors.foregroundMuted} />
                   <View style={styles.optionBody}>
                     <Text numberOfLines={1} style={styles.modalText}>
-                      {project.id === data.suggestedProjectId ? `${project.name}  (this directory)` : project.name}
+                      {projectOptionLabelOf(project)}
                     </Text>
                     <Text numberOfLines={1} style={styles.rowDetail}>
                       {project.root}
@@ -149,6 +152,14 @@ export function ImportForm({ target, theme, styles, onClose, onImported }: Impor
           ) : null}
         </>
       ) : null}
+
+      {data && data.problem === null && importDirectory !== null ? (
+        <Text numberOfLines={2} style={styles.rowDetail}>
+          {`The session will run in ${importDirectory.path}`}
+        </Text>
+      ) : null}
+      {data && data.problem === null && recoveryNote !== null ? <Text style={styles.warningText}>{recoveryNote}</Text> : null}
+      {data && data.problem === null ? <Text style={styles.rowDetail}>{RESTORE_PREVIOUS_AGENT_NOTE}</Text> : null}
 
       {importing.error ? <Text style={styles.errorText}>{`Import failed: ${rpcErrorTextOf(importing.error)}`}</Text> : null}
 

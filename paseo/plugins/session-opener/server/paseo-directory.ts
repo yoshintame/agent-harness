@@ -55,7 +55,10 @@ async function loadPaseoDirectory(paseo: PaseoApi): Promise<PaseoDirectory> {
   const backgroundById = new Map(workspaces.map(({ id, background }) => [id, background]))
 
   return {
-    agents: agentEntries.map((entry) => toAgentEntry({ ...entry, hidden: entry.agent.workspaceId ? (backgroundById.get(entry.agent.workspaceId) ?? false) : false })),
+    agents: agentEntries.map((entry) => {
+      const background = entry.agent.workspaceId ? backgroundById.get(entry.agent.workspaceId) : false
+      return toAgentEntry({ ...entry, hidden: background ?? false, workspaceArchived: background === undefined })
+    }),
     workspaces,
     projects: projects.map(({ projectId, projectDisplayName, projectRootPath }) => ({ id: projectId, name: projectDisplayName, root: toDirectory(projectRootPath) })),
   }
@@ -87,9 +90,10 @@ type AgentListEntry = Awaited<ReturnType<PaseoApi['agents']['list']>>['entries']
 
 interface ToAgentEntryInput extends AgentListEntry {
   hidden: boolean
+  workspaceArchived: boolean
 }
 
-function toAgentEntry({ agent, project, hidden }: ToAgentEntryInput): AgentEntry {
+function toAgentEntry({ agent, project, hidden, workspaceArchived }: ToAgentEntryInput): AgentEntry {
   return {
     id: agent.id,
     title: agent.title ?? null,
@@ -99,9 +103,13 @@ function toAgentEntry({ agent, project, hidden }: ToAgentEntryInput): AgentEntry
     archived: Boolean(agent.archivedAt),
     hidden,
     workspaceId: agent.workspaceId ?? null,
+    workspaceArchived,
     workspaceName: project?.workspaceName ?? null,
     branch: project?.checkout.currentBranch ?? null,
+    mainRepoRoot: project?.checkout.mainRepoRoot ?? null,
+    worktreeRoot: project?.checkout.worktreeRoot ?? null,
     projectName: project?.projectName ?? null,
+    createdAt: agent.createdAt ?? null,
     updatedAt: agent.updatedAt ?? null,
   }
 }
@@ -119,6 +127,8 @@ function toWorkspaceEntry(workspace: PaseoWorkspace): WorkspaceEntry {
     projectId: workspace.projectId,
     projectName: workspace.projectDisplayName,
     branch: workspace.project?.checkout.currentBranch ?? null,
+    mainRepoRoot: workspace.project?.checkout.mainRepoRoot ?? null,
+    worktreeRoot: workspace.project?.checkout.worktreeRoot ?? null,
     updatedAt: workspace.activityAt ?? workspace.createdAt ?? null,
   }
 }

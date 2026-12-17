@@ -26,11 +26,34 @@ export enum PlacementChoiceKind {
   Project = 'project',
 }
 
+export enum RecoveryKind {
+  Present = 'present',
+  Worktree = 'worktree',
+  PaseoWorktree = 'paseo-worktree',
+  EmptyFolder = 'empty-folder',
+}
+
+export enum ProjectRelation {
+  Root = 'root',
+  Ancestor = 'ancestor',
+  Unrelated = 'unrelated',
+}
+
+export const directoryRecoverySchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal(RecoveryKind.Present) }),
+  z.object({ kind: z.literal(RecoveryKind.Worktree), repo: z.string(), branch: z.string(), root: z.string() }),
+  z.object({ kind: z.literal(RecoveryKind.PaseoWorktree), branch: z.string().nullable(), originUnreachable: z.boolean() }),
+  z.object({ kind: z.literal(RecoveryKind.EmptyFolder) }),
+])
+
+export type DirectoryRecovery = z.infer<typeof directoryRecoverySchema>
+
 const rowFields = {
   id: z.string(),
   title: z.string().nullable(),
   updatedAt: z.string().nullable(),
   matchedBy: z.enum(MatchKind),
+  directoryMissing: z.boolean(),
 }
 
 export const openerRowSchema = z.discriminatedUnion('kind', [
@@ -42,6 +65,7 @@ export const openerRowSchema = z.discriminatedUnion('kind', [
     projectName: z.string().nullable(),
     workspaceName: z.string().nullable(),
     hidden: z.boolean(),
+    workspaceArchived: z.boolean(),
   }),
   z.object({
     kind: z.literal([RowKind.Workspace, RowKind.HiddenWorkspace]),
@@ -87,7 +111,7 @@ export const placementsRpc = defineRpc({
       provider: z.enum(Provider),
       sessionId: z.string(),
       title: z.string().nullable(),
-      directories: z.array(z.string()),
+      directories: z.array(z.object({ path: z.string(), recovery: directoryRecoverySchema })),
     }),
     workspaces: z.array(
       z.object({
@@ -102,6 +126,8 @@ export const placementsRpc = defineRpc({
         id: z.string(),
         name: z.string(),
         root: z.string(),
+        directory: z.string(),
+        relation: z.enum(ProjectRelation),
       }),
     ),
     suggestedProjectId: z.string().nullable(),
@@ -125,13 +151,25 @@ export const importRpc = defineRpc({
     agentId: z.string(),
     workspaceId: z.string(),
     createdWorkspace: z.boolean(),
+    restoredAgent: z.boolean(),
+    recovered: z.enum(RecoveryKind),
   }),
 })
 
 export type ImportResult = RpcOutput<typeof importRpc>
 
+export const unarchivePlanRpc = defineRpc({
+  name: 'unarchive-plan',
+  input: z.object({ agentId: z.string().min(1) }),
+  output: z.object({ agentId: z.string(), directory: z.string(), workspaceArchived: z.boolean(), recovery: directoryRecoverySchema }),
+})
+
+export type UnarchivePlan = RpcOutput<typeof unarchivePlanRpc>
+
 export const unarchiveRpc = defineRpc({
   name: 'unarchive',
   input: z.object({ agentId: z.string().min(1) }),
-  output: z.object({ agentId: z.string(), unarchived: z.boolean() }),
+  output: z.object({ agentId: z.string(), unarchived: z.boolean(), restoredWorkspace: z.boolean(), recovered: z.enum(RecoveryKind), paseoRestoreError: z.string().nullable() }),
 })
+
+export type UnarchiveResult = RpcOutput<typeof unarchiveRpc>

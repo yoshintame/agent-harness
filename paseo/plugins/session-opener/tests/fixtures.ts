@@ -27,9 +27,13 @@ export function agent(overrides: Partial<AgentEntry> = {}): AgentEntry {
     archived: false,
     hidden: false,
     workspaceId: 'wks_2ca6a530c77b79c8',
+    workspaceArchived: false,
     workspaceName: 'Harness flake',
     branch: 'main',
+    mainRepoRoot: null,
+    worktreeRoot: null,
     projectName: 'agent-skills',
+    createdAt: '2026-12-13T15:00:00.000Z',
     updatedAt: '2026-12-13T15:12:25.981Z',
     ...overrides,
   }
@@ -44,6 +48,8 @@ export function workspace(overrides: Partial<WorkspaceEntry> = {}): WorkspaceEnt
     projectId: 'prj_7305c8ad5d2cdd89',
     projectName: 'agent-skills',
     branch: 'main',
+    mainRepoRoot: null,
+    worktreeRoot: null,
     updatedAt: '2026-12-13T15:12:25.979Z',
     ...overrides,
   }

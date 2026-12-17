@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { match, P } from 'ts-pattern'
 
 import { type ImportResult, type OpenerRow, RowKind, type SessionRow, unarchiveRpc } from '../shared/contracts'
+import { importToastOf, unarchiveToastOf } from './recovery-text'
 import { rpcErrorTextOf } from './rpc-error'
 
 export const OPENER_QUERY_KEY = 'session-opener'
@@ -11,18 +12,19 @@ export const OPENER_QUERY_KEY = 'session-opener'
 export interface OpenerActionsInput {
   navigation: PluginSurfaceProps['navigation']
   onImport: (session: SessionRow) => void
+  onConfirmUnarchive: (row: OpenerRow) => void
 }
 
-export function useOpenerActions({ navigation, onImport }: OpenerActionsInput) {
+export function useOpenerActions({ navigation, onImport, onConfirmUnarchive }: OpenerActionsInput) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const unarchive = useRpc(unarchiveRpc)
   const unarchiving = useMutation({
     mutationFn: (agentId: string) => unarchive({ agentId }),
-    onSuccess: ({ agentId, unarchived }) => {
+    onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: [OPENER_QUERY_KEY] })
-      toast.show(unarchived ? 'Agent unarchived' : 'Agent was not archived', { variant: 'success' })
-      openAgent(agentId)
+      toast.show(unarchiveToastOf(result), { variant: 'success' })
+      openAgent(result.agentId)
     },
     onError: (error) => toast.error(`Unarchive failed: ${rpcErrorTextOf(error)}`),
   })
@@ -45,16 +47,17 @@ export function useOpenerActions({ navigation, onImport }: OpenerActionsInput) {
       .exhaustive()
   }
 
-  function finishImport({ agentId, createdWorkspace }: ImportResult) {
+  function finishImport(result: ImportResult) {
     void queryClient.invalidateQueries({ queryKey: [OPENER_QUERY_KEY] })
-    toast.show(createdWorkspace ? 'Session imported into a new workspace' : 'Session imported', { variant: 'success' })
-    openAgent(agentId)
+    toast.show(importToastOf(result), { variant: 'success' })
+    openAgent(result.agentId)
   }
 
   return {
     activate,
     finishImport,
-    unarchive: (row: OpenerRow) => unarchiving.mutate(row.id),
+    unarchive: (row: OpenerRow) => (row.directoryMissing ? onConfirmUnarchive(row) : unarchiving.mutate(row.id)),
+    confirmUnarchive: (agentId: string) => unarchiving.mutate(agentId),
     unarchivingId: unarchiving.isPending ? (unarchiving.variables ?? null) : null,
   }
 }

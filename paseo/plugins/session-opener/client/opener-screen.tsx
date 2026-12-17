@@ -13,6 +13,7 @@ import { revealScrollOffsetOf } from './row-reveal'
 import { rpcErrorTextOf } from './rpc-error'
 import { SearchField } from './search-field'
 import { openerStylesOf, ROW_HEIGHT } from './styles'
+import { UnarchiveModal } from './unarchive-modal'
 import { useDebouncedValue } from './use-debounced-value'
 import { OPENER_QUERY_KEY, useOpenerActions } from './use-opener-actions'
 import { usePointerHover } from './use-pointer-hover'
@@ -24,6 +25,7 @@ export function OpenerScreen({ theme, layout, navigation, params }: PluginScreen
   const [query, setQuery] = useState(params.query ?? '')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [importTarget, setImportTarget] = useState<SessionRow | null>(null)
+  const [unarchiveTarget, setUnarchiveTarget] = useState<OpenerRow | null>(null)
   const [pendingEnter, setPendingEnter] = useState<string | null>(null)
   const list = useRef<NativeFlatList<OpenerRow>>(null)
   const scrollOffset = useRef(0)
@@ -35,7 +37,7 @@ export function OpenerScreen({ theme, layout, navigation, params }: PluginScreen
     queryFn: () => search({ query: debouncedQuery }),
     placeholderData: keepPreviousData,
   })
-  const actions = useOpenerActions({ navigation, onImport: setImportTarget })
+  const actions = useOpenerActions({ navigation, onImport: setImportTarget, onConfirmUnarchive: setUnarchiveTarget })
   const rows = results.data?.rows ?? []
   const pointerHover = usePointerHover({ rowCount: rows.length, onSelect: setSelectedIndex })
   const selectedRow = rows[Math.min(selectedIndex, rows.length - 1)]
@@ -173,6 +175,8 @@ export function OpenerScreen({ theme, layout, navigation, params }: PluginScreen
           actions.finishImport(result)
         }}
       />
+
+      <UnarchiveModal target={unarchiveTarget} theme={theme} styles={styles} onClose={() => setUnarchiveTarget(null)} onConfirm={actions.confirmUnarchive} />
     </View>
   )
 }

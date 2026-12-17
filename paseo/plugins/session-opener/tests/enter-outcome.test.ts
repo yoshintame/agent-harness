@@ -11,6 +11,7 @@ const row: OpenerRow = {
   directory: '/work/repo',
   updatedAt: null,
   matchedBy: MatchKind.Id,
+  directoryMissing: false,
 }
 
 describe('enterOutcomeOf', () => {

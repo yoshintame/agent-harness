@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { importChoiceOf, OptionKind } from '../client/import-choice'
-import { PlacementChoiceKind, type Placements, Provider } from '../shared/contracts'
+import { importChoiceOf, importDirectoryOf, OptionKind, projectOptionLabelOf } from '../client/import-choice'
+import { PlacementChoiceKind, type Placements, ProjectRelation, Provider, RecoveryKind } from '../shared/contracts'
 
 function placements(overrides: Partial<Placements> = {}): Placements {
   return {
-    session: { provider: Provider.Codex, sessionId: 'session-1', title: null, directories: ['/work/repo'] },
+    session: { provider: Provider.Codex, sessionId: 'session-1', title: null, directories: [{ path: '/work/repo', recovery: { kind: RecoveryKind.Present } }] },
     workspaces: [],
     projects: [
-      { id: 'prj_unrelated', name: 'unrelated', root: '/elsewhere' },
-      { id: 'prj_work', name: 'work', root: '/work' },
+      { id: 'prj_unrelated', name: 'unrelated', root: '/elsewhere', directory: '/work/repo', relation: ProjectRelation.Unrelated },
+      { id: 'prj_work', name: 'work', root: '/work', directory: '/work/repo', relation: ProjectRelation.Ancestor },
     ],
     suggestedProjectId: null,
     problem: null,
@@ -45,5 +45,47 @@ describe('importChoiceOf', () => {
       projectId: 'prj_work',
       placement: { kind: PlacementChoiceKind.Workspace, workspaceId: 'wks_repo' },
     })
+  })
+})
+
+describe('importDirectoryOf', () => {
+  test('is the directory of the chosen placement with only its own recovery, never another directory of the session', () => {
+    const gone = { kind: RecoveryKind.Worktree, repo: '/work/repo', branch: 'feature', root: '/work/trees/feature' } as const
+    const twoDirectories = placements({
+      session: {
+        provider: Provider.Codex,
+        sessionId: 'session-1',
+        title: null,
+        directories: [
+          { path: '/work/trees/feature', recovery: gone },
+          { path: '/work/repo', recovery: { kind: RecoveryKind.Present } },
+        ],
+      },
+      workspaces: [{ id: 'wks_repo', name: 'Repo', projectName: 'repo', directory: '/work/repo' }],
+      projects: [
+        { id: 'prj_work', name: 'work', root: '/work', directory: '/work/repo', relation: ProjectRelation.Ancestor },
+        { id: 'prj_trees', name: 'trees', root: '/work/trees', directory: '/work/trees/feature', relation: ProjectRelation.Ancestor },
+      ],
+    })
+
+    expect([
+      importDirectoryOf({ placements: twoDirectories, placement: { kind: PlacementChoiceKind.Workspace, workspaceId: 'wks_repo' } }),
+      importDirectoryOf({ placements: twoDirectories, placement: { kind: PlacementChoiceKind.Project, projectId: 'prj_work' } }),
+      importDirectoryOf({ placements: twoDirectories, placement: { kind: PlacementChoiceKind.Project, projectId: 'prj_trees' } }),
+      importDirectoryOf({ placements: twoDirectories, placement: null }),
+      importDirectoryOf({ placements: twoDirectories, placement: { kind: PlacementChoiceKind.Workspace, workspaceId: 'wks_unknown' } }),
+    ]).toEqual([{ path: '/work/repo', recovery: { kind: RecoveryKind.Present } }, { path: '/work/repo', recovery: { kind: RecoveryKind.Present } }, { path: '/work/trees/feature', recovery: gone }, null, null])
+  })
+})
+
+describe('projectOptionLabelOf', () => {
+  test('a project rooted at the session directory is labelled as this directory, one rooted above it as containing it, any other by its name alone', () => {
+    const option = (relation: ProjectRelation) => ({ id: 'prj', name: 'repo', root: '/work/repo', directory: '/work/repo/app', relation })
+
+    expect([projectOptionLabelOf(option(ProjectRelation.Root)), projectOptionLabelOf(option(ProjectRelation.Ancestor)), projectOptionLabelOf(option(ProjectRelation.Unrelated))]).toEqual([
+      'repo  (this directory)',
+      'repo  (contains this directory)',
+      'repo',
+    ])
   })
 })

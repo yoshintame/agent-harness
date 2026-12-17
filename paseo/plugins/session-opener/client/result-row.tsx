@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native'
 import { match, P } from 'ts-pattern'
 
 import { MatchKind, type OpenerRow, RowKind } from '../shared/contracts'
+import { rowWarningsOf } from './recovery-text'
 import { kindPresentationOf, rowDetailOf, rowTitleOf } from './row-presentation'
 import type { OpenerStyles } from './styles'
 
@@ -51,6 +52,11 @@ export function ResultRow({ row, index, selected, markIdMatch, unarchiving, styl
           <View style={[styles.badge, { borderColor: kindColor }]}>
             <Text style={[styles.badgeText, { color: kindColor }]}>{kind.label}</Text>
           </View>
+          {rowWarningsOf(row).map((warning) => (
+            <View key={warning} style={[styles.badge, { borderColor: theme.colors.statusWarning }]}>
+              <Text style={[styles.badgeText, { color: theme.colors.statusWarning }]}>{warning}</Text>
+            </View>
+          ))}
           {markIdMatch && row.matchedBy === MatchKind.Id ? (
             <View style={[styles.badge, { borderColor: theme.colors.border }]}>
               <Text style={[styles.badgeText, { color: theme.colors.foregroundMuted }]}>id match</Text>

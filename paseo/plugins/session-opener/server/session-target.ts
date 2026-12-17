@@ -1,6 +1,6 @@
 import { match, P } from 'ts-pattern'
 
-import { type PlacementChoice, PlacementChoiceKind, type Provider } from '../shared/contracts'
+import { type PlacementChoice, PlacementChoiceKind, ProjectRelation, type Provider } from '../shared/contracts'
 
 export enum TargetKind {
   Agent = 'agent',
@@ -35,9 +35,13 @@ export interface AgentEntry {
   archived: boolean
   hidden: boolean
   workspaceId: string | null
+  workspaceArchived: boolean
   workspaceName: string | null
   branch: string | null
+  mainRepoRoot: string | null
+  worktreeRoot: string | null
   projectName: string | null
+  createdAt: string | null
   updatedAt: string | null
 }
 
@@ -49,6 +53,8 @@ export interface WorkspaceEntry {
   projectId: string
   projectName: string
   branch: string | null
+  mainRepoRoot: string | null
+  worktreeRoot: string | null
   updatedAt: string | null
 }
 
@@ -187,7 +193,7 @@ export function recentTargets({ targets, limit }: RecentTargetsInput): Target[] 
   return targets
     .filter((target) =>
       match(target)
-        .with({ kind: TargetKind.Agent }, ({ agent }) => !agent.archived && !agent.hidden)
+        .with({ kind: TargetKind.Agent }, ({ agent }) => !isArchivedAgent(agent) && !agent.hidden)
         .with({ kind: TargetKind.Workspace }, () => false)
         .with({ kind: TargetKind.Session }, () => true)
         .exhaustive(),
@@ -275,9 +281,16 @@ export function rankProjects({ session, projects }: RankProjectsInput): RankedPr
   }
 }
 
-interface SessionProjectInput {
+export interface SessionProjectInput {
   session: ProviderSession
   project: ProjectEntry
+}
+
+export function projectRelationOf({ session, project }: SessionProjectInput): ProjectRelation {
+  const closeness = closenessOf({ session, project })
+  if (closeness === Number.POSITIVE_INFINITY) return ProjectRelation.Root
+
+  return closeness >= 0 ? ProjectRelation.Ancestor : ProjectRelation.Unrelated
 }
 
 function closenessOf({ session, project }: SessionProjectInput): number {
@@ -287,11 +300,23 @@ function closenessOf({ session, project }: SessionProjectInput): number {
   return session.cwds.some(({ canonical }) => canonical.startsWith(`${root}/`)) ? root.length : -1
 }
 
-function cwdForProject({ session, project }: SessionProjectInput): string {
+export function cwdForProject({ session, project }: SessionProjectInput): string {
   const root = project.root.canonical
   const inside = session.cwds.find(({ canonical }) => canonical === root) ?? session.cwds.find(({ canonical }) => canonical.startsWith(`${root}/`))
 
   return (inside ?? session.cwds[0])?.path ?? ''
+}
+
+export function isArchivedAgent({ archived, workspaceArchived }: AgentEntry): boolean {
+  return archived || workspaceArchived
+}
+
+export function directoriesOf(target: Target): string[] {
+  return match(target)
+    .with({ kind: TargetKind.Agent }, ({ agent }) => [agent.cwd])
+    .with({ kind: TargetKind.Workspace }, ({ workspace }) => (workspace.directory === null ? [] : [workspace.directory.path]))
+    .with({ kind: TargetKind.Session }, ({ session }) => session.cwds.map(({ path }) => path))
+    .exhaustive()
 }
 
 export function pathsOf(directories: Directory[]): string {
@@ -346,7 +371,7 @@ function compareTargets(left: Target, right: Target): number {
 
 function rankOf(target: Target): number {
   return match(target)
-    .with({ kind: TargetKind.Agent }, ({ agent }) => (agent.archived ? 3 : 0))
+    .with({ kind: TargetKind.Agent }, ({ agent }) => (isArchivedAgent(agent) ? 3 : 0))
     .with({ kind: TargetKind.Workspace }, () => 1)
     .with({ kind: TargetKind.Session }, () => 2)
     .exhaustive()
