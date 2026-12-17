@@ -72,8 +72,9 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   executor rules in `general-purpose`.
 - `codex/` — Codex only: `config.toml`, `hooks.toml` (hook list with
   harness-relative commands, rendered by the `nix/darwin/codex` module into
-  `/etc/codex/requirements.toml`), `rules/`, `instructions/AGENTS.md` (linked
-  as `~/.codex/AGENTS.md`).
+  `/etc/codex/requirements.toml`), `hooks/main-session.sh` (delivers
+  `shared/prompts/main-session.md` on root `SessionStart`), `rules/`,
+  `instructions/AGENTS.md` (linked as `~/.codex/AGENTS.md`).
 - `scripts/`, `tests/`, `package.json` — repo-level tooling and tests.
 
 Vendor dirs (`claude/`, `codex/`, `shared/`) sit at the top. A script used by
@@ -118,7 +119,8 @@ other install) the script just writes a plain upstream export into
 
 `scripts/build-orchestrator.ts` builds the gitignored `claude/agents/orchestrator.md`
 from `vendor/claude-code/system-prompt.md` (the `main` branch when `vendor/` is a
-clone) and `claude/orchestrator/rules.md`, and marks it with the sentinel line
+clone), `shared/prompts/main-session.md` and `claude/orchestrator/rules.md`, and
+marks it with the sentinel line
 `<!-- agent-harness:orchestrator -->` so the transcript scan skips its prompt. The
 `SessionStart` hook `claude/hooks/orchestrator-refresh.sh` notices a new
 `claude --version` and starts `scripts/refresh-orchestrator.ts` in the background
@@ -130,7 +132,8 @@ After a rules change run `build-orchestrator.ts` by hand.
 The capture session, `artifact-publish` and the Paseo reviewers of
 `run-reviewer.ts` (through the `env` of `agents.create`) get
 `AGENT_HARNESS_CHILD=1`; the refresh hook and
-`shared/hooks/session-title.sh` exit at once when it is set.
+`shared/hooks/session-title.sh` skip their work when it is set, as does the
+Codex role hook. Separate Codex executors use the same marker.
 
 `CLAUDE_CODE_SHELL_PREFIX` in `claude/settings.json` points at
 `~/.claude/shell-prefix`, a wrapper in the Nix store that the home module
