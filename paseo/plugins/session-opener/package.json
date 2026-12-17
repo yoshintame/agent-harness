@@ -1,0 +1,39 @@
+{
+  "name": "session-opener",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "files": [
+    "paseo-plugin.json",
+    "index.client.tsx",
+    "index.server.ts",
+    "client/",
+    "server/",
+    "shared/"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
+    "test": "bun test",
+    "test:e2e": "SESSION_OPENER_E2E=1 bun test --timeout 180000 tests/e2e",
+    "test:browser": "SESSION_OPENER_BROWSER=1 bun test --timeout 180000 tests/browser",
+    "playground": "bun tests/e2e/playground.ts"
+  },
+  "dependencies": {
+    "@getpaseo/client": "0.21.1",
+    "date-fns": "4.4.0",
+    "es-toolkit": "1.52.0",
+    "ts-pattern": "5.9.0"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "0.21.1",
+    "@tanstack/react-query": "^5.90.11",
+    "@types/bun": "1.3.14",
+    "@types/node": "^20.9.0",
+    "@types/react": "~19.2.0",
+    "playwright": "1.65.2",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "typescript": "^5.9.3",
+    "zod": "^4.4.3"
+  }
+}

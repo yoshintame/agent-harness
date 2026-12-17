@@ -77,9 +77,19 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   `/etc/codex/requirements.toml`), `hooks/main-session.sh` (delivers
   `shared/prompts/main-session.md` on root `SessionStart`), `rules/`,
   `instructions/AGENTS.md` (linked as `~/.codex/AGENTS.md`).
+- `paseo/` — Paseo only: `plugins/<id>/` holds Paseo plugins, each a package
+  of its own (`package.json`, `bun.lock`, gitignored `node_modules`: run
+  `bun install` there; tests `bun test`, `bun run typecheck`). Paseo installs
+  a plugin by absolute path (`paseo plugin install <path>`, from a worktree
+  with `--id <id>-dev`) and picks up edits with `paseo plugin reload <id>`.
+  `plugins/session-opener/` is a screen (`Mod+Shift+O`, Command Center,
+  `/open <query>`) that finds Claude Code and Codex sessions, Paseo agents and
+  workspaces by name, id or id prefix and opens them; it imports a session
+  that is not in Paseo into a workspace on its directory or a new workspace of
+  a chosen project, and unarchives an archived agent only on request.
 - `scripts/`, `tests/`, `package.json` — repo-level tooling and tests.
 
-Vendor dirs (`claude/`, `codex/`, `shared/`) sit at the top. A script used by
+Vendor dirs (`claude/`, `codex/`, `paseo/`, `shared/`) sit at the top. A script used by
 one skill lives in that skill's `scripts/`; `tools/` is only for things shared by
 several skills, hooks or services.
 

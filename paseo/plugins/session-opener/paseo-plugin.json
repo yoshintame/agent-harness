@@ -1,0 +1,6 @@
+{
+  "id": "session-opener",
+  "name": "Session opener",
+  "description": "Finds any Claude Code or Codex session, agent or workspace and opens or imports it",
+  "requirements": { "paseo": ">=0.21.1" }
+}
