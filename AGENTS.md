@@ -7,9 +7,10 @@ generated copies — never edit them.
 
 ## Before creating or changing any skill — mandatory
 
-Invoke `/skill-dev` (via the Skill tool) and follow it. It owns editing the
-canonical source, authoring content through `/create-skill`, and testing the
-change as a global `dev-<name>` copy. This is required: the default agent habit
+Follow both skills. `/create-skill` covers authoring. `/skill-dev` covers the
+canonical source and testing through a global `dev-<name>` copy. Invoke them
+through the Skill tool when available. Otherwise read both `SKILL.md` files
+from the installed skills directory. This is required: the default agent habit
 of editing a materialized copy, or installing the package globally to try a
 change, corrupts this repo's source-of-truth and global state.
 
@@ -49,7 +50,8 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   run is redone, an existing `.zst` is never overwritten). Machine values —
   checkout path, `CLAUDE.md` links into work directories, MCP secrets, apm and
   mise wrappers — stay in dotfiles.
-- `shared/` — used by both Claude Code and Codex: `apm/` (global APM manifest
+- `shared/` — used by both Claude Code and Codex: `prompts/` (main-session role),
+  `apm/` (global APM manifest
   and lock), `hooks/`, `tools/`, `telemetry/` (`collector.yaml`: OTLP on
   127.0.0.1:4317/4318, file exporters under `${env:AGENT_TELEMETRY_DIR}`, which
   the module sets, rotation at 100 MB keeping every old file, and a filter that
