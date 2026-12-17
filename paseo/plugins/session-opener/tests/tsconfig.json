@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["bun", "node"]
+  },
+  "include": ["**/*.ts", "../server", "../shared", "../client/enter-outcome.ts", "../client/import-choice.ts", "../client/row-reveal.ts", "../client/hover-gate.ts"]
+}
