@@ -12,7 +12,7 @@ import { localCredentialOf } from '../../server/daemon-import'
 
 export const E2E_ENABLED = process.env.SESSION_OPENER_E2E === '1'
 export const PLUGIN_ID = 'session-opener-e2e'
-export const PASEO_VERSION = '0.21.1'
+const PASEO_VERSIONS = ['0.21.1', '0.21.5']
 
 const PLUGIN_DIR = resolve(import.meta.dir, '../..')
 const RESERVED_PORTS = { first: 20_000, count: 12_000 }
@@ -44,7 +44,7 @@ export interface IsolatedPaseo {
 
 export function checkPreconditions(): void {
   const paseo = commandOutput('paseo', ['--version'])
-  if (paseo !== PASEO_VERSION) throw new Error(`e2e needs paseo ${PASEO_VERSION} on PATH, found ${paseo || 'none'}`)
+  if (!PASEO_VERSIONS.includes(paseo)) throw new Error(`e2e needs paseo ${PASEO_VERSIONS.join(' or ')} on PATH, found ${paseo || 'none'}`)
   for (const tool of ['claude', 'codex', 'rg', 'git']) {
     if (commandOutput(tool, ['--version']) === '') throw new Error(`e2e needs ${tool} on PATH`)
   }
@@ -301,6 +301,10 @@ async function connectClient({ layout, port, daemons }: ConnectClientInput): Pro
     })
     try {
       await client.connect()
+      const expectedId = readFileOr(join(layout.paseoHome, 'server-id'), '').trim()
+      if (!expectedId || client.getLastServerInfoMessage()?.serverId !== expectedId) {
+        throw new Error(`unexpected daemon identity on ${listen}; expected the server-id from ${layout.paseoHome}`)
+      }
       return client
     } catch (error) {
       lastError = error
@@ -331,18 +335,17 @@ async function waitForPlugin({ client, pluginId, daemons }: WaitForPluginInput):
 }
 
 async function stopDaemon(daemon: ChildProcess): Promise<void> {
-  if (daemon.pid === undefined) return
+  if (daemon.pid === undefined || daemon.exitCode !== null || daemon.signalCode !== null) return
   const tree = processTreeOf(daemon.pid)
 
-  if (daemon.exitCode === null && daemon.signalCode === null) {
-    const exited = new Promise<void>((resolveExit) => daemon.once('exit', () => resolveExit()))
-    signalGroup(daemon.pid, 'SIGTERM')
-    const stopped = await Promise.race([exited.then(() => true), sleep(STOP_TIMEOUT_MS).then(() => false)])
-    if (!stopped) {
-      signalGroup(daemon.pid, 'SIGKILL')
-      await exited
-    }
+  const exited = new Promise<void>((resolveExit) => daemon.once('exit', () => resolveExit()))
+  signalGroup(daemon.pid, 'SIGTERM')
+  const stopped = await Promise.race([exited.then(() => true), sleep(STOP_TIMEOUT_MS).then(() => false)])
+  if (!stopped && daemon.exitCode === null && daemon.signalCode === null) {
+    signalGroup(daemon.pid, 'SIGKILL')
+    await exited
   }
+
   const treeDeadline = Date.now() + STOP_TIMEOUT_MS
   while (stillRunning(tree).length > 0 && Date.now() < treeDeadline) await sleep(100)
   for (const { pid } of stillRunning(tree)) signalProcess(pid, 'SIGKILL')

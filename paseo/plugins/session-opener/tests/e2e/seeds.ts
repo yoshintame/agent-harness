@@ -202,19 +202,32 @@ export interface DeletedWorktreeSeed {
   worktree: string
   workspaceId: string
   agentId: string
+  sessionId: string
+  tip: string
+  transcript: string
 }
 
-export async function seedLiveAgentInDeletedWorktree({ paseo, tag }: SeedInput): Promise<DeletedWorktreeSeed> {
+interface DeletedWorktreeSeedInput extends SeedInput {
+  deleteBranch?: boolean
+}
+
+export async function seedLiveAgentInDeletedWorktree({ paseo, tag, deleteBranch = false }: DeletedWorktreeSeedInput): Promise<DeletedWorktreeSeed> {
   const repo = makeRepo(paseo.layout, `${tag}-repo`)
   const worktree = addWorktree({ repo, path: join(paseo.layout.work, `${tag}-trees`, 'feature'), branch: `${tag}-feature` })
   const { projectId } = await openDirectory(paseo, repo)
   const workspaceId = await createDirectoryWorkspace({ paseo, path: worktree, projectId })
   const sessionId = newSessionId()
-  writeClaudeSession(paseo.layout, { sessionId, cwd: worktree, title: `${tag} deleted worktree` })
+  const transcript = writeClaudeSession(paseo.layout, { sessionId, cwd: worktree, title: `${tag} deleted worktree` })
   const { agentId } = await importSession({ paseo, provider: Provider.Claude, sessionId, placement: { kind: PlacementChoiceKind.Workspace, workspaceId } })
+  commitFile({ checkout: worktree, file: 'feature.txt' })
+  const tip = git(worktree, ['rev-parse', 'HEAD'])
   rmSync(worktree, { recursive: true, force: true })
+  if (deleteBranch) {
+    git(repo, ['worktree', 'prune', '--expire', 'now'])
+    git(repo, ['branch', '-D', `${tag}-feature`])
+  }
 
-  return { repo, worktree, workspaceId, agentId }
+  return { repo, worktree, workspaceId, agentId, sessionId, tip, transcript }
 }
 
 export interface SessionInGoneDirectorySeed {
@@ -277,6 +290,7 @@ export interface ArchivedPaseoWorktreeSeed {
   agentId: string
   removedByPaseo: boolean
   registered: boolean
+  tip: string
 }
 
 export async function seedArchivedPaseoWorktree({ paseo, tag, deleteBranch }: ArchivedPaseoWorktreeSeedInput): Promise<ArchivedPaseoWorktreeSeed> {
@@ -286,12 +300,14 @@ export async function seedArchivedPaseoWorktree({ paseo, tag, deleteBranch }: Ar
   const sessionId = newSessionId()
   writeClaudeSession(paseo.layout, { sessionId, cwd: worktree, title: `${tag} paseo worktree` })
   const { agentId } = await importSession({ paseo, provider: Provider.Claude, sessionId, placement: { kind: PlacementChoiceKind.Workspace, workspaceId } })
+  commitFile({ checkout: worktree, file: 'feature.txt' })
+  const tip = git(worktree, ['rev-parse', 'HEAD'])
   await paseo.client.archiveWorkspace(workspaceId)
   const removedByPaseo = !directoryFactsOf(worktree).exists
   const registered = git(repo, ['worktree', 'list', '--porcelain']).includes(worktree)
   if (deleteBranch) git(repo, ['branch', '-D', `${tag}-feature`])
 
-  return { repo, worktree, workspaceId, agentId, removedByPaseo, registered }
+  return { repo, worktree, workspaceId, agentId, removedByPaseo, registered, tip }
 }
 
 export enum OriginBranch {

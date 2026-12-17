@@ -5,7 +5,7 @@ import { rowWarningsOf } from '../../client/recovery-text'
 import { kindPresentationOf } from '../../client/row-presentation'
 import { MatchKind, type OpenerRow, type SearchResult, searchRpc } from '../../shared/contracts'
 import { checkPreconditions, createLayout, DaemonProcesses, type IsolatedPaseo, type PaseoLayout, startIsolatedPaseo } from './harness'
-import { createPlaygroundWebUi } from './playground-web-ui'
+import { APP_DIST, createPlaygroundWebUi, playgroundScreenUrl } from './playground-web-ui'
 import { type ResponsesStub, startResponsesStub } from './responses-stub'
 import {
   OriginBranch,
@@ -31,8 +31,6 @@ import {
 import { searchSettled } from './suite'
 
 const PLUGIN_ID = 'session-opener-playground'
-const SCREEN_ID = 'opener'
-const APP_DIST = process.env.PASEO_APP_DIST ?? '/Applications/Paseo.app/Contents/Resources/app-dist'
 
 interface Scenario {
   query: string
@@ -48,6 +46,14 @@ const sweptScenario: Scenario = {
   expectedRows: ['[archived, directory missing, workspace archived] swept deleted worktree'],
   action: '"Unarchive and open": the dialog says Paseo will restore its worktree on branch swept-feature; then the agent opens live',
   seed: (paseo) => seedLiveAgentInDeletedWorktree({ paseo, tag: 'swept' }),
+}
+
+const sweptWithoutBranch: Scenario = {
+  query: 'lost-branch',
+  covers: 'agent swept after its worktree directory and local branch were deleted, with no origin',
+  expectedRows: ['[archived, directory missing, workspace archived] lost-branch deleted worktree'],
+  action: '"Unarchive and open": the dialog says an empty folder will be created; check the session history after opening',
+  seed: (paseo) => seedLiveAgentInDeletedWorktree({ paseo, tag: 'lost-branch', deleteBranch: true }),
 }
 
 const scenarios: Scenario[] = [
@@ -236,10 +242,11 @@ async function main(): Promise<void> {
 
   console.log('Seeding…')
   await sweptScenario.seed(daemon)
+  await sweptWithoutBranch.seed(daemon)
   await daemon.restart()
   for (const scenario of scenarios) await scenario.seed(daemon)
 
-  const all = [sweptScenario, ...scenarios]
+  const all = [sweptScenario, sweptWithoutBranch, ...scenarios]
   const observed = await Promise.all(all.map((scenario) => observedRowsOf({ paseo: daemon, scenario })))
   printGuide({ paseo: daemon, scenarios: all, observed })
   await new Promise(() => undefined)
@@ -282,7 +289,7 @@ interface PrintGuideInput {
 function printGuide({ paseo: daemon, scenarios: all, observed }: PrintGuideInput): void {
   const origin = `http://127.0.0.1:${daemon.port}`
   const serverId = daemon.client.getLastServerInfoMessage()?.serverId ?? null
-  const screenUrl = serverId === null ? null : `${origin}/h/${serverId}/plugin/${PLUGIN_ID}/${SCREEN_ID}`
+  const screenUrl = playgroundScreenUrl(daemon)
   const mismatches = all.filter((scenario, index) => scenario.expectedRows.toSorted().join('\n') !== (observed[index] ?? []).toSorted().join('\n'))
 
   const lines = [
@@ -293,7 +300,7 @@ function printGuide({ paseo: daemon, scenarios: all, observed }: PrintGuideInput
     '   The page talks only to this daemon and refuses connections to any other, your real daemon on localhost:6767 included;',
     '   it runs the plugin without the approval prompt, in this origin only.',
     `   An orange badge at the bottom reads "Session opener playground: daemon 127.0.0.1:${daemon.port}, test data only". A page without it is not the playground.`,
-    `2. Open the screen: ${screenUrl ?? 'Command Center (Cmd+K) → "Open session"'}${screenUrl === null ? '' : '\n   or Command Center (Cmd+K) → "Open session".'}`,
+    `2. Open the screen: ${screenUrl}\n   or Command Center (Cmd+K) → "Open session".`,
     '',
     'Cheat sheet: type the query → expected rows [badges] → what to try',
     '',

@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "test": "bun test",
     "test:e2e": "SESSION_OPENER_E2E=1 bun test --timeout 180000 tests/e2e",
+    "test:browser": "SESSION_OPENER_BROWSER=1 bun test --timeout 180000 tests/browser",
     "playground": "bun tests/e2e/playground.ts"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
     "@types/bun": "1.3.14",
     "@types/node": "^20.9.0",
     "@types/react": "~19.2.0",
+    "playwright": "1.65.2",
     "react": "19.1.0",
     "react-native": "0.81.5",
     "typescript": "^5.9.3",

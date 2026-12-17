@@ -45,7 +45,7 @@ describeE2e('e2e: directory_missing sweep', ({ scenario }) => {
       rows: [{ kind: RowKind.ArchivedAgent, id: agentId, title: 'sc10 deleted worktree', directoryMissing: true, provider: 'claude', workspaceArchived: true, hidden: false }],
       plan: { agentId, directory: worktree, workspaceArchived: true, recovery: { kind: RecoveryKind.PaseoWorktree, branch: 'sc10-feature', originUnreachable: false } },
       result: { agentId, unarchived: true, restoredWorkspace: true, recovered: RecoveryKind.PaseoWorktree, paseoRestoreError: null },
-      directory: { exists: true, entries: ['.git', 'README.md'], branch: 'sc10-feature' },
+      directory: { exists: true, entries: ['.git', 'README.md', 'feature.txt'], branch: 'sc10-feature' },
       agent: { archived: false, title: 'sc10 deleted worktree', workspaceId, cwd: worktree },
       workspace: WorkspaceState.Active,
     })

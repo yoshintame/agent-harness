@@ -303,7 +303,7 @@ describeE2e('e2e: missing directory', ({ scenario }) => {
       archived: { removedByPaseo: true, registered: false },
       plan: { agentId, directory: worktree, workspaceArchived: true, recovery: { kind: RecoveryKind.PaseoWorktree, branch: 'sc14b-feature', originUnreachable: false } },
       result: { agentId, unarchived: true, restoredWorkspace: true, recovered: RecoveryKind.PaseoWorktree, paseoRestoreError: null },
-      directory: { exists: true, entries: ['.git', 'README.md'], branch: 'sc14b-feature' },
+      directory: { exists: true, entries: ['.git', 'README.md', 'feature.txt'], branch: 'sc14b-feature' },
       agent: { archived: false, title: 'sc14b paseo worktree', workspaceId, cwd: worktree },
       workspace: WorkspaceState.Active,
     })

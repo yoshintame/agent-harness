@@ -1,7 +1,15 @@
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { WebUi } from './harness'
+import type { IsolatedPaseo, WebUi } from './harness'
+
+export const APP_DIST = process.env.PASEO_APP_DIST ?? '/Applications/Paseo.app/Contents/Resources/app-dist'
+
+export function playgroundScreenUrl(paseo: IsolatedPaseo): string {
+  const serverId = paseo.client.getLastServerInfoMessage()?.serverId
+  if (!serverId) throw new Error('missing serverId for the isolated daemon')
+  return `http://127.0.0.1:${paseo.port}/h/${encodeURIComponent(serverId)}/plugin/${paseo.pluginId}/opener`
+}
 
 const INDEX_FILES = new Set(['index.html', 'index.html.br', 'index.html.gz'])
 const RUN_STORAGE_KEY = '@session-opener-playground:run'
