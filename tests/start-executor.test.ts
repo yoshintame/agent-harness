@@ -5,7 +5,9 @@ import { join, resolve } from 'node:path'
 
 import { withPaseoWorkspace } from '../.apm/skills/review-cycle/scripts/paseo-workspace'
 import { ReviewerExit } from '../.apm/skills/review-cycle/scripts/reviewer-exit'
-import { type ExecutorLaunch, resolveCallerAgentId, START_TIME_UP, startExecutor } from '../.apm/skills/review-cycle/scripts/start-executor'
+import { AgentRole } from '../.apm/skills/review-cycle/scripts/agent-role'
+import { readCaller, resolveCallerAgentId } from '../.apm/skills/review-cycle/scripts/paseo-session'
+import { type ExecutorLaunch, START_TIME_UP, startExecutor } from '../.apm/skills/review-cycle/scripts/start-executor'
 import { type FakePlacement, type FakeWorkspaces, fakeWorkspaces, workspaceAt } from './fixtures/fake-paseo-workspaces'
 
 const script = resolve(import.meta.dir, '..', '.apm', 'skills', 'review-cycle', 'scripts', 'start-executor.ts')
@@ -104,8 +106,7 @@ describe('startExecutor', () => {
           callerAgentId: null,
           lockDir,
           deadline: Date.now() + 60_000,
-          purpose: 'review',
-          timeUpMessage: 'review time ran out before a reviewer started',
+          role: AgentRole.Reviewer,
         },
         ({ createAgent }) => createAgent({ config: { provider: 'claude/x' } }),
       )
@@ -122,7 +123,7 @@ describe('startExecutor', () => {
 
     expect(error).toBeInstanceOf(ReviewerExit)
     expect((error as ReviewerExit).code).toBe(5)
-    expect((error as ReviewerExit).message).toStartWith(`no Paseo project has the main checkout ${realpathSync(repo)} as its root`)
+    expect((error as ReviewerExit).message).toStartWith(`Paseo project choice needed: no Paseo project has the main checkout ${realpathSync(repo)} as its root`)
     expect([fake.workspaceCreates, fake.agentCreates]).toEqual([[], []])
   })
 
@@ -165,7 +166,39 @@ describe('resolveCallerAgentId', () => {
   })
 })
 
+describe('readCaller', () => {
+  test('both scripts read the current workspace and keep only a caller agent the daemon knows', async () => {
+    const daemon = { fetchAgent: async (id: string) => (id === 'agent-1' ? { agent: { id } } : null) } as unknown as Parameters<typeof readCaller>[0]['daemon']
+
+    expect(
+      await Promise.all([
+        readCaller({ daemon, env: { PASEO_WORKSPACE_ID: 'wks_1', PASEO_AGENT_ID: 'agent-1' } }),
+        readCaller({ daemon, env: { PASEO_WORKSPACE_ID: ' ', PASEO_AGENT_ID: 'agent-stale' } }),
+        readCaller({ daemon, env: {} }),
+      ]),
+    ).toEqual([
+      { ownWorkspaceId: 'wks_1', callerAgentId: 'agent-1' },
+      { ownWorkspaceId: null, callerAgentId: null },
+      { ownWorkspaceId: null, callerAgentId: null },
+    ])
+  })
+})
+
 describe('start-executor.ts command line', () => {
+  test('an unusable lock directory exits 5 and is named as the workspace lock directory', () => {
+    const result = Bun.spawnSync(['bun', script, '--worktree', tmpdir(), '--provider', 'codex/x', '--brief', '-'], {
+      stdin: new Blob(['brief']),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, PASEO_LISTEN: '127.0.0.1:1', HEAVY_DIR: 'relative/heavy' },
+    })
+
+    expect([result.exitCode, result.stderr.toString()]).toEqual([
+      5,
+      'workspace lock directory relative/heavy is unusable: needs an absolute path without //, . and ..\n',
+    ])
+  })
+
   test('missing required options exit 2 with the usage before any connection', () => {
     const result = Bun.spawnSync(['bun', script, '--worktree', '/tmp'], { stdout: 'pipe', stderr: 'pipe', env: { ...process.env, PASEO_LISTEN: '127.0.0.1:1' } })
 

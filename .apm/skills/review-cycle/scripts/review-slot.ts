@@ -2,6 +2,7 @@ import { dlopen, FFIType } from 'bun:ffi'
 import { chmodSync, closeSync, lstatSync, mkdirSync, openSync, type Stats } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { AgentRole, textsOf } from './agent-role.ts'
 import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
 
 const REVIEW_POOL = 'review'
@@ -21,6 +22,7 @@ interface ResolveSlotDirInput {
   env: Record<string, string | undefined>
   uid: number
   defaultRoot?: string
+  role?: AgentRole
 }
 
 export function getHeavyDir({ env, uid, defaultRoot = '/tmp' }: ResolveSlotDirInput): string {
@@ -29,12 +31,13 @@ export function getHeavyDir({ env, uid, defaultRoot = '/tmp' }: ResolveSlotDirIn
 
 export function openReviewPool(input: ResolveSlotDirInput): string {
   const heavyDir = getHeavyDir(input)
+  const label = textsOf(input.role ?? AgentRole.Reviewer).lockDirectory
   const problem = prepareHeavyDir({ dir: heavyDir, uid: input.uid, createParent: !input.env.HEAVY_DIR })
-  if (problem !== null) throw new ReviewerExit(ExitCode.SetupError, `review slot directory ${heavyDir} is unusable: ${problem}`)
+  if (problem !== null) throw new ReviewerExit(ExitCode.SetupError, `${label} ${heavyDir} is unusable: ${problem}`)
 
   const pool = join(heavyDir, REVIEW_POOL)
   const poolProblem = ensureOwnDir({ dir: pool, uid: input.uid })
-  if (poolProblem !== null) throw new ReviewerExit(ExitCode.SetupError, `review slot directory ${pool} is unusable: ${poolProblem}`)
+  if (poolProblem !== null) throw new ReviewerExit(ExitCode.SetupError, `${label} ${pool} is unusable: ${poolProblem}`)
 
   return pool
 }

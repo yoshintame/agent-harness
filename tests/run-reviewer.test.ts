@@ -1,16 +1,17 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 import type { PaseoAgentRunResult } from '@getpaseo/client'
 
 import { acquireSlot, type ReviewSlot, tryLockFile, withReviewSlot } from '../.apm/skills/review-cycle/scripts/review-slot'
+import { AgentRole } from '../.apm/skills/review-cycle/scripts/agent-role'
+import { checkDaemonVersion } from '../.apm/skills/review-cycle/scripts/paseo-session'
 import { type AgentPlacement, PlacementTimeUp, type WorkspaceSession, withPaseoWorkspace } from '../.apm/skills/review-cycle/scripts/paseo-workspace'
 import {
   assessProviders,
-  checkDaemonVersion,
   chooseReviewer,
   classifyError,
   classifyRun,
@@ -51,8 +52,7 @@ const placementBasics = {
   projectId: null,
   ownWorkspaceId: null,
   callerAgentId: null,
-  purpose: 'review',
-  timeUpMessage: REVIEW_TIME_UP,
+  role: AgentRole.Reviewer,
 }
 const missingCodexModel = 'model gpt-6.2-sol is not in the Paseo list (available: gpt-6-luna, gpt-5.6-luna), REVIEW_CODEX_MODEL is not set'
 
@@ -408,19 +408,21 @@ describe('checkDaemonVersion', () => {
   test('an older daemon names both versions and asks to update Paseo', () => {
     expect(checkDaemonVersion({ daemon: '0.18.2', sdk: '0.19.1' })).toEqual({
       kind: 'setup-error',
-      message: 'Paseo daemon 0.18.2 is older than SDK 0.19.1 in run-reviewer.ts: update Paseo to 0.19.1 or newer',
+      message: 'Paseo daemon 0.18.2 is older than SDK 0.19.1 in paseo-session.ts: update Paseo to 0.19.1 or newer',
     })
   })
 })
 
 describe('@getpaseo/client pin', () => {
   test('the script imports, PASEO_SDK_VERSION and package.json name the same version', () => {
-    const scripts = ['run-reviewer.ts', 'paseo-workspace.ts', 'start-executor.ts'].map((name) => readFileSync(join(dirname(script), name), 'utf8'))
+    const names = readdirSync(dirname(script)).filter((name) => name.endsWith('.ts'))
+    const scripts = names.map((name) => readFileSync(join(dirname(script), name), 'utf8'))
     const imported = scripts.flatMap((source) => [...source.matchAll(/'@getpaseo\/client@([^'/]+)/g)].map((found) => found[1]))
-    const sdk = scripts[0]?.match(/const PASEO_SDK_VERSION = '([^']+)'/)?.[1]
+    const sdk = readFileSync(join(dirname(script), 'paseo-session.ts'), 'utf8').match(/const PASEO_SDK_VERSION = '([^']+)'/)?.[1]
     const manifest = JSON.parse(readFileSync(resolve(import.meta.dir, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
 
-    expect(imported).toHaveLength(5)
+    expect(names).toEqual(expect.arrayContaining(['paseo-session.ts', 'paseo-workspace.ts', 'run-reviewer.ts', 'start-executor.ts']))
+    expect(imported).toHaveLength(6)
     expect(new Set([...imported, sdk, manifest.dependencies['@getpaseo/client']])).toEqual(new Set([sdk]))
   })
 })
@@ -1098,7 +1100,7 @@ describe('reportResult summary line', () => {
   })
 
   test('a review whose time runs out while its next reviewer is being placed fails with the same line as an expired review and keeps the earlier attempts', async () => {
-    const fake = fakeSession([{ createError: new Error('spawn codex ENOENT') }, { createError: new PlacementTimeUp(REVIEW_TIME_UP) }])
+    const fake = fakeSession([{ createError: new Error('spawn codex ENOENT') }, { createError: new PlacementTimeUp(AgentRole.Reviewer) }])
 
     expect(await reviewAndReport(fake, Provider.Claude)).toBe(1)
     expect(stderr.slice(-2)).toEqual([

@@ -5,16 +5,16 @@ import { isAbsolute } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import type { PaseoAgentHandle } from '@getpaseo/client@0.21.1'
-import type { DaemonClient } from '@getpaseo/client@0.21.1/internal/daemon-client'
 
+import { AgentRole, textsOf } from './agent-role.ts'
+import { readBrief, readCaller, withPaseo } from './paseo-session.ts'
 import { type AgentPlacement, withPaseoWorkspace, type WorkspaceSession } from './paseo-workspace.ts'
 import { openReviewPool } from './review-slot.ts'
 import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
-import { readBrief, withPaseo } from './run-reviewer.ts'
 
 const LOCK_WAIT_MS = 10 * 60_000
 const CHILD_ENV = { AGENT_HARNESS_CHILD: '1' }
-export const START_TIME_UP = 'executor start ran out of time before the agent started'
+export const START_TIME_UP = textsOf(AgentRole.Executor).timeUp
 
 export interface ExecutorLaunch {
   worktree: string
@@ -44,17 +44,9 @@ async function main(): Promise<void> {
   try {
     const args = parseCliArgs(process.argv.slice(2))
     const prompt = await readBrief(args.brief)
-    const started = await withPaseo(
-      async ({ api, daemon }) =>
-        startExecutor({
-          session: { api },
-          launch: args,
-          prompt,
-          lockDir: openReviewPool({ env: process.env, uid: userInfo().uid }),
-          ownWorkspaceId: process.env.PASEO_WORKSPACE_ID || null,
-          callerAgentId: await resolveCallerAgentId({ daemon, agentId: process.env.PASEO_AGENT_ID }),
-        }),
-      'start-executor',
+    const lockDir = openReviewPool({ env: process.env, uid: userInfo().uid, role: AgentRole.Executor })
+    const started = await withPaseo('start-executor', async ({ api, daemon }) =>
+      startExecutor({ session: { api }, launch: args, prompt, lockDir, ...(await readCaller({ daemon, env: process.env })) }),
     )
     process.stdout.write(`${JSON.stringify(started)}\n`)
     process.exit(ExitCode.Ok)
@@ -62,19 +54,6 @@ async function main(): Promise<void> {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
     process.exit(error instanceof ReviewerExit ? error.code : ExitCode.ReviewFailed)
   }
-}
-
-interface ResolveCallerAgentIdInput {
-  daemon: Pick<DaemonClient, 'fetchAgent'>
-  agentId: string | undefined
-}
-
-export async function resolveCallerAgentId({ daemon, agentId }: ResolveCallerAgentIdInput): Promise<string | null> {
-  const id = agentId?.trim()
-  if (!id) return null
-  const found = await daemon.fetchAgent(id).catch(() => null)
-
-  return found?.agent.id === id ? id : null
 }
 
 export interface StartExecutorInput {
@@ -96,8 +75,7 @@ export function startExecutor({ session, launch, prompt, lockDir, ownWorkspaceId
     callerAgentId,
     lockDir,
     deadline: deadline ?? Date.now() + LOCK_WAIT_MS,
-    purpose: 'executor start',
-    timeUpMessage: START_TIME_UP,
+    role: AgentRole.Executor,
   }
 
   return withPaseoWorkspace(workspaceInput, async ({ createAgent }: AgentPlacement) => {

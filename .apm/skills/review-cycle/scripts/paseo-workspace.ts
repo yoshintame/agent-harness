@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 
 import type { PaseoAgentHandle, PaseoApi, PaseoWorkspace, PaseoWorkspaceAgentCreateOptions } from '@getpaseo/client@0.21.1'
 
+import { type AgentRole, textsOf } from './agent-role.ts'
 import { type ReviewSlot, tryLockFile } from './review-slot.ts'
 import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
 
@@ -11,10 +12,11 @@ const WORKSPACE_PAGE_LIMIT = 200
 const AGENT_PAGE_LIMIT = 200
 const LOCK_POLL_MS = 200
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM'] as const
+export const PROJECT_CHOICE_NEEDED = 'Paseo project choice needed:'
 
 export class PlacementTimeUp extends ReviewerExit {
-  public constructor(message: string) {
-    super(ExitCode.ReviewFailed, message)
+  public constructor(role: AgentRole) {
+    super(ExitCode.ReviewFailed, textsOf(role).timeUp)
   }
 }
 
@@ -39,8 +41,7 @@ export interface WithPaseoWorkspaceInput {
   callerAgentId: string | null
   lockDir: string
   deadline: number
-  purpose: string
-  timeUpMessage: string
+  role: AgentRole
 }
 
 interface PlacedWorkspace {
@@ -56,7 +57,7 @@ export async function withPaseoWorkspace<T>(input: WithPaseoWorkspaceInput, use:
   const controller = new AbortController()
   const stops = STOP_SIGNALS.map((signal) => ({
     signal,
-    stop: () => controller.abort(new ReviewerExit(ExitCode.ReviewFailed, `${input.purpose} interrupted by ${signal}`)),
+    stop: () => controller.abort(new ReviewerExit(ExitCode.ReviewFailed, `${textsOf(input.role).action} interrupted by ${signal}`)),
   }))
   for (const { signal, stop } of stops) process.once(signal, stop)
   const state: { placing: Promise<HeldPlacement> | null } = { placing: null }
@@ -65,7 +66,7 @@ export async function withPaseoWorkspace<T>(input: WithPaseoWorkspaceInput, use:
     state.placing ??= placeUnderLock({ ...input, signal: controller.signal })
     const placed = await state.placing
     controller.signal.throwIfAborted()
-    if (Date.now() >= input.deadline) throw new PlacementTimeUp(input.timeUpMessage)
+    if (Date.now() >= input.deadline) throw new PlacementTimeUp(input.role)
     const agent = await input.session.api.workspaces.ref(placed.workspace).agents.create(options)
     releaseLock(placed)
 
@@ -96,14 +97,14 @@ interface PlaceUnderLockInput extends WithPaseoWorkspaceInput {
   signal: AbortSignal
 }
 
-async function placeUnderLock({ lockDir, deadline, signal, timeUpMessage, ...input }: PlaceUnderLockInput): Promise<HeldPlacement> {
+async function placeUnderLock({ lockDir, deadline, signal, ...input }: PlaceUnderLockInput): Promise<HeldPlacement> {
   let lock: ReviewSlot | null = null
 
   try {
     const mainRoot = readMainRepoRoot(input.worktree)
     if (mainRoot === null) throw new ReviewerExit(ExitCode.ReviewFailed, `cannot determine the main checkout of the repository for ${input.worktree}`)
 
-    lock = await acquireLock({ path: join(lockDir, `workspace-${hashPath(mainRoot)}.lock`), deadline, signal, purpose: input.purpose, timeUpMessage })
+    lock = await acquireLock({ path: join(lockDir, `workspace-${hashPath(mainRoot)}.lock`), deadline, signal, role: input.role })
     const placed = await findOrCreateWorkspace({ ...input, mainRoot })
     if (placed.created) return { ...placed, lock }
     lock.release()
@@ -120,18 +121,17 @@ interface AcquireLockInput {
   path: string
   deadline: number
   signal: AbortSignal
-  purpose: string
-  timeUpMessage: string
+  role: AgentRole
 }
 
-async function acquireLock({ path, deadline, signal, purpose, timeUpMessage }: AcquireLockInput): Promise<ReviewSlot> {
+async function acquireLock({ path, deadline, signal, role }: AcquireLockInput): Promise<ReviewSlot> {
   while (true) {
     signal.throwIfAborted()
     const lock = tryLockFile(path)
     if (lock !== null) return lock
     if (Date.now() >= deadline) {
-      process.stderr.write(`workspace lock ${path} not acquired before the ${purpose} deadline\n`)
-      throw new PlacementTimeUp(timeUpMessage)
+      process.stderr.write(`workspace lock ${path} not acquired before the ${textsOf(role).action} deadline\n`)
+      throw new PlacementTimeUp(role)
     }
     await Bun.sleep(LOCK_POLL_MS)
   }
@@ -155,13 +155,11 @@ async function findOrCreateWorkspace({
   callerAgentId,
 }: FindOrCreateWorkspaceInput): Promise<PlacedWorkspace> {
   const { projects } = await session.api.projects.list()
-  const projectId = resolveProjectId({ projects, mainRoot, chosenProjectId })
   const workspaces = await listActiveWorkspaces(session.api.workspaces)
   const own = workspaces.find((workspace) => workspace.id === ownWorkspaceId) ?? null
-  const existing = [own, ...workspaces].find(
-    (workspace) =>
-      workspace !== null && !workspace.archivingAt && workspace.projectId === projectId && isSameDirectory(workspace.workspaceDirectory, worktree),
-  )
+  const projectId = resolveProjectId({ projects, mainRoot, worktree, own, chosenProjectId })
+  const fits = (workspace: PaseoWorkspace | null): workspace is PaseoWorkspace => isPlacementFor({ workspace, worktree, projectId })
+  const existing = [own, ...workspaces].find(fits)
   if (existing) return { workspace: existing, created: false }
 
   const handle = await session.api.workspaces.create({
@@ -170,11 +168,31 @@ async function findOrCreateWorkspace({
     ...(callerAgentId ? { callerAgentId } : {}),
   })
   const workspace = handle.current()
-  if (workspace === null) throw new Error(`Paseo daemon returned no created workspace for ${worktree}`)
+  if (!fits(workspace)) {
+    throw new Error(
+      `Paseo daemon answered the creation of a workspace on ${worktree} in project ${projectId} with ${describeWorkspace(workspace)}; no agent started and nothing archived`,
+    )
+  }
   if (workspaces.some(({ id }) => id === workspace.id)) return { workspace, created: false }
   process.stderr.write(`workspace: ${workspace.id} created in project ${projectId}\n`)
 
   return { workspace, created: true }
+}
+
+interface IsPlacementForInput {
+  workspace: PaseoWorkspace | null
+  worktree: string
+  projectId: string
+}
+
+function isPlacementFor({ workspace, worktree, projectId }: IsPlacementForInput): boolean {
+  return workspace !== null && !workspace.archivingAt && workspace.projectId === projectId && isSameDirectory(workspace.workspaceDirectory, worktree)
+}
+
+function describeWorkspace(workspace: PaseoWorkspace | null): string {
+  if (workspace === null) return 'no workspace'
+
+  return `workspace ${workspace.id} in project ${workspace.projectId} on ${workspace.workspaceDirectory ?? 'no directory'}${workspace.archivingAt ? ', being archived' : ''}`
 }
 
 async function listActiveWorkspaces(workspaces: WorkspaceSession['api']['workspaces']): Promise<PaseoWorkspace[]> {
@@ -193,27 +211,32 @@ async function listActiveWorkspaces(workspaces: WorkspaceSession['api']['workspa
 interface ResolveProjectIdInput {
   projects: Array<{ projectId: string; projectRootPath: string }>
   mainRoot: string
+  worktree: string
+  own: PaseoWorkspace | null
   chosenProjectId: string | null
 }
 
-function resolveProjectId({ projects, mainRoot, chosenProjectId }: ResolveProjectIdInput): string {
+function resolveProjectId({ projects, mainRoot, worktree, own, chosenProjectId }: ResolveProjectIdInput): string {
   if (chosenProjectId !== null) {
     if (projects.some((project) => project.projectId === chosenProjectId)) return chosenProjectId
-    throw new ReviewerExit(ExitCode.SetupError, `Paseo project ${chosenProjectId} given by --project does not exist`)
+    throw new ReviewerExit(ExitCode.SetupError, `${PROJECT_CHOICE_NEEDED} project ${chosenProjectId} given by --project does not exist`)
   }
 
-  const matching = projects.filter((project) => isSameDirectory(project.projectRootPath, mainRoot))
-  const [only, ...others] = matching
+  const rooted = projects.filter((project) => isSameDirectory(project.projectRootPath, mainRoot))
+  const ownProject = own === null ? undefined : rooted.find((project) => isPlacementFor({ workspace: own, worktree, projectId: project.projectId }))
+  if (ownProject !== undefined) return ownProject.projectId
+
+  const [only, ...others] = rooted
   if (only !== undefined && others.length === 0) return only.projectId
   if (only === undefined) {
     throw new ReviewerExit(
       ExitCode.SetupError,
-      `no Paseo project has the main checkout ${mainRoot} as its root; add the repository as a project in Paseo or pass --project <id>, no project is created automatically`,
+      `${PROJECT_CHOICE_NEEDED} no Paseo project has the main checkout ${mainRoot} as its root; add the repository as a project in Paseo or pass --project <id>, no project is created automatically`,
     )
   }
   throw new ReviewerExit(
     ExitCode.SetupError,
-    `several Paseo projects have the main checkout ${mainRoot} as their root (${matching.map((project) => project.projectId).join(', ')}); pass --project <id>`,
+    `${PROJECT_CHOICE_NEEDED} several Paseo projects have the main checkout ${mainRoot} as their root (${rooted.map((project) => project.projectId).join(', ')}); pass --project <id>`,
   )
 }
 

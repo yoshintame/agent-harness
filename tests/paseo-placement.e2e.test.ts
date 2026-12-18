@@ -4,9 +4,9 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 
+import { AgentRole } from '../.apm/skills/review-cycle/scripts/agent-role'
 import { withPaseoWorkspace } from '../.apm/skills/review-cycle/scripts/paseo-workspace'
 import { openReviewPool, tryLockFile } from '../.apm/skills/review-cycle/scripts/review-slot'
-import { REVIEW_TIME_UP } from '../.apm/skills/review-cycle/scripts/run-reviewer'
 import { checkPreconditions, createLayout, type IsolatedLayout, type IsolatedPaseo, PASEO_CLI, removeLayout, startIsolatedPaseo } from './fixtures/isolated-paseo'
 
 const E2E = process.env.PASEO_PLACEMENT_E2E === '1'
@@ -134,14 +134,15 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
     expect(new Set([executor.started?.workspaceId, reviewer, again.started?.workspaceId]).size).toBe(1)
   }, 60_000)
 
-  test('a hidden workspace already on the tree in the repository project is reused', async () => {
+  test('a hidden workspace already on the tree in the repository project is reused, also as the current workspace with a stale caller agent', async () => {
     const hidden = await paseo.api.workspaces.create({ source: { kind: 'directory', path: trees.hidden as string, projectId }, background: true })
     const before = await snapshot()
 
     const run = await runExecutor({ worktree: trees.hidden as string })
+    const current = await runExecutor({ worktree: trees.hidden as string, env: { PASEO_WORKSPACE_ID: hidden.id, PASEO_AGENT_ID: 'agent-stale' } })
     const after = await snapshot()
 
-    expect(run.started?.workspaceId).toBe(hidden.id)
+    expect([run.started?.workspaceId, current.started?.workspaceId]).toEqual([hidden.id, hidden.id])
     expect(after).toEqual(before)
   }, 60_000)
 
@@ -210,7 +211,7 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
     const after = await snapshot()
 
     expect(run.code).toBe(5)
-    expect(run.stderr).toContain(`no Paseo project has the main checkout ${unknownRepo} as its root`)
+    expect(run.stderr).toContain(`Paseo project choice needed: no Paseo project has the main checkout ${unknownRepo} as its root`)
     expect(after).toEqual(before)
   }, 60_000)
 
@@ -240,14 +241,16 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
     worktree,
     provider = MOCK_PROVIDER,
     onSpawn,
+    env = {},
   }: {
     worktree: string
     provider?: string
+    env?: Record<string, string>
     onSpawn?: (child: { kill: (signal: NodeJS.Signals) => void }) => void
   }): Promise<ExecutorRun> {
     const child = Bun.spawn(
       ['bun', START_EXECUTOR, '--worktree', worktree, '--provider', provider, '--thinking', 'high', '--mode', 'load-test', '--title', 'e2e executor', '--brief', '-'],
-      { env: scriptEnv(), stdin: new Blob(['synthetic executor brief']), stdout: 'pipe', stderr: 'pipe' },
+      { env: { ...scriptEnv(), ...env }, stdin: new Blob(['synthetic executor brief']), stdout: 'pipe', stderr: 'pipe' },
     )
     onSpawn?.(child)
     const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
@@ -264,8 +267,7 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
       callerAgentId: null,
       lockDir: openReviewPool({ env: { HEAVY_DIR: layout.heavy }, uid: userInfo().uid }),
       deadline: Date.now() + 60_000,
-      purpose: 'review',
-      timeUpMessage: REVIEW_TIME_UP,
+      role: AgentRole.Reviewer,
     }
 
     return withPaseoWorkspace(input, async ({ createAgent }) => {

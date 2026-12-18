@@ -18,7 +18,7 @@ export interface FakePlacement {
   agentListError?: Error
   agentListDelayMs?: number
   onWorkspaceCreate?: () => void | Promise<void>
-  createReturnsExisting?: string
+  createdOverride?: Partial<FakeWorkspace>
 }
 
 interface FakeAgent {
@@ -104,8 +104,6 @@ export function fakeWorkspaces(placement: FakePlacement = {}) {
           workspaceCreates.push(options)
           await placement.onWorkspaceCreate?.()
           await Bun.sleep(20)
-          const existing = workspaces.find(({ id }) => id === placement.createReturnsExisting)
-          if (existing) return { current: () => existing }
           const workspace: FakeWorkspace = {
             id: `wks_created_${workspaceCreates.length}`,
             projectId: options.source.projectId ?? 'prj_of_worktree',
@@ -113,6 +111,7 @@ export function fakeWorkspaces(placement: FakePlacement = {}) {
             archivingAt: null,
             background: options.background === true,
             ...(placement.createdWorktreeSlug === undefined ? {} : { worktreeSlug: placement.createdWorktreeSlug }),
+            ...placement.createdOverride,
           }
           workspaces.push(workspace)
 

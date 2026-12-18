@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+import { AgentRole } from '../.apm/skills/review-cycle/scripts/agent-role'
 import { tryLockFile } from '../.apm/skills/review-cycle/scripts/review-slot'
 import { PlacementTimeUp, withPaseoWorkspace } from '../.apm/skills/review-cycle/scripts/paseo-workspace'
 import { ReviewerExit } from '../.apm/skills/review-cycle/scripts/reviewer-exit'
@@ -61,8 +62,7 @@ describe('withPaseoWorkspace', () => {
       projectId,
       lockDir,
       deadline: Date.now() + remainingMs,
-      purpose: 'review',
-      timeUpMessage: 'review time ran out before a reviewer started',
+      role: AgentRole.Reviewer,
       ...caller,
     }
   }
@@ -180,7 +180,7 @@ describe('withPaseoWorkspace', () => {
     expect(error).toBeInstanceOf(ReviewerExit)
     expect((error as ReviewerExit).code).toBe(5)
     expect((error as ReviewerExit).message).toBe(
-      `no Paseo project has the main checkout ${realpathSync(repo)} as its root; add the repository as a project in Paseo or pass --project <id>, no project is created automatically`,
+      `Paseo project choice needed: no Paseo project has the main checkout ${realpathSync(repo)} as its root; add the repository as a project in Paseo or pass --project <id>, no project is created automatically`,
     )
     expect([fake.placedIn, fake.workspaceCreates]).toEqual([[], []])
   })
@@ -197,7 +197,7 @@ describe('withPaseoWorkspace', () => {
 
     expect([(refused as ReviewerExit).code, (refused as ReviewerExit).message]).toEqual([
       5,
-      `several Paseo projects have the main checkout ${realpathSync(repo)} as their root (prj_a, prj_b); pass --project <id>`,
+      `Paseo project choice needed: several Paseo projects have the main checkout ${realpathSync(repo)} as their root (prj_a, prj_b); pass --project <id>`,
     ])
     expect(chosen.id).toBe('agent-1')
     expect(fake.workspaceCreates).toEqual([{ source: { kind: 'directory', path: worktreeDir, projectId: 'prj_b' }, background: true }])
@@ -208,21 +208,103 @@ describe('withPaseoWorkspace', () => {
 
     const error = await placeOne(fake, 'prj_missing')
 
-    expect([(error as ReviewerExit).code, (error as ReviewerExit).message]).toEqual([5, 'Paseo project prj_missing given by --project does not exist'])
+    expect([(error as ReviewerExit).code, (error as ReviewerExit).message]).toEqual([5, 'Paseo project choice needed: project prj_missing given by --project does not exist'])
     expect(fake.workspaceCreates).toEqual([])
   })
 
-  test('a workspace the daemon hands back from create that was already listed is treated as reused and never archived', async () => {
-    const fake = fakeRepo({
-      workspaces: [{ ...workspaceAt(worktreeDir, 'wks_known', 'prj_main'), archivingAt: '2026-12-13T10:00:00.000Z' }],
-      createReturnsExisting: 'wks_known',
-      agentErrors: [new Error('spawn codex ENOENT')],
+  describe('several projects on the main checkout', () => {
+    const projects = () => [
+      { projectId: 'prj_a', projectRootPath: repo },
+      { projectId: 'prj_b', projectRootPath: repo },
+    ]
+
+    test('the current workspace on the tree in one of them settles the choice and hosts the reviewer', async () => {
+      const fake = fakeRepo({
+        projects: projects(),
+        workspaces: [workspaceAt(worktreeDir, 'wks_in_a', 'prj_a'), workspaceAt(worktreeDir, 'wks_orchestrator', 'prj_b')],
+      })
+
+      await startReviewers(fake, orchestrator)
+
+      expect([fake.placedIn, fake.workspaceCreates]).toEqual([['wks_orchestrator'], []])
     })
 
-    await startReviewers(fake, standalone)
+    test('the current workspace counts by the real path of the tree, not its spelling', async () => {
+      const link = join(dir, 'link')
+      symlinkSync(worktreeDir, link)
+      const fake = fakeRepo({ projects: projects(), workspaces: [workspaceAt(worktreeDir, 'wks_in_a', 'prj_a'), workspaceAt(link, 'wks_orchestrator', 'prj_b')] })
 
-    expect([fake.placedIn, fake.archivedWorkspaces]).toEqual([['wks_known'], []])
+      await startReviewers(fake, orchestrator)
+
+      expect(fake.placedIn).toEqual(['wks_orchestrator'])
+    })
+
+    test('a current workspace that is being archived does not settle the choice', async () => {
+      const fake = fakeRepo({
+        projects: projects(),
+        workspaces: [{ ...workspaceAt(worktreeDir, 'wks_orchestrator', 'prj_b'), archivingAt: '2026-12-13T10:00:00.000Z' }],
+      })
+
+      const error = await placeOrchestrated(fake)
+
+      expect([(error as ReviewerExit).code, (error as ReviewerExit).message]).toEqual([
+        5,
+        `Paseo project choice needed: several Paseo projects have the main checkout ${realpathSync(repo)} as their root (prj_a, prj_b); pass --project <id>`,
+      ])
+      expect([fake.placedIn, fake.workspaceCreates]).toEqual([[], []])
+    })
+
+    test('a current workspace on another directory of the repository does not settle the choice', async () => {
+      const fake = fakeRepo({ projects: projects(), workspaces: [workspaceAt(repo, 'wks_orchestrator', 'prj_b')] })
+
+      const error = await placeOrchestrated(fake)
+
+      expect((error as ReviewerExit).code).toBe(5)
+      expect(fake.workspaceCreates).toEqual([])
+    })
+
+    test('a current workspace on the tree in a project rooted elsewhere is not taken as the choice', async () => {
+      const fake = fakeRepo({
+        projects: [...projects(), { projectId: 'prj_worktree', projectRootPath: worktreeDir }],
+        workspaces: [workspaceAt(worktreeDir, 'wks_orchestrator', 'prj_worktree')],
+      })
+
+      const error = await placeOrchestrated(fake)
+
+      expect((error as ReviewerExit).code).toBe(5)
+      expect(fake.workspaceCreates).toEqual([])
+    })
+
+    test('an explicit --project wins over the current workspace', async () => {
+      const fake = fakeRepo({
+        projects: projects(),
+        workspaces: [workspaceAt(worktreeDir, 'wks_orchestrator', 'prj_b'), workspaceAt(worktreeDir, 'wks_in_a', 'prj_a')],
+      })
+
+      await withPaseoWorkspace(bracket(fake, orchestrator, 60_000, 'prj_a'), ({ createAgent }) => createAgent({ config: { provider: 'codex/x' } }))
+
+      expect([fake.placedIn, fake.workspaceCreates]).toEqual([['wks_in_a'], []])
+    })
   })
+
+  test.each([
+    ['is being archived', { archivingAt: '2026-12-13T10:00:00.000Z' }],
+    ['sits in another project', { projectId: 'prj_other' }],
+    ['sits on another directory', { workspaceDirectory: '/elsewhere' }],
+  ])('a created workspace that %s is refused: no agent starts in it and it is not archived', async (_, createdOverride) => {
+    const fake = fakeRepo({ createdOverride })
+
+    const error = await placeOne(fake)
+
+    expect((error as ReviewerExit).code).toBe(1)
+    expect((error as ReviewerExit).message).toStartWith(`cannot prepare a Paseo workspace for ${worktreeDir}: Paseo daemon answered the creation of a workspace on ${worktreeDir} in project prj_main with workspace wks_created_1`)
+    expect((error as ReviewerExit).message).toEndWith('; no agent started and nothing archived')
+    expect([fake.placedIn, fake.archivedWorkspaces, fake.workspaceCreates.length]).toEqual([[], [], 1])
+  })
+
+  function placeOrchestrated(fake: FakeWorkspaces) {
+    return withPaseoWorkspace(bracket(fake, orchestrator), ({ createAgent }) => createAgent({ config: { provider: 'codex/x' } }).catch((caught: unknown) => caught))
+  }
 
   function placeOne(fake: FakeWorkspaces, projectId: string | null = null) {
     return withPaseoWorkspace(bracket(fake, standalone, 60_000, projectId), ({ createAgent }) =>
