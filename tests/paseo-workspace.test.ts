@@ -4,146 +4,13 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import { tryLockFile } from '../.apm/skills/review-cycle/scripts/review-slot'
-import { ReviewTimeUp, type WorkspaceSession, withReviewWorkspace } from '../.apm/skills/review-cycle/scripts/review-workspace'
+import { PlacementTimeUp, withPaseoWorkspace } from '../.apm/skills/review-cycle/scripts/paseo-workspace'
 import { ReviewerExit } from '../.apm/skills/review-cycle/scripts/reviewer-exit'
+import { type FakePlacement, type FakeWorkspaces, fakeWorkspaces, workspaceAt } from './fixtures/fake-paseo-workspaces'
 
 const reviewSlot = resolve(import.meta.dir, '..', '.apm', 'skills', 'review-cycle', 'scripts', 'review-slot.ts')
 
-interface FakeWorkspace {
-  id: string
-  projectId: string
-  workspaceDirectory: string
-  archivingAt?: string | null
-  worktreeSlug?: string
-}
-
-interface FakePlacement {
-  workspaces?: FakeWorkspace[]
-  projects?: Array<{ projectId: string; projectRootPath: string }>
-  createdWorktreeSlug?: string
-  agentErrors?: Array<Error | null>
-  failingProviders?: string[]
-  agentListError?: Error
-  agentListDelayMs?: number
-  onWorkspaceCreate?: () => void | Promise<void>
-}
-
-interface FakeAgent {
-  id: string
-  workspaceId: string
-  background: boolean
-  archivedAt: string | null
-}
-
-interface AgentListCall {
-  includeBackground?: boolean
-  filter?: { includeArchived?: boolean; includeBackground?: boolean }
-  page: { limit: number; cursor?: string }
-}
-
-interface WorkspaceCreateCall {
-  source: { kind: string; path: string; projectId?: string }
-  background?: boolean
-  callerAgentId?: string
-}
-
-function workspaceAt(dir: string, id = 'wks_existing', projectId = 'prj_main'): FakeWorkspace {
-  return { id, projectId, workspaceDirectory: dir, archivingAt: null }
-}
-
-function fakeWorkspaces(placement: FakePlacement = {}) {
-  const workspaces = [...(placement.workspaces ?? [])]
-  const placedIn: string[] = []
-  const workspaceCreates: WorkspaceCreateCall[] = []
-  const addedProjects: string[] = []
-  const archivedWorkspaces: string[] = []
-  const agentErrors = [...(placement.agentErrors ?? [])]
-  const agents: FakeAgent[] = []
-  const startAgent = (agent: FakeAgent) => void agents.push(agent)
-  const session = {
-    api: {
-      agents: {
-        list: async ({ includeBackground, filter, page }: AgentListCall) => {
-          if (placement.agentListError !== undefined) throw placement.agentListError
-          await Bun.sleep(placement.agentListDelayMs ?? 0)
-          const visible = agents.filter(
-            (agent) => (filter?.includeArchived || agent.archivedAt === null) && (includeBackground || filter?.includeBackground || !agent.background),
-          )
-          const offset = Number(page.cursor ?? 0)
-          const next = offset + page.limit
-
-          return {
-            entries: visible.slice(offset, next).map((agent) => ({ agent })),
-            pageInfo: { hasMore: next < visible.length, nextCursor: next < visible.length ? String(next) : null },
-          }
-        },
-      },
-      workspaces: {
-        list: async ({ page }: { page: { limit: number; cursor?: string } }) => {
-          const offset = Number(page.cursor ?? 0)
-          const next = offset + page.limit
-
-          return {
-            entries: workspaces.slice(offset, next),
-            pageInfo: { hasMore: next < workspaces.length, nextCursor: next < workspaces.length ? String(next) : null },
-          }
-        },
-        ref: (workspace: FakeWorkspace) => ({
-          agents: {
-            create: async ({ config }: { config: { provider: string } }) => {
-              placedIn.push(workspace.id)
-              const error = agentErrors.shift() ?? null
-              if (error !== null) throw error
-              if (placement.failingProviders?.includes(config.provider)) throw new Error(`${config.provider} не запустился`)
-              const id = `agent-${placedIn.length}`
-              startAgent({ id, workspaceId: workspace.id, background: true, archivedAt: null })
-
-              return { id }
-            },
-          },
-        }),
-        create: async (options: WorkspaceCreateCall) => {
-          workspaceCreates.push(options)
-          await placement.onWorkspaceCreate?.()
-          await Bun.sleep(20)
-          const workspace: FakeWorkspace = {
-            id: `wks_created_${workspaceCreates.length}`,
-            projectId: options.source.projectId ?? 'prj_of_worktree',
-            workspaceDirectory: options.source.path,
-            archivingAt: null,
-            ...(placement.createdWorktreeSlug === undefined ? {} : { worktreeSlug: placement.createdWorktreeSlug }),
-          }
-          workspaces.push(workspace)
-
-          return { current: () => workspace }
-        },
-        archive: async (workspaceId: string) => {
-          archivedWorkspaces.push(workspaceId)
-          workspaces.splice(
-            workspaces.findIndex((workspace) => workspace.id === workspaceId),
-            1,
-          )
-          return { error: null }
-        },
-      },
-      projects: {
-        list: async () => ({ projects: placement.projects ?? [] }),
-      },
-    },
-    daemon: {
-      addProject: async (cwd: string) => {
-        addedProjects.push(cwd)
-        return { project: { projectId: 'prj_added', projectRootPath: cwd }, error: null }
-      },
-    },
-  } as unknown as WorkspaceSession
-
-  return { session, placedIn, workspaceCreates, addedProjects, archivedWorkspaces, startAgent }
-}
-
-type FakeWorkspaces = ReturnType<typeof fakeWorkspaces>
-
-describe('withReviewWorkspace', () => {
+describe('withPaseoWorkspace', () => {
   const orchestrator = { ownWorkspaceId: 'wks_orchestrator', callerAgentId: 'agent-orchestrator' }
   const standalone = { ownWorkspaceId: null, callerAgentId: null }
   let dir: string
@@ -154,7 +21,7 @@ describe('withReviewWorkspace', () => {
   let stderr: string[]
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'review-workspace-'))
+    dir = mkdtempSync(join(tmpdir(), 'paseo-workspace-'))
     lockDir = join(dir, 'locks')
     mkdirSync(lockDir)
     repo = join(dir, 'repo')
@@ -178,12 +45,30 @@ describe('withReviewWorkspace', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  function bracket(fake: FakeWorkspaces, caller: { ownWorkspaceId: string | null; callerAgentId: string | null }, remainingMs = 60_000) {
-    return { session: fake.session, worktree: worktreeDir, lockDir, deadline: Date.now() + remainingMs, ...caller }
+  function fakeRepo(placement: FakePlacement = {}) {
+    return fakeWorkspaces({ projects: [{ projectId: 'prj_main', projectRootPath: repo }], ...placement })
+  }
+
+  function bracket(
+    fake: FakeWorkspaces,
+    caller: { ownWorkspaceId: string | null; callerAgentId: string | null },
+    remainingMs = 60_000,
+    projectId: string | null = null,
+  ) {
+    return {
+      session: fake.session,
+      worktree: worktreeDir,
+      projectId,
+      lockDir,
+      deadline: Date.now() + remainingMs,
+      purpose: 'review',
+      timeUpMessage: 'review time ran out before a reviewer started',
+      ...caller,
+    }
   }
 
   function startReviewers(fake: FakeWorkspaces, caller: typeof orchestrator | typeof standalone, count = 1, provider = 'codex/x') {
-    return withReviewWorkspace(bracket(fake, caller), async ({ createAgent }) => {
+    return withPaseoWorkspace(bracket(fake, caller), async ({ createAgent }) => {
       const outcomes: string[] = []
       for (let index = 0; index < count; index++) {
         outcomes.push(await createAgent({ config: { provider } }).then(({ id }) => id, (error: Error) => error.message))
@@ -194,46 +79,84 @@ describe('withReviewWorkspace', () => {
   }
 
   test('the orchestrator workspace on the reviewed worktree hosts the reviewer even when another workspace there is listed first', async () => {
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(worktreeDir, 'wks_other'), workspaceAt(worktreeDir, 'wks_orchestrator')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(worktreeDir, 'wks_other'), workspaceAt(worktreeDir, 'wks_orchestrator')] })
 
     await startReviewers(fake, orchestrator)
 
     expect([fake.placedIn, fake.workspaceCreates]).toEqual([['wks_orchestrator'], []])
   })
 
-  test('a workspace already on the worktree is reused even when it sits past the first page of the listing', async () => {
+  test('a hidden workspace already on the worktree is reused even when it sits past the first page of the listing', async () => {
     const fillers = Array.from({ length: 250 }, (_, index) => workspaceAt(join(dir, `elsewhere-${index}`), `wks_filler_${index}`))
-    fillers.splice(230, 0, workspaceAt(worktreeDir, 'wks_far'))
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator'), ...fillers] })
+    fillers.splice(230, 0, { ...workspaceAt(worktreeDir, 'wks_far'), background: true })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator'), ...fillers] })
 
     await startReviewers(fake, orchestrator)
 
-    expect([fake.placedIn, fake.workspaceCreates, fake.addedProjects, fake.archivedWorkspaces]).toEqual([['wks_far'], [], [], []])
+    expect([fake.placedIn, fake.workspaceCreates, fake.archivedWorkspaces]).toEqual([['wks_far'], [], []])
+    expect(fake.workspaceListCalls.every(({ includeBackground }) => includeBackground === true)).toBe(true)
   })
 
-  test('without a workspace on the worktree a background one is created in the orchestrator project of the same repo and kept after hosting a reviewer', async () => {
-    const fake = fakeWorkspaces({
+  test('without a workspace on the worktree a hidden one is created in the project of the main checkout and kept after hosting a reviewer', async () => {
+    const fake = fakeRepo({
       workspaces: [
         { ...workspaceAt(worktreeDir, 'wks_archiving'), archivingAt: '2026-12-13T10:00:00.000Z' },
         workspaceAt(repo, 'wks_orchestrator', 'prj_orchestrator'),
       ],
-      projects: [{ projectId: 'prj_main', projectRootPath: repo }],
+      projects: [
+        { projectId: 'prj_orchestrator', projectRootPath: join(dir, 'elsewhere') },
+        { projectId: 'prj_main', projectRootPath: repo },
+      ],
     })
 
     await startReviewers(fake, orchestrator)
 
     expect(fake.workspaceCreates).toEqual([
       {
-        source: { kind: 'directory', path: worktreeDir, projectId: 'prj_orchestrator' },
+        source: { kind: 'directory', path: worktreeDir, projectId: 'prj_main' },
         background: true,
         callerAgentId: 'agent-orchestrator',
       },
     ])
-    expect([fake.placedIn, fake.addedProjects, fake.archivedWorkspaces]).toEqual([['wks_created_1'], [], []])
+    expect([fake.placedIn, fake.archivedWorkspaces]).toEqual([['wks_created_1'], []])
+  })
+
+  test('a workspace on the worktree in another project is never reused; one in the project of the main checkout is, wherever it is listed', async () => {
+    const fake = fakeRepo({
+      workspaces: [
+        workspaceAt(worktreeDir, 'wks_orchestrator', 'prj_worktree'),
+        workspaceAt(worktreeDir, 'wks_stray', 'prj_worktree'),
+        { ...workspaceAt(worktreeDir, 'wks_hidden'), background: true },
+      ],
+      projects: [
+        { projectId: 'prj_worktree', projectRootPath: worktreeDir },
+        { projectId: 'prj_main', projectRootPath: repo },
+      ],
+    })
+
+    await startReviewers(fake, orchestrator)
+
+    expect([fake.placedIn, fake.workspaceCreates]).toEqual([['wks_hidden'], []])
+  })
+
+  test('a workspace on the worktree only in another project leads to one hidden workspace in the project of the main checkout', async () => {
+    const fake = fakeRepo({
+      workspaces: [workspaceAt(worktreeDir, 'wks_stray', 'prj_worktree')],
+      projects: [
+        { projectId: 'prj_worktree', projectRootPath: worktreeDir },
+        { projectId: 'prj_main', projectRootPath: repo },
+      ],
+    })
+
+    await startReviewers(fake, standalone)
+    await startReviewers(fake, standalone)
+
+    expect(fake.workspaceCreates).toEqual([{ source: { kind: 'directory', path: worktreeDir, projectId: 'prj_main' }, background: true }])
+    expect(fake.placedIn).toEqual(['wks_created_1', 'wks_created_1'])
   })
 
   test('an orchestrator in another repo does not lend its project; the project of the main checkout is used', async () => {
-    const fake = fakeWorkspaces({
+    const fake = fakeRepo({
       workspaces: [workspaceAt(otherRepo, 'wks_orchestrator', 'prj_other')],
       projects: [
         { projectId: 'prj_other', projectRootPath: otherRepo },
@@ -246,17 +169,69 @@ describe('withReviewWorkspace', () => {
     expect(fake.workspaceCreates.map(({ source }) => source.projectId)).toEqual(['prj_main'])
   })
 
-  test('with no project for the main checkout one is added for its root, never for the worktree itself', async () => {
-    const fake = fakeWorkspaces({ projects: [{ projectId: 'prj_worktree', projectRootPath: worktreeDir }] })
+  test('with no project for the main checkout the placement is refused as a setup error and nothing is created, even with a project on the worktree itself', async () => {
+    const fake = fakeRepo({
+      workspaces: [workspaceAt(worktreeDir, 'wks_stray', 'prj_worktree')],
+      projects: [{ projectId: 'prj_worktree', projectRootPath: worktreeDir }],
+    })
+
+    const error = await placeOne(fake)
+
+    expect(error).toBeInstanceOf(ReviewerExit)
+    expect((error as ReviewerExit).code).toBe(5)
+    expect((error as ReviewerExit).message).toBe(
+      `no Paseo project has the main checkout ${realpathSync(repo)} as its root; add the repository as a project in Paseo or pass --project <id>, no project is created automatically`,
+    )
+    expect([fake.placedIn, fake.workspaceCreates]).toEqual([[], []])
+  })
+
+  test('several projects on the main checkout refuse the placement until one is chosen, and the chosen one is used', async () => {
+    const projects = [
+      { projectId: 'prj_a', projectRootPath: repo },
+      { projectId: 'prj_b', projectRootPath: repo },
+    ]
+    const fake = fakeRepo({ projects, workspaces: [workspaceAt(worktreeDir, 'wks_in_a', 'prj_a')] })
+
+    const refused = await placeOne(fake)
+    const chosen = await withPaseoWorkspace(bracket(fake, standalone, 60_000, 'prj_b'), ({ createAgent }) => createAgent({ config: { provider: 'codex/x' } }))
+
+    expect([(refused as ReviewerExit).code, (refused as ReviewerExit).message]).toEqual([
+      5,
+      `several Paseo projects have the main checkout ${realpathSync(repo)} as their root (prj_a, prj_b); pass --project <id>`,
+    ])
+    expect(chosen.id).toBe('agent-1')
+    expect(fake.workspaceCreates).toEqual([{ source: { kind: 'directory', path: worktreeDir, projectId: 'prj_b' }, background: true }])
+  })
+
+  test('a chosen project that does not exist is refused as a setup error', async () => {
+    const fake = fakeRepo()
+
+    const error = await placeOne(fake, 'prj_missing')
+
+    expect([(error as ReviewerExit).code, (error as ReviewerExit).message]).toEqual([5, 'Paseo project prj_missing given by --project does not exist'])
+    expect(fake.workspaceCreates).toEqual([])
+  })
+
+  test('a workspace the daemon hands back from create that was already listed is treated as reused and never archived', async () => {
+    const fake = fakeRepo({
+      workspaces: [{ ...workspaceAt(worktreeDir, 'wks_known', 'prj_main'), archivingAt: '2026-12-13T10:00:00.000Z' }],
+      createReturnsExisting: 'wks_known',
+      agentErrors: [new Error('spawn codex ENOENT')],
+    })
 
     await startReviewers(fake, standalone)
 
-    expect(fake.addedProjects).toEqual([realpathSync(repo)])
-    expect(fake.workspaceCreates).toEqual([{ source: { kind: 'directory', path: worktreeDir, projectId: 'prj_added' }, background: true }])
+    expect([fake.placedIn, fake.archivedWorkspaces]).toEqual([['wks_known'], []])
   })
 
+  function placeOne(fake: FakeWorkspaces, projectId: string | null = null) {
+    return withPaseoWorkspace(bracket(fake, standalone, 60_000, projectId), ({ createAgent }) =>
+      createAgent({ config: { provider: 'codex/x' } }).catch((caught: unknown) => caught),
+    )
+  }
+
   test('two reviews of the same worktree one after another create one workspace and the second reuses it', async () => {
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
 
     await startReviewers(fake, orchestrator)
     await startReviewers(fake, orchestrator)
@@ -266,7 +241,7 @@ describe('withReviewWorkspace', () => {
   })
 
   test('reviews of a new worktree started at the same time create exactly one workspace', async () => {
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
 
     await Promise.all([startReviewers(fake, orchestrator), startReviewers(fake, orchestrator), startReviewers(fake, orchestrator)])
 
@@ -275,14 +250,14 @@ describe('withReviewWorkspace', () => {
   })
 
   test('every agent of one review, fallbacks included, goes into the one workspace placed for it', async () => {
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')], agentErrors: [new Error('spawn codex ENOENT')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')], agentErrors: [new Error('spawn codex ENOENT')] })
 
     expect(await startReviewers(fake, orchestrator, 2)).toEqual(['spawn codex ENOENT', 'agent-2'])
     expect([fake.workspaceCreates.length, fake.placedIn, fake.archivedWorkspaces]).toEqual([1, ['wks_created_1', 'wks_created_1'], []])
   })
 
   test('when no reviewer starts, the workspace this review created is archived', async () => {
-    const fake = fakeWorkspaces({
+    const fake = fakeRepo({
       workspaces: [workspaceAt(repo, 'wks_orchestrator')],
       agentErrors: [new Error('spawn codex ENOENT'), new Error('Not logged in')],
     })
@@ -294,14 +269,14 @@ describe('withReviewWorkspace', () => {
   })
 
   test('a review started while the creator of a new workspace is still failing to start reviewers never lands in that workspace before it is discarded', async () => {
-    const fake = fakeWorkspaces({
+    const fake = fakeRepo({
       workspaces: [workspaceAt(repo, 'wks_orchestrator')],
       failingProviders: ['codex/broken', 'claude/broken'],
       agentListDelayMs: 300,
     })
     let second: Promise<string[]> | null = null
 
-    const first = await withReviewWorkspace(bracket(fake, orchestrator), async ({ createAgent }) => {
+    const first = await withPaseoWorkspace(bracket(fake, orchestrator), async ({ createAgent }) => {
       const outcomes = [await createAgent({ config: { provider: 'codex/broken' } }).catch((error: Error) => error.message)]
       second = startReviewers(fake, orchestrator)
       await Bun.sleep(300)
@@ -316,10 +291,10 @@ describe('withReviewWorkspace', () => {
   })
 
   test('a created workspace where another client has run an agent is kept when no reviewer of this review starts', async () => {
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')], failingProviders: ['codex/broken', 'claude/broken'] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')], failingProviders: ['codex/broken', 'claude/broken'] })
     for (let index = 0; index < 250; index++) fake.startAgent({ id: `agent-filler-${index}`, workspaceId: 'wks_orchestrator', background: false, archivedAt: null })
 
-    await withReviewWorkspace(bracket(fake, orchestrator), async ({ createAgent }) => {
+    await withPaseoWorkspace(bracket(fake, orchestrator), async ({ createAgent }) => {
       await createAgent({ config: { provider: 'codex/broken' } }).catch(() => null)
       fake.startAgent({ id: 'agent-other', workspaceId: 'wks_created_1', background: true, archivedAt: '2026-12-13T10:00:00.000Z' })
       await createAgent({ config: { provider: 'claude/broken' } }).catch(() => null)
@@ -330,7 +305,7 @@ describe('withReviewWorkspace', () => {
   })
 
   test('a created workspace whose agents cannot be listed is kept rather than archived blind', async () => {
-    const fake = fakeWorkspaces({
+    const fake = fakeRepo({
       workspaces: [workspaceAt(repo, 'wks_orchestrator')],
       failingProviders: ['codex/x'],
       agentListError: new Error('daemon went away'),
@@ -343,11 +318,11 @@ describe('withReviewWorkspace', () => {
   })
 
   test('once its reviewer has started, a review that created the workspace lets the next review place without waiting for it to finish', async () => {
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
 
-    const outcomes = await withReviewWorkspace(bracket(fake, orchestrator), async ({ createAgent }) => {
+    const outcomes = await withPaseoWorkspace(bracket(fake, orchestrator), async ({ createAgent }) => {
       const { id } = await createAgent({ config: { provider: 'codex/x' } })
-      const next = await withReviewWorkspace(bracket(fake, orchestrator, 300), ({ createAgent: createNext }) =>
+      const next = await withPaseoWorkspace(bracket(fake, orchestrator, 300), ({ createAgent: createNext }) =>
         createNext({ config: { provider: 'codex/x' } }).then((agent) => agent.id, (error: Error) => error.message),
       )
 
@@ -360,7 +335,7 @@ describe('withReviewWorkspace', () => {
 
   test('a placement that fails after taking the lock frees it for the next review', async () => {
     let failCreate = true
-    const fake = fakeWorkspaces({
+    const fake = fakeRepo({
       workspaces: [workspaceAt(repo, 'wks_orchestrator')],
       onWorkspaceCreate: () => {
         if (failCreate) {
@@ -370,7 +345,7 @@ describe('withReviewWorkspace', () => {
       },
     })
     const startWithShortLock = () =>
-      withReviewWorkspace(bracket(fake, orchestrator, 300), ({ createAgent }) =>
+      withPaseoWorkspace(bracket(fake, orchestrator, 300), ({ createAgent }) =>
         createAgent({ config: { provider: 'codex/x' } }).then(({ id }) => id, (error: Error) => error.message),
       )
 
@@ -379,10 +354,10 @@ describe('withReviewWorkspace', () => {
   })
 
   test('a lock file that cannot be opened fails the placement as a review failure', async () => {
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
     const missingDir = join(dir, 'missing')
 
-    const outcome = await withReviewWorkspace({ ...bracket(fake, orchestrator), lockDir: missingDir }, ({ createAgent }) =>
+    const outcome = await withPaseoWorkspace({ ...bracket(fake, orchestrator), lockDir: missingDir }, ({ createAgent }) =>
       createAgent({ config: { provider: 'codex/x' } }).catch((caught: unknown) => caught),
     )
 
@@ -393,7 +368,7 @@ describe('withReviewWorkspace', () => {
   })
 
   test('a reused workspace is never archived, even when no reviewer starts in it', async () => {
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(worktreeDir)], agentErrors: [new Error('spawn codex ENOENT')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(worktreeDir)], agentErrors: [new Error('spawn codex ENOENT')] })
 
     await startReviewers(fake, orchestrator)
 
@@ -401,7 +376,7 @@ describe('withReviewWorkspace', () => {
   })
 
   test('a created workspace on a Paseo worktree is left in place when no reviewer starts, since archiving would delete the worktree', async () => {
-    const fake = fakeWorkspaces({
+    const fake = fakeRepo({
       workspaces: [workspaceAt(repo, 'wks_orchestrator')],
       createdWorktreeSlug: 'wt',
       agentErrors: [new Error('spawn codex ENOENT')],
@@ -416,23 +391,23 @@ describe('withReviewWorkspace', () => {
   test('a review that ends normally leaves no signal handler behind', async () => {
     const before = [process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')]
 
-    await startReviewers(fakeWorkspaces({ workspaces: [workspaceAt(worktreeDir)] }), orchestrator)
+    await startReviewers(fakeRepo({ workspaces: [workspaceAt(worktreeDir)] }), orchestrator)
 
     expect([process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')]).toEqual(before)
   })
 
   test('a review that never creates an agent places no workspace', async () => {
-    const fake = fakeWorkspaces()
+    const fake = fakeRepo()
 
     await startReviewers(fake, orchestrator, 0)
 
-    expect([fake.workspaceCreates, fake.addedProjects]).toEqual([[], []])
+    expect(fake.workspaceCreates).toEqual([])
   })
 
   test('an interrupt while the workspace is being created starts no agent, archives the empty workspace and fails the review', async () => {
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')], onWorkspaceCreate: () => void process.emit('SIGINT') })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')], onWorkspaceCreate: () => void process.emit('SIGINT') })
 
-    const error = await withReviewWorkspace(bracket(fake, orchestrator), ({ createAgent }) => createAgent({ config: { provider: 'codex/x' } })).catch(
+    const error = await withPaseoWorkspace(bracket(fake, orchestrator), ({ createAgent }) => createAgent({ config: { provider: 'codex/x' } })).catch(
       (caught: unknown) => caught,
     )
 
@@ -443,7 +418,7 @@ describe('withReviewWorkspace', () => {
   })
 
   test('an interrupt aborts the signal handed to the review with an exit that fails it', async () => {
-    const reason = await withReviewWorkspace(bracket(fakeWorkspaces(), orchestrator), async ({ signal }) => {
+    const reason = await withPaseoWorkspace(bracket(fakeRepo(), orchestrator), async ({ signal }) => {
       process.emit('SIGTERM')
 
       return signal.reason
@@ -457,11 +432,11 @@ describe('withReviewWorkspace', () => {
   test('a review waiting on a lock held by another review runs out of time exactly at its own deadline, not before, and names the lock', async () => {
     const lockPath = await discoverLockPath()
     const held = tryLockFile(lockPath)
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
     const input = bracket(fake, orchestrator, 600_000)
     const settled: unknown[] = []
 
-    const waiting = withReviewWorkspace(input, ({ createAgent }) =>
+    const waiting = withPaseoWorkspace(input, ({ createAgent }) =>
       createAgent({ config: { provider: 'codex/x' } }).catch((caught: unknown) => caught),
     ).then((outcome) => void settled.push(outcome))
     setSystemTime(new Date(input.deadline - 1))
@@ -472,7 +447,7 @@ describe('withReviewWorkspace', () => {
     held?.release()
 
     expect(settledBeforeDeadline).toBe(0)
-    expect(settled[0]).toBeInstanceOf(ReviewTimeUp)
+    expect(settled[0]).toBeInstanceOf(PlacementTimeUp)
     expect([(settled[0] as ReviewerExit).code, (settled[0] as ReviewerExit).message]).toEqual([1, 'review time ran out before a reviewer started'])
     expect(stderr).toContain(`workspace lock ${lockPath} not acquired before the review deadline\n`)
     expect(fake.workspaceCreates).toEqual([])
@@ -481,10 +456,10 @@ describe('withReviewWorkspace', () => {
   test('a review with time left keeps waiting for a lock held longer than two minutes and then places its reviewer', async () => {
     const lockPath = await discoverLockPath()
     const held = tryLockFile(lockPath)
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
     const start = Date.now()
 
-    const waiting = withReviewWorkspace(bracket(fake, orchestrator, 20 * 60_000), ({ createAgent }) =>
+    const waiting = withPaseoWorkspace(bracket(fake, orchestrator, 20 * 60_000), ({ createAgent }) =>
       createAgent({ config: { provider: 'codex/x' } }).then(({ id }) => id, (error: Error) => error.message),
     )
     await Bun.sleep(300)
@@ -497,14 +472,14 @@ describe('withReviewWorkspace', () => {
   })
 
   test('a review that gets the lock only after its deadline starts no agent, discards the workspace it created and frees the lock', async () => {
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
     setSystemTime(new Date())
 
-    const outcome = await withReviewWorkspace(bracket(fake, orchestrator, 0), ({ createAgent }) =>
+    const outcome = await withPaseoWorkspace(bracket(fake, orchestrator, 0), ({ createAgent }) =>
       createAgent({ config: { provider: 'codex/x' } }).catch((caught: unknown) => caught),
     )
 
-    expect(outcome).toBeInstanceOf(ReviewTimeUp)
+    expect(outcome).toBeInstanceOf(PlacementTimeUp)
     expect([(outcome as ReviewerExit).code, (outcome as ReviewerExit).message]).toEqual([1, 'review time ran out before a reviewer started'])
     expect([fake.workspaceCreates.length, fake.placedIn, fake.archivedWorkspaces]).toEqual([1, [], ['wks_created_1']])
     expect(await startReviewers(fake, orchestrator)).toEqual(['agent-1'])
@@ -512,7 +487,7 @@ describe('withReviewWorkspace', () => {
 
   test('a lock left by a crashed process does not block the next review', async () => {
     const lockPath = await discoverLockPath()
-    const fake = fakeWorkspaces({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
+    const fake = fakeRepo({ workspaces: [workspaceAt(repo, 'wks_orchestrator')] })
     const holder = Bun.spawn(
       ['bun', '-e', `const { tryLockFile } = await import(${JSON.stringify(reviewSlot)}); tryLockFile(${JSON.stringify(lockPath)}); console.log('held'); await Bun.sleep(60000)`],
       { stdout: 'pipe', stderr: 'ignore' },
@@ -527,7 +502,7 @@ describe('withReviewWorkspace', () => {
   }, 15_000)
 
   async function discoverLockPath(): Promise<string> {
-    await startReviewers(fakeWorkspaces({ workspaces: [workspaceAt(worktreeDir)] }), orchestrator)
+    await startReviewers(fakeRepo({ workspaces: [workspaceAt(worktreeDir)] }), orchestrator)
     const files = readdirSync(lockDir)
     expect(files).toEqual([expect.stringMatching(/^workspace-[0-9a-f]{16}\.lock$/)])
 

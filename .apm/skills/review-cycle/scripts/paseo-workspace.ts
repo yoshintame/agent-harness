@@ -3,7 +3,6 @@ import { realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import type { PaseoAgentHandle, PaseoApi, PaseoWorkspace, PaseoWorkspaceAgentCreateOptions } from '@getpaseo/client@0.21.1'
-import type { DaemonClient } from '@getpaseo/client@0.21.1/internal/daemon-client'
 
 import { type ReviewSlot, tryLockFile } from './review-slot.ts'
 import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
@@ -12,11 +11,10 @@ const WORKSPACE_PAGE_LIMIT = 200
 const AGENT_PAGE_LIMIT = 200
 const LOCK_POLL_MS = 200
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM'] as const
-export const REVIEW_TIME_UP = 'review time ran out before a reviewer started'
 
-export class ReviewTimeUp extends ReviewerExit {
-  public constructor() {
-    super(ExitCode.ReviewFailed, REVIEW_TIME_UP)
+export class PlacementTimeUp extends ReviewerExit {
+  public constructor(message: string) {
+    super(ExitCode.ReviewFailed, message)
   }
 }
 
@@ -26,21 +24,23 @@ export interface WorkspaceSession {
     workspaces: Pick<PaseoApi['workspaces'], 'list' | 'ref' | 'create' | 'archive'>
     projects: Pick<PaseoApi['projects'], 'list'>
   }
-  daemon: Pick<DaemonClient, 'addProject'>
 }
 
-export interface ReviewPlacement {
+export interface AgentPlacement {
   createAgent: (options: PaseoWorkspaceAgentCreateOptions) => Promise<PaseoAgentHandle>
   signal: AbortSignal
 }
 
-export interface WithReviewWorkspaceInput {
+export interface WithPaseoWorkspaceInput {
   session: WorkspaceSession
   worktree: string
+  projectId: string | null
   ownWorkspaceId: string | null
   callerAgentId: string | null
   lockDir: string
   deadline: number
+  purpose: string
+  timeUpMessage: string
 }
 
 interface PlacedWorkspace {
@@ -52,11 +52,11 @@ interface HeldPlacement extends PlacedWorkspace {
   lock: ReviewSlot | null
 }
 
-export async function withReviewWorkspace<T>(input: WithReviewWorkspaceInput, use: (placement: ReviewPlacement) => Promise<T>): Promise<T> {
+export async function withPaseoWorkspace<T>(input: WithPaseoWorkspaceInput, use: (placement: AgentPlacement) => Promise<T>): Promise<T> {
   const controller = new AbortController()
   const stops = STOP_SIGNALS.map((signal) => ({
     signal,
-    stop: () => controller.abort(new ReviewerExit(ExitCode.ReviewFailed, `review interrupted by ${signal}`)),
+    stop: () => controller.abort(new ReviewerExit(ExitCode.ReviewFailed, `${input.purpose} interrupted by ${signal}`)),
   }))
   for (const { signal, stop } of stops) process.once(signal, stop)
   const state: { placing: Promise<HeldPlacement> | null } = { placing: null }
@@ -65,7 +65,7 @@ export async function withReviewWorkspace<T>(input: WithReviewWorkspaceInput, us
     state.placing ??= placeUnderLock({ ...input, signal: controller.signal })
     const placed = await state.placing
     controller.signal.throwIfAborted()
-    if (Date.now() >= input.deadline) throw new ReviewTimeUp()
+    if (Date.now() >= input.deadline) throw new PlacementTimeUp(input.timeUpMessage)
     const agent = await input.session.api.workspaces.ref(placed.workspace).agents.create(options)
     releaseLock(placed)
 
@@ -92,18 +92,18 @@ function releaseLock(placed: HeldPlacement): void {
   placed.lock = null
 }
 
-interface PlaceUnderLockInput extends WithReviewWorkspaceInput {
+interface PlaceUnderLockInput extends WithPaseoWorkspaceInput {
   signal: AbortSignal
 }
 
-async function placeUnderLock({ lockDir, deadline, signal, ...input }: PlaceUnderLockInput): Promise<HeldPlacement> {
+async function placeUnderLock({ lockDir, deadline, signal, timeUpMessage, ...input }: PlaceUnderLockInput): Promise<HeldPlacement> {
   let lock: ReviewSlot | null = null
 
   try {
     const mainRoot = readMainRepoRoot(input.worktree)
     if (mainRoot === null) throw new ReviewerExit(ExitCode.ReviewFailed, `cannot determine the main checkout of the repository for ${input.worktree}`)
 
-    lock = await acquireLock({ path: join(lockDir, `workspace-${hashPath(mainRoot)}.lock`), deadline, signal })
+    lock = await acquireLock({ path: join(lockDir, `workspace-${hashPath(mainRoot)}.lock`), deadline, signal, purpose: input.purpose, timeUpMessage })
     const placed = await findOrCreateWorkspace({ ...input, mainRoot })
     if (placed.created) return { ...placed, lock }
     lock.release()
@@ -120,16 +120,18 @@ interface AcquireLockInput {
   path: string
   deadline: number
   signal: AbortSignal
+  purpose: string
+  timeUpMessage: string
 }
 
-async function acquireLock({ path, deadline, signal }: AcquireLockInput): Promise<ReviewSlot> {
+async function acquireLock({ path, deadline, signal, purpose, timeUpMessage }: AcquireLockInput): Promise<ReviewSlot> {
   while (true) {
     signal.throwIfAborted()
     const lock = tryLockFile(path)
     if (lock !== null) return lock
     if (Date.now() >= deadline) {
-      process.stderr.write(`workspace lock ${path} not acquired before the review deadline\n`)
-      throw new ReviewTimeUp()
+      process.stderr.write(`workspace lock ${path} not acquired before the ${purpose} deadline\n`)
+      throw new PlacementTimeUp(timeUpMessage)
     }
     await Bun.sleep(LOCK_POLL_MS)
   }
@@ -139,6 +141,7 @@ interface FindOrCreateWorkspaceInput {
   session: WorkspaceSession
   worktree: string
   mainRoot: string
+  projectId: string | null
   ownWorkspaceId: string | null
   callerAgentId: string | null
 }
@@ -147,17 +150,20 @@ async function findOrCreateWorkspace({
   session,
   worktree,
   mainRoot,
+  projectId: chosenProjectId,
   ownWorkspaceId,
   callerAgentId,
 }: FindOrCreateWorkspaceInput): Promise<PlacedWorkspace> {
+  const { projects } = await session.api.projects.list()
+  const projectId = resolveProjectId({ projects, mainRoot, chosenProjectId })
   const workspaces = await listActiveWorkspaces(session.api.workspaces)
   const own = workspaces.find((workspace) => workspace.id === ownWorkspaceId) ?? null
   const existing = [own, ...workspaces].find(
-    (workspace) => workspace !== null && !workspace.archivingAt && isSameDirectory(workspace.workspaceDirectory, worktree),
+    (workspace) =>
+      workspace !== null && !workspace.archivingAt && workspace.projectId === projectId && isSameDirectory(workspace.workspaceDirectory, worktree),
   )
   if (existing) return { workspace: existing, created: false }
 
-  const projectId = await resolveProjectId({ session, mainRoot, own })
   const handle = await session.api.workspaces.create({
     source: { kind: 'directory', path: worktree, projectId },
     background: true,
@@ -165,6 +171,7 @@ async function findOrCreateWorkspace({
   })
   const workspace = handle.current()
   if (workspace === null) throw new Error(`Paseo daemon returned no created workspace for ${worktree}`)
+  if (workspaces.some(({ id }) => id === workspace.id)) return { workspace, created: false }
   process.stderr.write(`workspace: ${workspace.id} created in project ${projectId}\n`)
 
   return { workspace, created: true }
@@ -184,23 +191,30 @@ async function listActiveWorkspaces(workspaces: WorkspaceSession['api']['workspa
 }
 
 interface ResolveProjectIdInput {
-  session: WorkspaceSession
+  projects: Array<{ projectId: string; projectRootPath: string }>
   mainRoot: string
-  own: PaseoWorkspace | null
+  chosenProjectId: string | null
 }
 
-async function resolveProjectId({ session, mainRoot, own }: ResolveProjectIdInput): Promise<string> {
-  if (own?.workspaceDirectory && isSameDirectory(readMainRepoRoot(own.workspaceDirectory), mainRoot)) return own.projectId
+function resolveProjectId({ projects, mainRoot, chosenProjectId }: ResolveProjectIdInput): string {
+  if (chosenProjectId !== null) {
+    if (projects.some((project) => project.projectId === chosenProjectId)) return chosenProjectId
+    throw new ReviewerExit(ExitCode.SetupError, `Paseo project ${chosenProjectId} given by --project does not exist`)
+  }
 
-  const { projects } = await session.api.projects.list()
-  const project = projects.find((candidate) => isSameDirectory(candidate.projectRootPath, mainRoot))
-  if (project) return project.projectId
-
-  const added = await session.daemon.addProject(mainRoot)
-  if (added.project === null) throw new Error(`Paseo daemon did not create a project for ${mainRoot}: ${added.error ?? 'no error given'}`)
-  process.stderr.write(`Paseo project ${added.project.projectId} created for ${mainRoot}\n`)
-
-  return added.project.projectId
+  const matching = projects.filter((project) => isSameDirectory(project.projectRootPath, mainRoot))
+  const [only, ...others] = matching
+  if (only !== undefined && others.length === 0) return only.projectId
+  if (only === undefined) {
+    throw new ReviewerExit(
+      ExitCode.SetupError,
+      `no Paseo project has the main checkout ${mainRoot} as its root; add the repository as a project in Paseo or pass --project <id>, no project is created automatically`,
+    )
+  }
+  throw new ReviewerExit(
+    ExitCode.SetupError,
+    `several Paseo projects have the main checkout ${mainRoot} as their root (${matching.map((project) => project.projectId).join(', ')}); pass --project <id>`,
+  )
 }
 
 interface DiscardWorkspaceInput {

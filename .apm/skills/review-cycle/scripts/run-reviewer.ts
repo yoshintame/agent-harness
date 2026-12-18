@@ -15,10 +15,12 @@ import { DaemonClient } from '@getpaseo/client@0.21.1/internal/daemon-client'
 import { match } from 'ts-pattern@5.9.0'
 
 import { openReviewPool, parseMaxParallel, withReviewSlot } from './review-slot.ts'
-import { REVIEW_TIME_UP, type ReviewPlacement, ReviewTimeUp, withReviewWorkspace } from './review-workspace.ts'
+import { type AgentPlacement, PlacementTimeUp, withPaseoWorkspace } from './paseo-workspace.ts'
 import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
 
 export { ExitCode, ReviewerExit }
+
+export const REVIEW_TIME_UP = 'review time ran out before a reviewer started'
 
 export enum Provider {
   Codex = 'codex',
@@ -54,7 +56,7 @@ const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/
 const EMPTY_MCP_CONFIG = JSON.stringify({ mcpServers: {} })
 const PIN_HINT =
-  'update the @getpaseo/client pin in agent-harness to the daemon version (the versioned imports in run-reviewer.ts and review-workspace.ts, PASEO_SDK_VERSION in run-reviewer.ts, the dependency in package.json, then bun install for bun.lock) and cut a release'
+  'update the @getpaseo/client pin in agent-harness to the daemon version (the versioned imports in run-reviewer.ts, paseo-workspace.ts and start-executor.ts, PASEO_SDK_VERSION in run-reviewer.ts, the dependency in package.json, then bun install for bun.lock) and cut a release'
 
 const DEFAULT_MODELS = {
   [Provider.Codex]: { model: 'gpt-6.2-sol', thinking: 'high' },
@@ -146,6 +148,7 @@ type CliArgs =
       worktree: string
       brief: string
       title: string | null
+      projectId: string | null
       timeoutMin: number
       maxParallel: number
     }
@@ -206,12 +209,15 @@ async function run(argv: string[]): Promise<ExitCode> {
       const workspaceInput = {
         session,
         worktree: args.worktree,
+        projectId: args.projectId,
         ownWorkspaceId: process.env.PASEO_WORKSPACE_ID || null,
         callerAgentId: process.env.PASEO_AGENT_ID || null,
         lockDir: slotInput.dir,
         deadline,
+        purpose: 'review',
+        timeUpMessage: REVIEW_TIME_UP,
       }
-      const result = await withReviewWorkspace(workspaceInput, (placement) =>
+      const result = await withPaseoWorkspace(workspaceInput, (placement) =>
         reviewWithFallback({
           session,
           placement,
@@ -232,14 +238,14 @@ async function run(argv: string[]): Promise<ExitCode> {
   )
 }
 
-async function withPaseo<T>(use: (session: { api: PaseoApi; daemon: DaemonClient }) => Promise<T>): Promise<T> {
+export async function withPaseo<T>(use: (session: { api: PaseoApi; daemon: DaemonClient }) => Promise<T>, clientName = 'run-reviewer'): Promise<T> {
   const url = `ws://${process.env.PASEO_LISTEN || DEFAULT_DAEMON_LISTEN}/ws`
   const protocolRejected = Promise.withResolvers<never>()
   protocolRejected.promise.catch(() => undefined)
   const rejectProtocol = () => protocolRejected.reject(new ReviewerExit(ExitCode.SetupError, formatProtocolRejected()))
   const daemon = new DaemonClient({
     url,
-    clientId: `run-reviewer-${process.pid}`,
+    clientId: `${clientName}-${process.pid}`,
     clientType: 'cli',
     trace: {
       isEnabled: () => true,
@@ -610,7 +616,7 @@ function formatLaunch({ provider, model, thinking }: ReviewerLaunch): string {
 
 interface ReviewWithFallbackInput {
   session: PaseoSession
-  placement: ReviewPlacement
+  placement: AgentPlacement
   assess: (launchFailures: Map<Provider, LaunchFailure>) => ProviderAssessment[]
   executor: Provider
   worktree: string
@@ -648,7 +654,7 @@ export async function reviewWithFallback({
 
     assertTreeUnchanged({ worktree, before })
     const attempt = await runReviewer({ session, placement, launch, title, prompt, deadline }).catch((error: unknown) => {
-      if (error instanceof ReviewTimeUp) return null
+      if (error instanceof PlacementTimeUp) return null
       throw error
     })
     if (attempt === null) return { kind: 'failed', message: REVIEW_TIME_UP, attempts }
@@ -671,7 +677,7 @@ export async function reviewWithFallback({
 
 interface RunReviewerInput {
   session: PaseoSession
-  placement: ReviewPlacement
+  placement: AgentPlacement
   launch: ReviewerLaunch
   title: string
   prompt: string
@@ -918,7 +924,7 @@ function git(args: string[]): string | null {
   return result.exitCode === 0 ? result.stdout.toString() : null
 }
 
-async function readBrief(path: string): Promise<string> {
+export async function readBrief(path: string): Promise<string> {
   if (path === STDIN_BRIEF) {
     const text = await Bun.stdin.text()
     if (text.trim() === '') throw new ReviewerExit(ExitCode.BadInput, 'brief on stdin is empty')
@@ -942,6 +948,7 @@ function parseCliArgs(argv: string[]): CliArgs {
           brief: { type: 'string' },
           executor: { type: 'string' },
           title: { type: 'string' },
+          project: { type: 'string' },
           'timeout-min': { type: 'string' },
           'dry-run': { type: 'boolean' },
         },
@@ -973,6 +980,7 @@ function parseCliArgs(argv: string[]): CliArgs {
     worktree,
     brief: values.brief,
     title: values.title ?? null,
+    projectId: values.project ?? null,
     timeoutMin,
     maxParallel: parseMaxParallel(process.env.REVIEW_MAX_PARALLEL),
   }
@@ -980,7 +988,7 @@ function parseCliArgs(argv: string[]): CliArgs {
 
 function getUsageText(): string {
   return [
-    'usage: run-reviewer.ts --worktree <abs> --brief <file|-> --executor <claude|codex|antigravity> [--title <s>] [--timeout-min <n>]',
+    'usage: run-reviewer.ts --worktree <abs> --brief <file|-> --executor <claude|codex|antigravity> [--title <s>] [--project <paseo-project-id>] [--timeout-min <n>]',
     '       run-reviewer.ts --dry-run --executor <provider> [--worktree <abs>]',
     'env: REVIEW_<PROVIDER>_MODEL, REVIEW_<PROVIDER>_THINKING (PROVIDER = CODEX | CLAUDE), REVIEW_MAX_PARALLEL (default 3)',
   ].join('\n')

@@ -1,0 +1,340 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync } from 'node:fs'
+import { userInfo } from 'node:os'
+import { join, resolve } from 'node:path'
+
+import { withPaseoWorkspace } from '../.apm/skills/review-cycle/scripts/paseo-workspace'
+import { openReviewPool, tryLockFile } from '../.apm/skills/review-cycle/scripts/review-slot'
+import { REVIEW_TIME_UP } from '../.apm/skills/review-cycle/scripts/run-reviewer'
+import { checkPreconditions, createLayout, type IsolatedLayout, type IsolatedPaseo, PASEO_CLI, removeLayout, startIsolatedPaseo } from './fixtures/isolated-paseo'
+
+const E2E = process.env.PASEO_PLACEMENT_E2E === '1'
+const START_EXECUTOR = resolve(import.meta.dir, '..', '.apm', 'skills', 'review-cycle', 'scripts', 'start-executor.ts')
+const MOCK_PROVIDER = 'mock/ten-second-stream'
+const SCRIPT_ENV_DENYLIST = /^(PASEO_|AGENT_HARNESS|HEAVY_DIR$|REVIEW_)/
+
+interface WorkspaceRow {
+  id: string
+  projectId: string
+  cwd: string | null
+  background: boolean
+}
+
+interface Snapshot {
+  projects: Array<{ id: string; root: string }>
+  visible: string[]
+  all: WorkspaceRow[]
+}
+
+interface ExecutorRun {
+  code: number
+  stdout: string
+  stderr: string
+  started: { agentId: string; workspaceId: string | null; cwd: string | null; provider: string; title: string | null } | null
+}
+
+describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
+  let layout: IsolatedLayout
+  let paseo: IsolatedPaseo
+  let repo: string
+  let projectId: string
+  const trees: Record<string, string> = {}
+  const leftovers: { pids: number[] | null } = { pids: null }
+
+  beforeAll(async () => {
+    checkPreconditions()
+    layout = createLayout()
+    paseo = await startIsolatedPaseo(layout)
+    repo = makeRepo('repo')
+    for (const name of ['baseline', 'fresh', 'hidden', 'failing', 'racing', 'interrupted']) trees[name] = addWorktree(repo, name)
+    const added = await paseo.client.addProject(repo)
+    if (added.project === null) throw new Error(`cannot add the synthetic project: ${added.error}`)
+    projectId = added.project.projectId
+  }, 120_000)
+
+  afterAll(async () => {
+    leftovers.pids = (await paseo?.stop()) ?? []
+    if (layout) removeLayout(layout)
+    expect(leftovers.pids).toEqual([])
+  }, 60_000)
+
+  test('the daemon is the isolated one: loopback listen, own server id, own home, relay off', async () => {
+    const config = (await Bun.file(join(layout.paseoHome, 'config.json')).json()) as { daemon: { listen: string; relay: { enabled: boolean } } }
+
+    expect(paseo.listen).toMatch(/^127\.0\.0\.1:\d+$/)
+    expect(paseo.serverId).toBe((await Bun.file(join(layout.paseoHome, 'server-id')).text()).trim())
+    expect(config.daemon).toEqual({ listen: paseo.listen, relay: { enabled: false } })
+    expect((await snapshot()).projects).toEqual([{ id: projectId, root: repo }])
+  })
+
+  test('baseline: paseo run --new-workspace local --cwd adds a visible project rooted at the external tree', async () => {
+    const before = await snapshot()
+    const result = Bun.spawnSync(
+      [PASEO_CLI, 'run', '--host', paseo.listen, '--new-workspace', 'local', '--cwd', trees.baseline as string, '--provider', MOCK_PROVIDER, '--mode', 'load-test', '--no-wait', '--json', 'baseline brief'],
+      { env: paseo.env, stdout: 'pipe', stderr: 'pipe' },
+    )
+    const after = await snapshot()
+    const added = after.all.filter(({ id }) => !before.all.some((row) => row.id === id))
+
+    expect(result.exitCode).toBe(0)
+    expect(after.projects.length).toBe(before.projects.length + 1)
+    expect(after.projects.find(({ id }) => id !== projectId)?.root).toBe(trees.baseline)
+    expect(added).toEqual([{ id: expect.any(String), projectId: expect.not.stringMatching(projectId), cwd: trees.baseline as string, background: false }])
+    expect(after.visible.length).toBe(before.visible.length + 1)
+    report('baseline', before, after)
+  })
+
+  test('same tree in two projects: the executor ignores the stray visible project and gets one hidden workspace in the repository project', async () => {
+    const before = await snapshot()
+
+    const first = await runExecutor({ worktree: trees.baseline as string })
+    const second = await runExecutor({ worktree: trees.baseline as string })
+    const after = await snapshot()
+    const created = after.all.filter(({ id }) => !before.all.some((row) => row.id === id))
+
+    expect([first.code, second.code]).toEqual([0, 0])
+    expect(created).toEqual([{ id: first.started?.workspaceId as string, projectId, cwd: trees.baseline as string, background: true }])
+    expect(second.started?.workspaceId).toBe(first.started?.workspaceId as string)
+    expect([after.projects, after.visible]).toEqual([before.projects, before.visible])
+    report('same tree in two projects', before, after)
+  }, 60_000)
+
+  test('a new tree gets one hidden workspace; the executor keeps model, thinking, mode and child marker and can be continued by its id', async () => {
+    const before = await snapshot()
+
+    const run = await runExecutor({ worktree: trees.fresh as string })
+    const after = await snapshot()
+    const agentId = run.started?.agentId as string
+    const inspected = paseoCli(['inspect', agentId, '--json'])
+    const continued = paseoCli(['send', agentId, '--behavior', 'queue', '--no-wait', 'second synthetic brief'])
+    const agent = (await paseo.client.fetchAgent(agentId))?.agent
+
+    expect(run.code).toBe(0)
+    expect(run.started).toMatchObject({ provider: MOCK_PROVIDER, cwd: trees.fresh, title: 'e2e executor' })
+    expect(after.all.filter(({ id }) => !before.all.some((row) => row.id === id))).toEqual([
+      { id: run.started?.workspaceId as string, projectId, cwd: trees.fresh as string, background: true },
+    ])
+    expect([after.projects, after.visible]).toEqual([before.projects, before.visible])
+    expect([inspected.exitCode, continued.exitCode]).toEqual([0, 0])
+    expect(agent).toMatchObject({ provider: 'mock', model: 'ten-second-stream', thinkingOptionId: 'high', currentModeId: 'load-test', cwd: trees.fresh })
+    expect(await agentEnvMarker(agentId)).toBe('1')
+    report('new tree', before, after)
+  }, 60_000)
+
+  test('sequential executor, reviewer and executor on the same tree share the workspace the first one created', async () => {
+    const before = await snapshot()
+
+    const executor = await runExecutor({ worktree: trees.fresh as string })
+    const reviewer = await placeReviewer(trees.fresh as string)
+    const again = await runExecutor({ worktree: trees.fresh as string })
+    const after = await snapshot()
+
+    expect(after).toEqual(before)
+    expect(new Set([executor.started?.workspaceId, reviewer, again.started?.workspaceId]).size).toBe(1)
+  }, 60_000)
+
+  test('a hidden workspace already on the tree in the repository project is reused', async () => {
+    const hidden = await paseo.api.workspaces.create({ source: { kind: 'directory', path: trees.hidden as string, projectId }, background: true })
+    const before = await snapshot()
+
+    const run = await runExecutor({ worktree: trees.hidden as string })
+    const after = await snapshot()
+
+    expect(run.started?.workspaceId).toBe(hidden.id)
+    expect(after).toEqual(before)
+  }, 60_000)
+
+  test('a Codex executor that cannot start leaves no workspace, agent or change to the tree, and a retry creates exactly one workspace', async () => {
+    const before = await snapshot()
+    const agentsBefore = await countAgents()
+
+    const failed = await runExecutor({ worktree: trees.failing as string, provider: 'codex/gpt-6.2-sol' })
+    const afterFailure = await snapshot()
+    const agentsAfterFailure = await countAgents()
+    const retried = await runExecutor({ worktree: trees.failing as string })
+    const afterRetry = await snapshot()
+
+    expect(failed.code).toBe(1)
+    expect(afterFailure).toEqual(before)
+    expect(agentsAfterFailure).toBe(agentsBefore)
+    expect(existsSync(trees.failing as string)).toBe(true)
+    expect(git(['-C', trees.failing as string, 'status', '--porcelain'])).toBe('')
+    expect(retried.code).toBe(0)
+    expect(afterRetry.all.filter(({ id }) => !before.all.some((row) => row.id === id))).toEqual([
+      { id: retried.started?.workspaceId as string, projectId, cwd: trees.failing as string, background: true },
+    ])
+    report('start failure then retry', before, afterRetry)
+  }, 60_000)
+
+  test('executors and reviewers started at once on a new tree create exactly one workspace', async () => {
+    const before = await snapshot()
+
+    const [first, second, reviewerA, reviewerB] = await Promise.all([
+      runExecutor({ worktree: trees.racing as string }),
+      runExecutor({ worktree: trees.racing as string }),
+      placeReviewer(trees.racing as string),
+      placeReviewer(trees.racing as string),
+    ])
+    const after = await snapshot()
+    const created = after.all.filter(({ id }) => !before.all.some((row) => row.id === id))
+
+    expect([first.code, second.code]).toEqual([0, 0])
+    expect(created).toEqual([{ id: expect.any(String), projectId, cwd: trees.racing as string, background: true }])
+    expect(new Set([first.started?.workspaceId, second.started?.workspaceId, reviewerA, reviewerB])).toEqual(new Set([created[0]?.id]))
+    expect([after.projects, after.visible]).toEqual([before.projects, before.visible])
+    report('concurrent executors and reviewers', before, after)
+  }, 90_000)
+
+  test('an executor interrupted while it waits for the workspace lock exits 1 and leaves nothing behind', async () => {
+    const lockDir = openReviewPool({ env: { HEAVY_DIR: layout.heavy }, uid: userInfo().uid })
+    const held = tryLockFile(join(lockDir, `workspace-${createHash('sha256').update(repo).digest('hex').slice(0, 16)}.lock`))
+    const before = await snapshot()
+
+    const running = runExecutor({ worktree: trees.interrupted as string, onSpawn: (child) => setTimeout(() => child.kill('SIGTERM'), 3000) })
+    const run = await running
+    held?.release()
+    const after = await snapshot()
+
+    expect(held).not.toBeNull()
+    expect([run.code, run.stderr]).toEqual([1, 'executor start interrupted by SIGTERM\n'])
+    expect(after).toEqual(before)
+  }, 60_000)
+
+  test('a repository without a Paseo project is refused with exit 5 and nothing is created', async () => {
+    const unknownRepo = makeRepo('unknown')
+    const tree = addWorktree(unknownRepo, 'tree')
+    const before = await snapshot()
+
+    const run = await runExecutor({ worktree: tree })
+    const after = await snapshot()
+
+    expect(run.code).toBe(5)
+    expect(run.stderr).toContain(`no Paseo project has the main checkout ${unknownRepo} as its root`)
+    expect(after).toEqual(before)
+  }, 60_000)
+
+  function makeRepo(name: string): string {
+    const dir = join(layout.work, name)
+    mkdirSync(dir)
+    git(['init', '-q', dir])
+    git(['-C', dir, '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'init'])
+
+    return dir
+  }
+
+  function addWorktree(main: string, name: string): string {
+    const dir = join(layout.work, `${main.split('/').at(-1)}-${name}`)
+    git(['-C', main, 'worktree', 'add', '-q', '--detach', dir])
+
+    return dir
+  }
+
+  function scriptEnv(): NodeJS.ProcessEnv {
+    const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !SCRIPT_ENV_DENYLIST.test(key)))
+
+    return { ...inherited, PASEO_LISTEN: paseo.listen, HEAVY_DIR: layout.heavy }
+  }
+
+  async function runExecutor({
+    worktree,
+    provider = MOCK_PROVIDER,
+    onSpawn,
+  }: {
+    worktree: string
+    provider?: string
+    onSpawn?: (child: { kill: (signal: NodeJS.Signals) => void }) => void
+  }): Promise<ExecutorRun> {
+    const child = Bun.spawn(
+      ['bun', START_EXECUTOR, '--worktree', worktree, '--provider', provider, '--thinking', 'high', '--mode', 'load-test', '--title', 'e2e executor', '--brief', '-'],
+      { env: scriptEnv(), stdin: new Blob(['synthetic executor brief']), stdout: 'pipe', stderr: 'pipe' },
+    )
+    onSpawn?.(child)
+    const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+
+    return { code, stdout, stderr, started: code === 0 ? JSON.parse(stdout) : null }
+  }
+
+  async function placeReviewer(worktree: string): Promise<string | null> {
+    const input = {
+      session: { api: paseo.api },
+      worktree,
+      projectId: null,
+      ownWorkspaceId: null,
+      callerAgentId: null,
+      lockDir: openReviewPool({ env: { HEAVY_DIR: layout.heavy }, uid: userInfo().uid }),
+      deadline: Date.now() + 60_000,
+      purpose: 'review',
+      timeUpMessage: REVIEW_TIME_UP,
+    }
+
+    return withPaseoWorkspace(input, async ({ createAgent }) => {
+      const agent = await createAgent({
+        config: { provider: MOCK_PROVIDER, modeId: 'load-test' },
+        env: { AGENT_HARNESS_CHILD: '1' },
+        title: 'e2e reviewer',
+        prompt: 'synthetic review brief',
+      })
+
+      return (await paseo.client.fetchAgent(agent.id))?.agent.workspaceId ?? null
+    })
+  }
+
+  function paseoCli(args: string[]) {
+    return Bun.spawnSync([PASEO_CLI, ...args, '--host', paseo.listen], { env: paseo.env, stdout: 'pipe', stderr: 'pipe' })
+  }
+
+  async function snapshot(): Promise<Snapshot> {
+    const { projects } = await paseo.api.projects.list()
+
+    return {
+      projects: projects.map((project) => ({ id: project.projectId, root: project.projectRootPath })).sort((a, b) => a.id.localeCompare(b.id)),
+      visible: (await listWorkspaces(false)).map(({ id }) => id).sort(),
+      all: (await listWorkspaces(true))
+        .filter((workspace) => !workspace.archivingAt)
+        .map((workspace) => ({ id: workspace.id, projectId: workspace.projectId, cwd: workspace.workspaceDirectory ?? null, background: workspace.background === true }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
+    }
+  }
+
+  async function listWorkspaces(includeBackground: boolean) {
+    const entries: Awaited<ReturnType<IsolatedPaseo['api']['workspaces']['list']>>['entries'] = []
+    let cursor: string | undefined
+    do {
+      const page = await paseo.api.workspaces.list({ includeBackground, page: { limit: 200, ...(cursor ? { cursor } : {}) } })
+      entries.push(...page.entries)
+      cursor = page.pageInfo.hasMore ? (page.pageInfo.nextCursor ?? undefined) : undefined
+    } while (cursor !== undefined)
+
+    return entries
+  }
+
+  async function countAgents(): Promise<number> {
+    const page = await paseo.api.agents.list({ includeBackground: true, filter: { includeArchived: true, includeBackground: true }, page: { limit: 200 } })
+
+    return page.entries.length
+  }
+
+  async function agentEnvMarker(agentId: string): Promise<string | null> {
+    const [record] = await Array.fromAsync(new Bun.Glob(`agents/*/${agentId}.json`).scan({ cwd: layout.paseoHome, absolute: true }))
+    if (record === undefined) return null
+    const { launchEnv } = (await Bun.file(record).json()) as { launchEnv?: Record<string, string> }
+
+    return launchEnv?.AGENT_HARNESS_CHILD ?? null
+  }
+
+  function report(scenario: string, before: Snapshot, after: Snapshot) {
+    const line = (snap: Snapshot) => `projects=${snap.projects.length} visible=${snap.visible.length} active=${snap.all.length}`
+    process.stdout.write(`[e2e] ${scenario}: ${line(before)} -> ${line(after)}\n`)
+    for (const row of after.all.filter(({ id }) => !before.all.some((old) => old.id === id))) {
+      process.stdout.write(`[e2e]   + ${row.id} project=${row.projectId === projectId ? 'repository' : row.projectId} cwd=${row.cwd} hidden=${row.background}\n`)
+    }
+  }
+})
+
+function git(args: string[]): string {
+  const result = Bun.spawnSync(['git', ...args], { stdout: 'pipe', stderr: 'pipe' })
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+
+  return result.stdout.toString().trim()
+}

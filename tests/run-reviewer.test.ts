@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import type { PaseoAgentRunResult } from '@getpaseo/client'
 
 import { acquireSlot, type ReviewSlot, tryLockFile, withReviewSlot } from '../.apm/skills/review-cycle/scripts/review-slot'
-import { type ReviewPlacement, ReviewTimeUp, type WorkspaceSession, withReviewWorkspace } from '../.apm/skills/review-cycle/scripts/review-workspace'
+import { type AgentPlacement, PlacementTimeUp, type WorkspaceSession, withPaseoWorkspace } from '../.apm/skills/review-cycle/scripts/paseo-workspace'
 import {
   assessProviders,
   checkDaemonVersion,
@@ -24,6 +24,7 @@ import {
   Provider,
   type ProviderEntry,
   type ProviderUsage,
+  REVIEW_TIME_UP,
   reportResult,
   reviewWithFallback,
   type ReviewerLaunch,
@@ -46,6 +47,13 @@ const scriptSlotDir = join(scriptSlotRoot, 'heavy')
 const codexLimitText = "You've hit your usage limit. Upgrade to Pro or try again at 3:14 PM."
 const unsupportedModelText = "The 'gpt-6.2-sol' model is not supported when using Codex with a ChatGPT account."
 const codexModels = [{ id: 'gpt-6-luna' }, { id: 'gpt-5.6-luna' }]
+const placementBasics = {
+  projectId: null,
+  ownWorkspaceId: null,
+  callerAgentId: null,
+  purpose: 'review',
+  timeUpMessage: REVIEW_TIME_UP,
+}
 const missingCodexModel = 'model gpt-6.2-sol is not in the Paseo list (available: gpt-6-luna, gpt-5.6-luna), REVIEW_CODEX_MODEL is not set'
 
 afterAll(() => {
@@ -407,12 +415,12 @@ describe('checkDaemonVersion', () => {
 
 describe('@getpaseo/client pin', () => {
   test('the script imports, PASEO_SDK_VERSION and package.json name the same version', () => {
-    const scripts = ['run-reviewer.ts', 'review-workspace.ts'].map((name) => readFileSync(join(dirname(script), name), 'utf8'))
+    const scripts = ['run-reviewer.ts', 'paseo-workspace.ts', 'start-executor.ts'].map((name) => readFileSync(join(dirname(script), name), 'utf8'))
     const imported = scripts.flatMap((source) => [...source.matchAll(/'@getpaseo\/client@([^'/]+)/g)].map((found) => found[1]))
     const sdk = scripts[0]?.match(/const PASEO_SDK_VERSION = '([^']+)'/)?.[1]
     const manifest = JSON.parse(readFileSync(resolve(import.meta.dir, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
 
-    expect(imported).toHaveLength(4)
+    expect(imported).toHaveLength(5)
     expect(new Set([...imported, sdk, manifest.dependencies['@getpaseo/client']])).toEqual(new Set([sdk]))
   })
 })
@@ -597,7 +605,7 @@ function fakeSession(attempts: FakeAttempt[]) {
         },
       }
     },
-  } as unknown as ReviewPlacement
+  } as unknown as AgentPlacement
   const session = {
     api: { providers: {} },
     daemon: {
@@ -679,7 +687,7 @@ describe('reviewWithFallback', () => {
     const fake = fakeSession([{ createError: new Error('spawn codex ENOENT') }, { runs: [{ status: 'idle', lastMessage: report }] }])
     const deadline = Date.now() + 60_000
     const createAgent = fake.placement.createAgent
-    const placement = { ...fake.placement, createAgent: (options) => createAgent(options).finally(() => setSystemTime(new Date(deadline))) } satisfies ReviewPlacement
+    const placement = { ...fake.placement, createAgent: (options) => createAgent(options).finally(() => setSystemTime(new Date(deadline))) } satisfies AgentPlacement
 
     expect(await review({ ...fake, placement }, deadline)).toEqual({
       kind: 'failed',
@@ -944,11 +952,10 @@ describe('reviewWithFallback', () => {
         workspaces: { list: record('workspaces.list'), ref: record('workspaces.ref'), create: record('workspaces.create'), archive: record('workspaces.archive') },
         projects: { list: record('projects.list') },
       },
-      daemon: { addProject: record('addProject') },
     } as unknown as WorkspaceSession
-    const workspaceInput = { session: workspaceSession, worktree: repo, ownWorkspaceId: null, callerAgentId: null, lockDir: join(dir, 'missing'), deadline: Date.now() + 60_000 }
+    const workspaceInput = { ...placementBasics, session: workspaceSession, worktree: repo, lockDir: join(dir, 'missing'), deadline: Date.now() + 60_000 }
 
-    const error = await withReviewWorkspace(workspaceInput, (placement) => review({ ...fake, placement })).catch((caught: unknown) => caught)
+    const error = await withPaseoWorkspace(workspaceInput, (placement) => review({ ...fake, placement })).catch((caught: unknown) => caught)
 
     expect(error).toBeInstanceOf(ReviewerExit)
     expect((error as ReviewerExit).code).toBe(1)
@@ -1091,7 +1098,7 @@ describe('reportResult summary line', () => {
   })
 
   test('a review whose time runs out while its next reviewer is being placed fails with the same line as an expired review and keeps the earlier attempts', async () => {
-    const fake = fakeSession([{ createError: new Error('spawn codex ENOENT') }, { createError: new ReviewTimeUp() }])
+    const fake = fakeSession([{ createError: new Error('spawn codex ENOENT') }, { createError: new PlacementTimeUp(REVIEW_TIME_UP) }])
 
     expect(await reviewAndReport(fake, Provider.Claude)).toBe(1)
     expect(stderr.slice(-2)).toEqual([
@@ -1116,14 +1123,13 @@ describe('reportResult summary line', () => {
         workspaces: { list: record('workspaces.list'), ref: record('workspaces.ref'), create: record('workspaces.create'), archive: record('workspaces.archive') },
         projects: { list: record('projects.list') },
       },
-      daemon: { addProject: record('addProject') },
     } as unknown as WorkspaceSession
     const fake = fakeSession([{ runs: [{ status: 'idle', lastMessage: report }] }])
     const entries: ProviderEntry[] = allEnabled.map((entry) => (entry.provider === 'codex' ? { ...entry, models: codexModels } : entry))
     const deadline = Date.now() + 60_000
-    const workspaceInput = { session: workspaceSession, worktree: repo, ownWorkspaceId: null, callerAgentId: null, lockDir, deadline }
+    const workspaceInput = { ...placementBasics, session: workspaceSession, worktree: repo, lockDir, deadline }
 
-    const reviewing = withReviewWorkspace(workspaceInput, (placement) =>
+    const reviewing = withPaseoWorkspace(workspaceInput, (placement) =>
       reviewWithFallback({
         session: fake.session,
         placement,
