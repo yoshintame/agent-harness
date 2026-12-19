@@ -10482,6 +10482,15 @@ deployments:
   content_hash: sha256:c26ab10791ccf7c93b0dff17e1ac79a0c5eeae6cd73fed53b8cc28fe78b37b5a
 - kind: uri
   target: mcp
+  value: gmail
+  runtime: claude
+  scope: user
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:0e21718936522f72adfce9b173133689a9ac4ff05b6eb4e0d7f905212c0aa6b6
+- kind: uri
+  target: mcp
   value: grafana-homelab
   runtime: claude
   scope: user
@@ -10563,6 +10572,15 @@ deployments:
   content_hash: sha256:3da75dcb3156532ba104c36012ae4f79e30b7cf1b45a9d803b49cf512fd9c876
 - kind: uri
   target: mcp
+  value: gmail
+  runtime: codex
+  scope: user
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:e83565817d382b76c8a7becf763d775e9491ab29fec43cc24c4bdb939d41cf32
+- kind: uri
+  target: mcp
   value: grafana-homelab
   runtime: codex
   scope: user
@@ -10627,6 +10645,7 @@ deployments:
 mcp_servers:
 - answeroverflow
 - atlassian
+- gmail
 - grafana-homelab
 - grafana-monitor
 - linear
@@ -10645,6 +10664,11 @@ mcp_configs:
     transport: http
     registry: false
     url: https://mcp.atlassian.com/v2/mcp?tools=all
+  gmail:
+    name: gmail
+    transport: http
+    registry: false
+    url: https://lasthaze-homelab.alpine-ulmer.ts.net:8448/mcp
   grafana-homelab:
     name: grafana-homelab
     transport: http
@@ -10693,6 +10717,7 @@ mcp_target_servers:
   claude:
   - answeroverflow
   - atlassian
+  - gmail
   - grafana-homelab
   - grafana-monitor
   - linear
@@ -10703,6 +10728,7 @@ mcp_target_servers:
   codex:
   - answeroverflow
   - atlassian
+  - gmail
   - grafana-homelab
   - grafana-monitor
   - linear
