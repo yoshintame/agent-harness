@@ -91,6 +91,13 @@
       "mcp__grafana-homelab__list_loki_label_values",
       "mcp__grafana-homelab__query_loki_stats",
       "mcp__grafana-homelab__query_loki_logs",
+      "mcp__gmail__search_gmail_messages",
+      "mcp__gmail__get_gmail_message_content",
+      "mcp__gmail__get_gmail_messages_content_batch",
+      "mcp__gmail__get_gmail_attachment_content",
+      "mcp__gmail__get_gmail_thread_content",
+      "mcp__gmail__get_gmail_threads_content_batch",
+      "mcp__gmail__list_gmail_labels",
       "Read(~/**)"
     ],
     "deny": [
@@ -119,7 +126,12 @@
       "Bash(rsync:*)",
       "Bash(git push:*)",
       "Bash(gh gist:*)",
-      "Bash(gh auth:*)"
+      "Bash(gh auth:*)",
+      "mcp__gmail__start_google_auth",
+      "mcp__gmail__draft_gmail_message",
+      "mcp__gmail__manage_gmail_label",
+      "mcp__gmail__modify_gmail_message_labels",
+      "mcp__gmail__batch_modify_gmail_message_labels"
     ],
     "defaultMode": "auto",
     "additionalDirectories": [
