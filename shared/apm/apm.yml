@@ -37,6 +37,10 @@ dependencies:
     url: https://lasthaze-homelab.alpine-ulmer.ts.net:8445/mcp
     headers:
       X-Grafana-Service-Account-Token: ${HOMELAB_GRAFANA_SERVICE_ACCOUNT_TOKEN}
+  - name: gmail
+    registry: false
+    transport: http
+    url: https://lasthaze-homelab.alpine-ulmer.ts.net:8448/mcp
   - name: metabase
     registry: false
     transport: http
