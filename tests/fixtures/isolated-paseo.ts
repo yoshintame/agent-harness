@@ -56,10 +56,10 @@ export function removeLayout(layout: IsolatedLayout): void {
   rmSync(layout.root, { recursive: true, force: true })
 }
 
-export async function startIsolatedPaseo(layout: IsolatedLayout): Promise<IsolatedPaseo> {
+export async function startIsolatedPaseo(layout: IsolatedLayout, webUiDistDir: string | null = null): Promise<IsolatedPaseo> {
   const port = await reservedFreePort()
   const listen = `127.0.0.1:${port}`
-  writeConfig({ paseoHome: layout.paseoHome, listen })
+  writeConfig({ paseoHome: layout.paseoHome, listen, webUiDistDir })
   const env = isolatedEnv({ layout, listen })
   const logFile = join(layout.root, 'daemon.log')
   const daemon = spawn(HELPER, ['--disable-warning=DEP0040', RUNNER, 'node-script', CLI_ENTRYPOINT, 'daemon', 'run', '--home', layout.paseoHome], {
@@ -118,12 +118,16 @@ function isolatedEnv({ layout, listen }: IsolatedEnvInput): NodeJS.ProcessEnv {
   }
 }
 
-function writeConfig({ paseoHome, listen }: { paseoHome: string; listen: string }): void {
+function writeConfig({ paseoHome, listen, webUiDistDir }: { paseoHome: string; listen: string; webUiDistDir: string | null }): void {
   const providers = Object.fromEntries(BUILTIN_PROVIDERS.map((provider) => [provider, { enabled: false }]))
   const config = {
     version: 1,
     daemon: { listen, relay: { enabled: false } },
-    features: { dictation: { enabled: false }, voiceMode: { enabled: false }, webUi: { enabled: false } },
+    features: {
+      dictation: { enabled: false },
+      voiceMode: { enabled: false },
+      webUi: webUiDistDir === null ? { enabled: false } : { enabled: true, distDir: webUiDistDir },
+    },
     agents: { providers },
   }
   writeFileSync(join(paseoHome, 'config.json'), JSON.stringify(config, null, 2))

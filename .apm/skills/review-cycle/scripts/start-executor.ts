@@ -87,7 +87,6 @@ export function startExecutor({ session, launch, prompt, lockDir, ownWorkspaceId
       },
       env: CHILD_ENV,
       ...(launch.title ? { title: launch.title } : {}),
-      ...(callerAgentId ? { parent: callerAgentId } : {}),
       prompt,
     })
 

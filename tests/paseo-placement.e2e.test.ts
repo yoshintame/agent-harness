@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 
 import { AgentRole } from '../.apm/skills/review-cycle/scripts/agent-role'
 import { withPaseoWorkspace } from '../.apm/skills/review-cycle/scripts/paseo-workspace'
+import { classifyRun } from '../.apm/skills/review-cycle/scripts/run-reviewer'
 import { openReviewPool, tryLockFile } from '../.apm/skills/review-cycle/scripts/review-slot'
 import { checkPreconditions, createLayout, type IsolatedLayout, type IsolatedPaseo, PASEO_CLI, removeLayout, startIsolatedPaseo } from './fixtures/isolated-paseo'
 
@@ -47,7 +48,7 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
     layout = createLayout()
     paseo = await startIsolatedPaseo(layout)
     repo = makeRepo('repo')
-    for (const name of ['baseline', 'fresh', 'hidden', 'failing', 'racing', 'interrupted']) trees[name] = addWorktree(repo, name)
+    for (const name of ['baseline', 'fresh', 'hidden', 'failing', 'racing', 'interrupted', 'visible', 'external']) trees[name] = addWorktree(repo, name)
     const added = await paseo.client.addProject(repo)
     if (added.project === null) throw new Error(`cannot add the synthetic project: ${added.error}`)
     projectId = added.project.projectId
@@ -201,6 +202,132 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
     expect([run.code, run.stderr]).toEqual([1, 'executor start interrupted by SIGTERM\n'])
     expect(after).toEqual(before)
   }, 60_000)
+
+  describe('executors and reviewers are hidden subagents of the orchestrator', () => {
+    const PARENT_LABEL = 'paseo.parent-agent-id'
+    let visibleWorkspace: string
+    let orchestrator: string
+
+    beforeAll(async () => {
+      const workspace = await paseo.api.workspaces.create({ source: { kind: 'directory', path: trees.visible as string, projectId } })
+      visibleWorkspace = workspace.id
+      const agent = await paseo.api.workspaces
+        .ref(workspace.id)
+        .agents.create({ config: { provider: MOCK_PROVIDER, modeId: 'load-test' }, title: 'e2e orchestrator', prompt: 'synthetic orchestrator brief' })
+      orchestrator = agent.id
+    }, 60_000)
+
+    const caller = () => ({ PASEO_AGENT_ID: orchestrator, PASEO_WORKSPACE_ID: visibleWorkspace })
+
+    test('an executor and a reviewer on the visible workspace of the orchestrator are background children there and leave it visible', async () => {
+      const before = await snapshot()
+
+      const executor = await runExecutor({ worktree: trees.visible as string, env: caller() })
+      const reviewer = await reviewUnder({ worktree: trees.visible as string, callerAgentId: orchestrator, ownWorkspaceId: visibleWorkspace })
+      const after = await snapshot()
+
+      expect(executor.code).toBe(0)
+      expect(after).toEqual(before)
+      expect(after.visible).toContain(visibleWorkspace)
+      for (const id of [executor.started?.agentId as string, reviewer.agentId]) {
+        expect(await agentFacts(id)).toEqual({ background: true, parent: orchestrator, cwd: trees.visible as string, workspaceId: visibleWorkspace, projectId })
+      }
+      expect(reviewer.failedAttempt).toContain('codex')
+      const listed = await listedAgents(false)
+      expect([listed.includes(orchestrator), listed.includes(executor.started?.agentId as string), listed.includes(reviewer.agentId)]).toEqual([true, false, false])
+      expect(await listedAgents(true)).toEqual(expect.arrayContaining([orchestrator, executor.started?.agentId, reviewer.agentId]))
+    }, 90_000)
+
+    test('on an external tree they get the hidden workspace of that tree and its cwd, not the cwd of the orchestrator in another tree', async () => {
+      const before = await snapshot()
+
+      const executor = await runExecutor({ worktree: trees.external as string, env: caller() })
+      const reviewer = await reviewUnder({ worktree: trees.external as string, callerAgentId: orchestrator, ownWorkspaceId: visibleWorkspace })
+      const after = await snapshot()
+      const created = after.all.filter(({ id }) => !before.all.some((row) => row.id === id))
+
+      expect(created).toEqual([{ id: executor.started?.workspaceId as string, projectId, cwd: trees.external as string, background: true }])
+      expect(after.visible).toEqual(before.visible)
+      for (const id of [executor.started?.agentId as string, reviewer.agentId]) {
+        expect(await agentFacts(id)).toEqual({ background: true, parent: orchestrator, cwd: trees.external as string, workspaceId: created[0]?.id, projectId })
+      }
+      report('hidden subagents on an external tree', before, after)
+    }, 90_000)
+
+    test('without a caller or with a stale one the executor starts standalone and still hidden', async () => {
+      const alone = await runExecutor({ worktree: trees.external as string })
+      const stale = await runExecutor({ worktree: trees.external as string, env: { PASEO_AGENT_ID: 'agent-stale' } })
+
+      for (const run of [alone, stale]) {
+        expect(run.code).toBe(0)
+        expect(await agentFacts(run.started?.agentId as string)).toEqual({ background: true, parent: null, cwd: trees.external as string, workspaceId: run.started?.workspaceId, projectId })
+      }
+    }, 60_000)
+
+    test('a hidden executor is worked by its id: it finishes with a report, takes a queued follow-up, and a reviewer result is classified by id', async () => {
+      const executor = await runExecutor({ worktree: trees.visible as string, env: caller() })
+      const agentId = executor.started?.agentId as string
+
+      const waited = paseoCli(['wait', agentId, '--json'])
+      const reply = paseoCli(['logs', agentId, '--filter', 'assistant_message', '--tail', '1', '--json'])
+      const continued = paseoCli(['send', agentId, '--behavior', 'queue', '--no-wait', 'synthetic follow-up'])
+      const reviewer = await reviewUnder({ worktree: trees.visible as string, callerAgentId: orchestrator, ownWorkspaceId: visibleWorkspace })
+      const outcome = classifyRun(await paseo.api.agents.ref(reviewer.agentId).waitForFinish(60_000))
+
+      expect([waited.exitCode, reply.exitCode, continued.exitCode]).toEqual([0, 0, 0])
+      expect(reply.stdout.toString().length).toBeGreaterThan(2)
+      expect(outcome).toMatchObject({ kind: 'rejected', reason: expect.stringContaining('report has no "СТАТУС: …" line') })
+      expect(await agentFacts(agentId)).toMatchObject({ background: true, parent: orchestrator })
+    }, 120_000)
+
+    async function reviewUnder({ worktree, callerAgentId, ownWorkspaceId }: { worktree: string; callerAgentId: string; ownWorkspaceId: string }) {
+      const input = {
+        session: { api: paseo.api },
+        worktree,
+        projectId: null,
+        ownWorkspaceId,
+        callerAgentId,
+        lockDir: openReviewPool({ env: { HEAVY_DIR: layout.heavy }, uid: userInfo().uid }),
+        deadline: Date.now() + 60_000,
+        role: AgentRole.Reviewer,
+      }
+
+      return withPaseoWorkspace(input, async ({ createAgent }) => {
+        const failedAttempt = await createAgent({ config: { provider: 'codex/gpt-6.2-sol', modeId: 'auto' }, env: { AGENT_HARNESS_CHILD: '1' }, prompt: 'synthetic review brief' }).then(
+          () => 'started',
+          (error: Error) => error.message,
+        )
+        const agent = await createAgent({
+          config: { provider: MOCK_PROVIDER, modeId: 'load-test' },
+          env: { AGENT_HARNESS_CHILD: '1' },
+          title: 'e2e reviewer',
+          prompt: 'synthetic review brief',
+        })
+
+        return { agentId: agent.id, failedAttempt }
+      })
+    }
+
+    async function agentFacts(agentId: string) {
+      const found = await paseo.client.fetchAgent(agentId)
+      const agent = found?.agent as { background?: boolean; labels?: Record<string, string>; cwd: string; workspaceId?: string | null } | undefined
+      const workspace = (await listWorkspaces(true)).find(({ id }) => id === agent?.workspaceId)
+
+      return {
+        background: agent?.background === true,
+        parent: agent?.labels?.[PARENT_LABEL] ?? null,
+        cwd: agent?.cwd,
+        workspaceId: agent?.workspaceId,
+        projectId: workspace?.projectId,
+      }
+    }
+
+    async function listedAgents(includeBackground: boolean): Promise<string[]> {
+      const page = await paseo.api.agents.list({ includeBackground, filter: { includeBackground }, page: { limit: 200 } })
+
+      return page.entries.map(({ agent }) => agent.id)
+    }
+  })
 
   test('a repository without a Paseo project is refused with exit 5 and nothing is created', async () => {
     const unknownRepo = makeRepo('unknown')

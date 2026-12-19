@@ -338,6 +338,25 @@ describe('withPaseoWorkspace', () => {
     expect([fake.workspaceCreates.length, fake.placedIn, fake.archivedWorkspaces]).toEqual([1, ['wks_created_1', 'wks_created_1'], []])
   })
 
+  test('every reviewer attempt, fallbacks included, is a background agent under the confirmed caller', async () => {
+    const fake = fakeRepo({ workspaces: [workspaceAt(worktreeDir, 'wks_orchestrator')], agentErrors: [new Error('spawn codex ENOENT')] })
+
+    await startReviewers(fake, orchestrator, 2)
+
+    expect(fake.agentCreates).toEqual([
+      { config: { provider: 'codex/x' }, background: true, parent: 'agent-orchestrator' },
+      { config: { provider: 'codex/x' }, background: true, parent: 'agent-orchestrator' },
+    ])
+  })
+
+  test('a reviewer without a confirmed caller is still a background agent and names no parent', async () => {
+    const fake = fakeRepo({ workspaces: [workspaceAt(worktreeDir)] })
+
+    await startReviewers(fake, standalone)
+
+    expect(fake.agentCreates).toEqual([{ config: { provider: 'codex/x' }, background: true }])
+  })
+
   test('when no reviewer starts, the workspace this review created is archived', async () => {
     const fake = fakeRepo({
       workspaces: [workspaceAt(repo, 'wks_orchestrator')],

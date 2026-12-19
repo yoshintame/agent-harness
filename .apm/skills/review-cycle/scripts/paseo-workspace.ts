@@ -67,7 +67,9 @@ export async function withPaseoWorkspace<T>(input: WithPaseoWorkspaceInput, use:
     const placed = await state.placing
     controller.signal.throwIfAborted()
     if (Date.now() >= input.deadline) throw new PlacementTimeUp(input.role)
-    const agent = await input.session.api.workspaces.ref(placed.workspace).agents.create(options)
+    const agent = await input.session.api.workspaces
+      .ref(placed.workspace)
+      .agents.create({ ...options, background: true, ...(input.callerAgentId ? { parent: input.callerAgentId } : {}) })
     releaseLock(placed)
 
     return agent

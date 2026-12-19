@@ -57,8 +57,9 @@ describe('startExecutor', () => {
         config: { provider: 'codex/gpt-6.2-sol', modeId: 'auto-review', thinkingOptionId: 'high' },
         env: { AGENT_HARNESS_CHILD: '1' },
         title: 'executor',
-        parent: 'agent-orchestrator',
         prompt: 'brief',
+        background: true,
+        parent: 'agent-orchestrator',
       },
     ])
     expect(started).toEqual({ agentId: 'agent-1', status: 'running', provider: 'codex/gpt-6.2-sol', cwd: worktreeDir, title: 'executor', workspaceId: 'wks_hidden' })
@@ -70,7 +71,7 @@ describe('startExecutor', () => {
 
     await start(fake, codexLaunch({ provider: 'claude/claude-opus-5-5', mode: null, thinking: null, title: null }))
 
-    expect(fake.agentCreates).toEqual([{ config: { provider: 'claude/claude-opus-5-5' }, env: { AGENT_HARNESS_CHILD: '1' }, prompt: 'brief' }])
+    expect(fake.agentCreates).toEqual([{ config: { provider: 'claude/claude-opus-5-5' }, env: { AGENT_HARNESS_CHILD: '1' }, prompt: 'brief', background: true }])
     expect(fake.workspaceCreates).toEqual([{ source: { kind: 'directory', path: worktreeDir, projectId: 'prj_main' }, background: true }])
   })
 
