@@ -167,6 +167,20 @@ describe('resolveCallerAgentId', () => {
   })
 })
 
+test('an archived caller counts as stale and is dropped, also for readCaller', async () => {
+  const daemon = {
+    fetchAgent: async (id: string) => ({ agent: { id, archivedAt: id === 'agent-archived' ? '2026-12-19T05:44:26.997Z' : null } }),
+  } as unknown as Parameters<typeof resolveCallerAgentId>[0]['daemon']
+
+  expect(
+    await Promise.all([
+      resolveCallerAgentId({ daemon, agentId: 'agent-archived' }),
+      resolveCallerAgentId({ daemon, agentId: 'agent-live' }),
+      readCaller({ daemon, env: { PASEO_WORKSPACE_ID: 'wks_1', PASEO_AGENT_ID: 'agent-archived' } }),
+    ]),
+  ).toEqual([null, 'agent-live', { ownWorkspaceId: 'wks_1', callerAgentId: null }])
+})
+
 describe('readCaller', () => {
   test('both scripts read the current workspace and keep only a caller agent the daemon knows', async () => {
     const daemon = { fetchAgent: async (id: string) => (id === 'agent-1' ? { agent: { id } } : null) } as unknown as Parameters<typeof readCaller>[0]['daemon']

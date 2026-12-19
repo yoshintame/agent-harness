@@ -52,7 +52,7 @@ export async function resolveCallerAgentId({ daemon, agentId }: ResolveCallerAge
   if (!id) return null
   const found = await daemon.fetchAgent(id).catch(() => null)
 
-  return found?.agent.id === id ? id : null
+  return found?.agent.id === id && !found.agent.archivedAt ? id : null
 }
 
 export async function withPaseo<T>(clientName: string, use: (session: PaseoConnection) => Promise<T>): Promise<T> {

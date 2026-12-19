@@ -5,6 +5,7 @@ import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import { AgentRole } from '../.apm/skills/review-cycle/scripts/agent-role'
+import { readCaller } from '../.apm/skills/review-cycle/scripts/paseo-session'
 import { withPaseoWorkspace } from '../.apm/skills/review-cycle/scripts/paseo-workspace'
 import { classifyRun } from '../.apm/skills/review-cycle/scripts/run-reviewer'
 import { openReviewPool, tryLockFile } from '../.apm/skills/review-cycle/scripts/review-slot'
@@ -264,6 +265,27 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
       }
     }, 60_000)
 
+    test('an archived orchestrator counts as stale: the executor and the reviewer start standalone and hidden instead of failing', async () => {
+      const archived = await paseo.api.workspaces
+        .ref(visibleWorkspace)
+        .agents.create({ config: { provider: MOCK_PROVIDER, modeId: 'load-test' }, title: 'e2e archived orchestrator', prompt: 'synthetic orchestrator brief' })
+      await archived.waitForFinish(60_000)
+      await paseo.client.archiveAgent(archived.id)
+      const env = { PASEO_AGENT_ID: archived.id, PASEO_WORKSPACE_ID: visibleWorkspace }
+
+      const fetched = (await paseo.client.fetchAgent(archived.id))?.agent
+      const reviewerCaller = await readCaller({ daemon: paseo.client, env })
+      const executor = await runExecutor({ worktree: trees.visible as string, env })
+      const reviewer = await reviewUnder({ worktree: trees.visible as string, ...reviewerCaller, ownWorkspaceId: visibleWorkspace })
+
+      expect([fetched?.id, Boolean(fetched?.archivedAt)]).toEqual([archived.id, true])
+      expect(reviewerCaller).toEqual({ ownWorkspaceId: visibleWorkspace, callerAgentId: null })
+      expect([executor.code, executor.stderr]).toEqual([0, ''])
+      for (const id of [executor.started?.agentId as string, reviewer.agentId]) {
+        expect(await agentFacts(id)).toEqual({ background: true, parent: null, cwd: trees.visible as string, workspaceId: visibleWorkspace, projectId })
+      }
+    }, 90_000)
+
     test('a hidden executor is worked by its id: it finishes with a report, takes a queued follow-up, and a reviewer result is classified by id', async () => {
       const executor = await runExecutor({ worktree: trees.visible as string, env: caller() })
       const agentId = executor.started?.agentId as string
@@ -280,7 +302,7 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
       expect(await agentFacts(agentId)).toMatchObject({ background: true, parent: orchestrator })
     }, 120_000)
 
-    async function reviewUnder({ worktree, callerAgentId, ownWorkspaceId }: { worktree: string; callerAgentId: string; ownWorkspaceId: string }) {
+    async function reviewUnder({ worktree, callerAgentId, ownWorkspaceId }: { worktree: string; callerAgentId: string | null; ownWorkspaceId: string | null }) {
       const input = {
         session: { api: paseo.api },
         worktree,
