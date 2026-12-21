@@ -19,7 +19,7 @@ else
   if [ -z "$transcript" ] || [ ! -f "$transcript" ]; then
     cwd="$(printf '%s' "$input" | jq -r '.cwd // empty')"
     if [ -n "$cwd" ] && [ -n "$session_id" ]; then
-      transcript="$HOME/.claude/projects/$(printf '%s' "$cwd" | sed 's#[/.]#-#g')/$session_id.jsonl"
+      transcript="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$(printf '%s' "$cwd" | sed 's#[/.]#-#g')/$session_id.jsonl"
     fi
   fi
   if [ -n "$transcript" ] && [ -f "$transcript" ]; then
@@ -27,10 +27,20 @@ else
   fi
 fi
 
+self="$(readlink -f "$0" 2>/dev/null || realpath "$0" 2>/dev/null || printf '%s' "$0")"
+harness="$(cd "$(dirname "$self")/../.." 2>/dev/null && pwd || true)"
+scripts="$harness/.apm/skills/rename-session/scripts"
+[ -f "$scripts/session-namer.ts" ] || scripts="$HOME/.agents/skills/rename-session/scripts"
+
+bun="$(command -v bun 2>/dev/null || true)"
+for candidate in "$HOME/.local/share/mise/shims/bun" "$HOME/.bun/bin/bun"; do
+  if [ -z "$bun" ] && [ -x "$candidate" ]; then bun="$candidate"; fi
+done
+[ -n "$bun" ] || exit 0
+
 if [ -z "$last_title" ]; then
-  cat <<'EOF'
-<session-naming>У сессии ещё нет имени. Прежде чем отвечать по существу, выведи из этого промпта название и пометь сессию активной: вызови скил rename-session со статусом active (эквивалент /rename-session active). Один вызов, дальше работай как обычно.</session-naming>
-EOF
+  [ -n "$session_id" ] && [ -f "$scripts/session-namer.ts" ] || exit 0
+  printf '%s' "$input" | "$bun" "$scripts/session-namer.ts" prepare --spawn >/dev/null 2>&1 || true
   exit 0
 fi
 
@@ -39,14 +49,13 @@ case "$last_title" in
   *) exit 0 ;;
 esac
 
-rename_script="$HOME/.agents/skills/rename-session/scripts/append-custom-title.ts"
+rename_script="$scripts/append-custom-title.ts"
 [ -f "$rename_script" ] || exit 0
-command -v bun >/dev/null 2>&1 || exit 0
 
 if [ "$provider" = "codex" ]; then
-  env -u CLAUDE_CODE_SESSION_ID CODEX_THREAD_ID="$session_id" bun "$rename_script" --status active "${last_title#* }" >/dev/null 2>&1 || true
+  env -u CLAUDE_CODE_SESSION_ID CODEX_THREAD_ID="$session_id" "$bun" "$rename_script" --status active >/dev/null 2>&1 || true
 else
-  env -u CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID="$session_id" bun "$rename_script" --status active "${last_title#* }" >/dev/null 2>&1 || true
+  env -u CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID="$session_id" "$bun" "$rename_script" --status active >/dev/null 2>&1 || true
 fi
 
 exit 0
