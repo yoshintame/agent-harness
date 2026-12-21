@@ -9,12 +9,28 @@ import { readCaller } from '../.apm/skills/review-cycle/scripts/paseo-session'
 import { withPaseoWorkspace } from '../.apm/skills/review-cycle/scripts/paseo-workspace'
 import { classifyRun } from '../.apm/skills/review-cycle/scripts/run-reviewer'
 import { openReviewPool, tryLockFile } from '../.apm/skills/review-cycle/scripts/review-slot'
-import { checkPreconditions, createLayout, type IsolatedLayout, type IsolatedPaseo, PASEO_CLI, removeLayout, startIsolatedPaseo } from './fixtures/isolated-paseo'
+import {
+  checkPreconditions,
+  createLayout,
+  type IsolatedLayout,
+  type IsolatedPaseo,
+  PASEO_CLI,
+  type PaseoVersion,
+  removeLayout,
+  startIsolatedPaseo,
+} from './fixtures/isolated-paseo'
 
 const E2E = process.env.PASEO_PLACEMENT_E2E === '1'
 const START_EXECUTOR = resolve(import.meta.dir, '..', '.apm', 'skills', 'review-cycle', 'scripts', 'start-executor.ts')
 const MOCK_PROVIDER = 'mock/ten-second-stream'
 const SCRIPT_ENV_DENYLIST = /^(PASEO_|AGENT_HARNESS|HEAVY_DIR$|REVIEW_)/
+const SDK_PIN_HINT =
+  'update the @getpaseo/client pin in agent-harness to the daemon version (the versioned imports in the review-cycle scripts, PASEO_SDK_VERSION in paseo-session.ts, the dependency in package.json, then bun install for bun.lock) and cut a release'
+const VERSION_WARNINGS: Record<PaseoVersion, string> = {
+  '0.21.1': '',
+  '0.21.5': '',
+  '0.22.1': `warning: Paseo daemon 0.22.1 is newer than SDK 0.21.1 in paseo-session.ts, continuing; ${SDK_PIN_HINT}\n`,
+}
 
 interface WorkspaceRow {
   id: string
@@ -41,11 +57,14 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
   let paseo: IsolatedPaseo
   let repo: string
   let projectId: string
+  let daemonVersion: PaseoVersion
+  let versionWarning: string
   const trees: Record<string, string> = {}
   const leftovers: { pids: number[] | null } = { pids: null }
 
   beforeAll(async () => {
-    checkPreconditions()
+    daemonVersion = checkPreconditions()
+    versionWarning = VERSION_WARNINGS[daemonVersion]
     layout = createLayout()
     paseo = await startIsolatedPaseo(layout)
     repo = makeRepo('repo')
@@ -66,6 +85,7 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
 
     expect(paseo.listen).toMatch(/^127\.0\.0\.1:\d+$/)
     expect(paseo.serverId).toBe((await Bun.file(join(layout.paseoHome, 'server-id')).text()).trim())
+    expect(paseo.client.getLastServerInfoMessage()?.version).toBe(daemonVersion)
     expect(config.daemon).toEqual({ listen: paseo.listen, relay: { enabled: false } })
     expect((await snapshot()).projects).toEqual([{ id: projectId, root: repo }])
   })
@@ -200,7 +220,7 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
     const after = await snapshot()
 
     expect(held).not.toBeNull()
-    expect([run.code, run.stderr]).toEqual([1, 'executor start interrupted by SIGTERM\n'])
+    expect([run.code, run.stderr]).toEqual([1, `${versionWarning}executor start interrupted by SIGTERM\n`])
     expect(after).toEqual(before)
   }, 60_000)
 
@@ -280,7 +300,7 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
 
       expect([fetched?.id, Boolean(fetched?.archivedAt)]).toEqual([archived.id, true])
       expect(reviewerCaller).toEqual({ ownWorkspaceId: visibleWorkspace, callerAgentId: null })
-      expect([executor.code, executor.stderr]).toEqual([0, ''])
+      expect([executor.code, executor.stderr]).toEqual([0, versionWarning])
       for (const id of [executor.started?.agentId as string, reviewer.agentId]) {
         expect(await agentFacts(id)).toEqual({ background: true, parent: null, cwd: trees.visible as string, workspaceId: visibleWorkspace, projectId })
       }

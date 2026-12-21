@@ -12,7 +12,8 @@ const HELPER = `${APP}/Frameworks/Paseo Helper (Plugin).app/Contents/MacOS/Paseo
 const RUNNER = `${APP}/Resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js`
 const CLI_ENTRYPOINT = `${APP}/Resources/app.asar/node_modules/@getpaseo/cli/dist/index.js`
 export const PASEO_CLI = `${APP}/Resources/bin/paseo`
-const PASEO_VERSIONS = ['0.21.1', '0.21.5']
+export const PASEO_VERSIONS = ['0.21.1', '0.21.5', '0.22.1'] as const
+export type PaseoVersion = (typeof PASEO_VERSIONS)[number]
 const RESERVED_PORTS = { first: 20_000, count: 12_000 }
 const READY_TIMEOUT_MS = 60_000
 const STOP_TIMEOUT_MS = 15_000
@@ -37,10 +38,13 @@ export interface IsolatedPaseo {
   stop: () => Promise<number[]>
 }
 
-export function checkPreconditions(): void {
+export function checkPreconditions(): PaseoVersion {
   const version = commandOutput(PASEO_CLI, ['--version'])
-  if (!PASEO_VERSIONS.includes(version)) throw new Error(`e2e needs Paseo ${PASEO_VERSIONS.join(' or ')} at ${PASEO_CLI}, found ${version || 'none'}`)
+  const known = PASEO_VERSIONS.find((candidate) => candidate === version)
+  if (known === undefined) throw new Error(`e2e needs Paseo ${PASEO_VERSIONS.join(' or ')} at ${PASEO_CLI}, found ${version || 'none'}`)
   if (!existsSync(HELPER)) throw new Error(`e2e needs the Paseo helper at ${HELPER}`)
+
+  return known
 }
 
 export function createLayout(): IsolatedLayout {
