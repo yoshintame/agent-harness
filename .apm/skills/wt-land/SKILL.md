@@ -20,7 +20,18 @@ Run this only when the user explicitly asked to merge or land a branch — never
   git -C <worktree> --no-optional-locks status --porcelain
   ```
 
-  Another SHA or uncommitted work: stop and ask.
+  After an asked-for `git sp` of the branch the tip differs only by signatures. Accept it only if this prints nothing:
+
+  ```
+  diff <(git -C <primary> log --reverse --format='%T %s' <base>..<branch>) <(git -C <primary> log --reverse --format='%T %s' <base>..<reviewed-sha>)
+  ```
+
+  Another SHA, a non-empty diff or uncommitted work: stop and ask.
+- Branch published (`<remote>/<branch>` exists): after the fetch below, `git -C <primary> log --oneline <branch>..<remote>/<branch>` must be empty. Commits only on the remote: stop and ask.
+
+## Does this land deploy
+
+It does when `git -C <primary> rev-parse --git-path hooks/post-merge` names an executable hook that deploys, when the primary is a served or deployed checkout, or when something watches the local default branch. If unsure, assume it deploys. In a deploying primary every fast-forward, merge or `git switch` of the default branch is a deployment: none of them runs before the user confirms the candidate below.
 
 ## Check the default branch before landing
 
@@ -31,14 +42,17 @@ git -C <primary> fetch
 git -C <primary> log --format='%h %an %ad %s' --date=short @{u}..<default>
 ```
 
-- Empty and the default branch is behind its upstream: `git -C <primary> merge --ff-only @{u}` first, so the land sits on the current remote tip.
+- A failed fetch is a blocker: report it, never fall back to the stale `@{u}`.
+- No remote (`git -C <primary> remote` empty): nothing to fetch, skip this check.
+- A remote, but the default branch has no upstream (`'<default>@{u}'` fails): fetch and run the check against `<remote>/<default>`. Skip it only if the fetch succeeded and that ref does not exist, and say so.
 - Non-empty: these commits are not from the branch you are landing. List them to the user and ask whether they ship with this land, wait in a separate branch, or get dropped. Land only after the answer.
-- No remote (`git -C <primary> remote` empty): skip the fetch and this check.
-- A remote, but the default branch has no upstream (`'<default>@{u}'` fails): fetch and run the same check against `<remote>/<default>` instead of `@{u}`. Skip it only if that ref does not exist, and say so.
+- Empty and the default branch is behind: `git -C <primary> merge --ff-only <upstream>` (`@{u}` or `<remote>/<default>`) first, so the land sits on the current remote tip. In a deploying primary that fast-forward deploys too: it goes into the candidate.
 
-## When the merge itself deploys
+## Candidate for a deploying land
 
-A `post-merge` hook, a primary that is a served or deployed checkout, or a merge into a branch that a pipeline watches turns `wt land` into a deployment. Before landing there, name the candidate and get the user's confirmation for it: the default branch SHA, the branch SHA, and the merged tree from `git -C <primary> merge-tree --write-tree <default> <branch>`. The merge commit's SHA does not exist yet; if the build embeds the SHA, a tag or `git describe`, say that the release is fixed only by the merge itself, and report the merge SHA after it.
+- Name it and get one confirmation before the fast-forward or merge: the ff target SHA with `git -C <primary> log --oneline <default>..<target>` (none without an ff), the branch SHA, and the tree `git -C <primary> merge-tree --write-tree <target> <branch>`. Say that a hook deploys before the merged tree is tested.
+- Do not land there, stop and ask instead, when `merge-tree` exits 1 (conflict: no tree to confirm), `git -C <primary> --no-optional-locks status --porcelain` is not empty, or the build embeds the SHA, a tag or `git describe` (the merge SHA exists only after the deploying merge).
+- Right before each step re-run `rev-parse` of the target, the default branch and the branch, and `merge-tree`. Any value differs from the confirmed one: stop and confirm again.
 
 ## Land
 
@@ -47,11 +61,13 @@ A `post-merge` hook, a primary that is a served or deployed checkout, or a merge
 - Use `wt land`, not `wt merge`: worktrunk's `wt merge` default is squash + rebase + ff, which flattens the branch into the default branch.
 - Resolve conflicts **in the primary worktree, inside that merge**. Run the project's typecheck + tests on the merged tree, then commit. If it doesn't build: `git merge --abort` — the default branch never lands broken.
 - Do NOT pre-merge the default branch into the feature branch first, and don't reach for `git rerere` or a temp worktree. Those only look necessary when the default branch isn't parked in the primary — fix the layout (below) instead.
-- Don't push, open or merge a PR, or tag: landing is local, publishing is a separate ask. If a push of the default branch deploys, recap the merge SHA and its `^{tree}` as the candidate for the user to confirm.
+- Don't push, open or merge a PR, or tag: landing is local, publishing is a separate ask. If a push of the default branch deploys, recap the merge SHA and its `^{tree}` as the candidate. `git sp` re-signs the merge, so only the tree carries over; a build that embeds the SHA needs the user's decision first.
 
 ## Clean up after landing (default)
 
 - Skip this entire section if the user passed `keep`. Then just tell them the worktree and branch stay.
+- Only the worktree's owner cleans up: its Paseo workspace, or without Paseo the session that created or took it over. Otherwise act as `keep` and tell the owner or the user.
+- Re-check right before removing: the branch tip still equals the landed `<merge>^2`, `git -C <worktree> --no-optional-locks status --porcelain` is empty, and `git -C <worktree> status --porcelain --ignored` lists only rebuildable artifacts. `-f` deletes ignored files too: anything else there, such as `.env` or local data, stays until the user decides.
 - Only clean up once the merge commit exists and the merged tree passed typecheck + tests. Never remove anything after `git merge --abort`, mid-conflict, or a failed build — the point of landing is a clean default branch, and a half-landed branch's worktree must survive for the retry.
 - From the primary (default-branch) worktree, remove the branch's worktree and its now-merged branch in one step:
   ```
@@ -73,4 +89,4 @@ Git allows a branch in one worktree only, so the default branch exists in exactl
 
 Symptom: the default branch is checked out nowhere, or the primary sits on a feature branch — `wt switch <default>` refuses (`there's a worktree at the expected path …`), `git worktree list` confirms. While it's homeless, `wt land` and `git worktree add <tmp> <default>` both misfire — the trap that tempts the back-merge / temp-worktree workarounds.
 
-Fix: park the primary back on the default branch. Uncommitted work there is not yours to commit or stash: list it (`git -C <primary> --no-optional-locks status --porcelain`) and ask the user how to move it. Then move that branch into its own worktree and `git switch <default>` in the primary. Only then land. worktrunk resolves the default branch from `git config worktrunk.default-branch`.
+Fix: park the primary back on the default branch. Uncommitted work there is not yours to commit or stash: list it (`git -C <primary> --no-optional-locks status --porcelain`) and ask the user how to move it. Then move that branch into its own worktree and `git switch <default>` in the primary; in a deploying primary that switch deploys and needs a confirmed candidate first. Only then land. worktrunk resolves the default branch from `git config worktrunk.default-branch`.
