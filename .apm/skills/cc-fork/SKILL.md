@@ -1,26 +1,16 @@
 ---
 name: cc-fork
-description: Lossless fork of the current session from a specific message.
+description: Fork a Claude Code or Codex session through a user message.
 ---
 
-The user's argument is the pasted text of the message they want to fork from. The fork includes that message and everything before it.
-
-Run `cc-fork` with `dangerouslyDisableSandbox: true` — writes to `~/.claude/projects/` which the sandbox denies:
+Pass a quote from the target user message. Shell-quote it as literal text.
 
 ```bash
-cc-fork "$CLAUDE_CODE_SESSION_ID" --match-text "<user's pasted text>" -t "<current session title> (fork)"
+cc-fork --match-text '<quoted user message>'
 ```
 
-Read the current title from the JSONL `custom-title` entry, or fall back to asking the user.
+Pass `-t` to name the fork. When both provider session variables are set, unset the other provider's variable for this invocation. Text matching takes the first matching earlier user message in the current session and skips the latest user message, which may contain the fork request and quote. In Claude Code, `-m <message-uuid>` selects an exact message.
 
-No-match fallback: `cc-fork` uses fzf for interactive picking, which won't work here. Parse the JSONL yourself to list user messages with their UUIDs, let the user pick, then pass `-m <uuid>` instead of `--match-text`.
+Codex supports a single plain-text user message at the fork boundary. The fork stops before the selected turn, then adds the full original text to the new thread's model context. The message may be hidden in the UI.
 
-Unset `$CLAUDE_CODE_SESSION_ID` means the session runs outside the Claude Code SDK process — ask the user for the session ID.
-
-Paseo import failure is non-fatal; `cc-fork` still prints the forked session ID on stdout.
-
-## Workspace targeting
-
-`paseo import` has no `--workspace` flag — it auto-resolves by cwd. When multiple workspaces share the same cwd, the fork may land in the wrong one. After import, check `$PASEO_WORKSPACE_ID` (set in workspace terminals) or ask the user for the target workspace name, then find its ID via `paseo workspace ls --json`. If the agent landed in the wrong workspace, tell the user — Paseo has no agent-move API, so they must delete the misplaced agent and manually re-import from the Paseo UI where workspace context is available.
-
-After reporting the result, tell the user to rewind this session in Paseo ("Rewind to this message" on their last pre-fork message) to remove the fork operation from the original.
+Use `--no-paseo` to skip import or `--workspace <id>` to choose the workspace. By default import uses `PASEO_WORKSPACE_ID` or the workspace of `PASEO_AGENT_ID`. The CLI skips import when it cannot identify a workspace. If import fails, report the fork ID printed on stdout and reuse that fork for any later import.

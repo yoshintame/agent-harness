@@ -3,13 +3,30 @@ import { forkSession } from "@anthropic-ai/claude-agent-sdk"
 import { readdirSync, readFileSync, existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { createInterface } from "node:readline"
+import { Readable } from "node:stream"
 import { defineCommand, runMain } from "citty"
+import { Provider } from "../../../../paseo/plugins/session-opener/shared/contracts.ts"
 
 const SELF = "cc-fork"
 const PROJECTS = join(homedir(), ".claude", "projects")
+const CODEX_TIMEOUT_MS = 15000
+const IMPORT_TIMEOUT_MS = 10000
+
+function warn(msg: string) {
+  process.stderr.write(`${SELF}: ${msg}\n`)
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function normalized(text: string): string {
+  return text.replace(/\s+/g, " ").trim()
+}
 
 function die(msg: string): never {
-  process.stderr.write(`${SELF}: ${msg}\n`)
+  warn(msg)
   process.exit(1)
 }
 
@@ -58,7 +75,7 @@ function extractUserTurns(jsonlPath: string): UserTurn[] {
     if (!line.trim()) continue
     try {
       const entry = JSON.parse(line)
-      if (entry.type !== "user" || entry.isSidechain) continue
+      if (entry.type !== "user" || !entry.uuid || entry.isSidechain || entry.isMeta) continue
 
       let text = ""
       const msg = entry.message
@@ -73,7 +90,7 @@ function extractUserTurns(jsonlPath: string): UserTurn[] {
         }
       }
 
-      text = text.replace(/\s+/g, " ").trim()
+      text = normalized(text)
       if (!text) continue
 
       turns.push({ uuid: entry.uuid, timestamp: entry.timestamp, text, index: idx++ })
@@ -87,10 +104,6 @@ function formatTime(iso: string): string {
   const d = new Date(iso)
   const p = (n: number) => String(n).padStart(2, "0")
   return `${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
-function currentSessionId(): string | null {
-  return process.env.CLAUDE_CODE_SESSION_ID ?? null
 }
 
 async function pickMessage(turns: UserTurn[]): Promise<string> {
@@ -117,61 +130,175 @@ async function pickMessage(turns: UserTurn[]): Promise<string> {
   return uuid
 }
 
-async function paseoImport(sessionId: string, cwd: string, title?: string): Promise<string | null> {
-  try {
-    const proc = Bun.spawn(["paseo", "import", sessionId, "--provider", "claude", "--cwd", cwd, "--json"], {
-      stdout: "pipe",
-      stderr: "pipe",
-    })
+type ForkArgs = {
+  message?: string
+  needle?: string
+  title?: string
+  current: boolean
+}
 
-    const out = await new Response(proc.stdout).text()
-    const code = await proc.exited
+type Fork = { id: string; cwd: string | null }
 
-    if (code !== 0) {
-      const err = await new Response(proc.stderr).text()
-      process.stderr.write(`${SELF}: paseo import failed: ${err.trim()}\n`)
-      return null
-    }
+async function forkClaude(sessionId: string, { message, needle, title, current }: ForkArgs): Promise<Fork> {
+  const found = findSession(sessionId)
+  if (!found) throw new Error(`Claude session ${sessionId} not found in ${PROJECTS}`)
 
-    let agentId: string | null = null
+  const jsonlPath = found.path
+  if (!message && needle) {
+    const turns = extractUserTurns(jsonlPath)
+    const match = (current ? turns.slice(0, -1) : turns).find((turn) => turn.text.includes(needle))
+    if (!match) throw new Error("no earlier Claude user message matches --match-text")
+    message = match.uuid
+    warn(`matched Claude message ${message} (${formatTime(match.timestamp)})`)
+  }
+
+  if (!message) {
+    const turns = extractUserTurns(jsonlPath)
+    if (turns.length === 0) throw new Error("session has no user messages")
+    message = await pickMessage(turns)
+  }
+
+  const cwd = extractCwd(jsonlPath)
+  const result = await forkSession(sessionId, { upToMessageId: message, ...(title ? { title } : {}) })
+  return { id: result.sessionId, cwd }
+}
+
+type CodexInput = { type: string; text?: string; text_elements?: unknown[] }
+type CodexTurn = { id: string; status: string; items: { type: string; content: CodexInput[] }[] }
+type CodexThread = { id: string; cwd: string; name: string | null; turns: CodexTurn[] }
+
+async function forkCodex(threadId: string, { message, needle, title }: ForkArgs): Promise<Fork> {
+  if (message || !needle) throw new Error("Codex requires --match-text for a plain-text user message")
+
+  const server = Bun.spawn(["codex", "app-server", "--listen", "stdio://"], {
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "inherit",
+  })
+  const output = createInterface({ input: Readable.from(server.stdout), crlfDelay: Infinity })
+  const lines = output[Symbol.asyncIterator]()
+  let requestId = 0
+
+  async function request<T>(method: string, params: object): Promise<T> {
+    const id = ++requestId
+    const timeout = setTimeout(() => server.kill("SIGKILL"), CODEX_TIMEOUT_MS)
     try {
-      const data = JSON.parse(out)
-      agentId = data.id ?? data.agentId ?? null
-    } catch {
-      const match = out.match(/[a-f0-9-]{36}/)
-      agentId = match?.[0] ?? null
+      server.stdin.write(JSON.stringify({ id, method, params }) + "\n")
+      server.stdin.flush()
+      for (;;) {
+        const line = await lines.next()
+        if (line.done) throw new Error("app-server closed or timed out before replying")
+        const reply = JSON.parse(line.value)
+        if (reply.id !== id || reply.method) continue
+        if (reply.error) throw new Error(reply.error.message)
+        return reply.result
+      }
+    } catch (error) {
+      throw new Error(`${method}: ${errorText(error)}`)
+    } finally {
+      clearTimeout(timeout)
     }
+  }
 
-    if (agentId && title) {
-      const rename = Bun.spawn(["paseo", "agent", "update", agentId, "--name", title], {
-        stdout: "pipe",
-        stderr: "pipe",
+  let forked: Fork | undefined
+  try {
+    await request("initialize", {
+      clientInfo: { name: SELF, version: "0.1.0" },
+      capabilities: { experimentalApi: true, requestAttestation: false },
+    })
+    server.stdin.write(JSON.stringify({ method: "initialized" }) + "\n")
+    const { thread } = await request<{ thread: CodexThread }>("thread/read", { threadId, includeTurns: true })
+
+    const turns = thread.turns
+      .map((turn) => ({ turn, users: turn.items.filter((item) => item.type === "userMessage") }))
+      .filter(({ users }) => users.length > 0)
+    const selected = turns.slice(0, -1).find(({ turn, users }) =>
+      turn.status !== "inProgress" && users.some((item) => {
+        const text = item.content.filter((part) => part.type === "text").map((part) => part.text).join(" ")
+        return normalized(text).includes(needle)
       })
-      await rename.exited
+    )
+    if (!selected) throw new Error("no earlier Codex user message matches --match-text")
+    const { turn, users: [user, ...otherUsers] } = selected
+    const [input] = user?.content ?? []
+    if (!turn.id || !user || turn.items[0] !== user || otherUsers.length || user.content.length !== 1 ||
+        input?.type !== "text" || typeof input.text !== "string" || input.text_elements?.length) {
+      throw new Error(`Codex turn ${turn.id} must begin with a single plain-text user message without attachments or spans`)
     }
+    warn(`matched Codex turn ${turn.id}`)
 
-    return agentId
-  } catch {
-    return null
+    const { thread: created } = await request<{ thread: CodexThread }>("thread/fork", {
+      threadId, beforeTurnId: turn.id, deferGoalContinuation: true,
+    })
+    if (!created.id || created.id === threadId) throw new Error("app-server did not return a new Codex thread ID")
+    forked = { id: created.id, cwd: created.cwd || thread.cwd }
+    await request("thread/inject_items", {
+      threadId: forked.id,
+      items: [{ type: "message", role: "user", content: [{ type: "input_text", text: input.text }] }],
+    })
+    await request("thread/name/set", {
+      threadId: forked.id,
+      name: title || (thread.name ? `${thread.name} (fork)` : "Fork"),
+    }).catch((error) => warn(`could not name Codex fork ${created.id}: ${errorText(error)}`))
+  } catch (error) {
+    if (!forked) throw error
+    throw new Error(`Codex fork ${forked.id} exists but is incomplete: ${errorText(error)}`)
+  } finally {
+    server.stdin.end()
+    const timeout = setTimeout(() => server.kill("SIGKILL"), CODEX_TIMEOUT_MS)
+    try {
+      await server.exited
+    } finally {
+      clearTimeout(timeout)
+      output.close()
+    }
+  }
+  if (server.exitCode !== 0) throw new Error(`Codex fork ${forked.id} exists, but app-server exited with code ${server.exitCode}`)
+  return forked
+}
+
+async function paseoImport(provider: Provider, fork: Fork, workspace?: string) {
+  const explicitWorkspace = workspace?.trim() || process.env.PASEO_WORKSPACE_ID?.trim()
+  const sourceAgent = process.env.PASEO_AGENT_ID?.trim()
+  const { cwd, id: sessionId } = fork
+  if (!cwd || !existsSync(cwd)) {
+    warn("skipped Paseo import because the session cwd is unavailable")
+    return
+  }
+  if (!explicitWorkspace && !sourceAgent) {
+    warn("skipped Paseo import because the workspace is unknown (use --workspace)")
+    return
+  }
+
+  try {
+    const { withDaemonConnection } = await import("../../../../paseo/plugins/session-opener/server/daemon-import.ts")
+    await withDaemonConnection(async (daemon) => {
+      const workspaceId = explicitWorkspace || (sourceAgent && await daemon.workspaceIdForAgent(sourceAgent))
+      if (!workspaceId) throw new Error(`no workspace for Paseo agent ${sourceAgent}`)
+      const agent = await daemon.importSession({ provider, sessionId, cwd, workspaceId, timeoutMs: IMPORT_TIMEOUT_MS })
+      warn(`imported into Paseo workspace ${workspaceId} → ${agent.id}`)
+    })
+  } catch (error) {
+    warn(`Paseo import failed for fork ${sessionId}: ${errorText(error)}`)
   }
 }
 
 const main = defineCommand({
-  meta: { name: SELF, description: "Lossless fork of a Claude Code session from a specific message" },
+  meta: { name: SELF, description: "Fork a Claude or Codex session through a user message" },
   args: {
     session: {
       type: "positional",
-      description: "Session UUID to fork (default: current session via $CLAUDE_CODE_SESSION_ID)",
+      description: "Claude session UUID or the current Codex thread ID (default: current session)",
       required: false,
     },
     message: {
       type: "string",
       alias: "m",
-      description: "Message UUID to fork up to (inclusive). Omit for interactive picker.",
+      description: "Claude message UUID to fork through. Omit for interactive picker.",
     },
     "match-text": {
       type: "string",
-      description: "Find message by text substring match (first 80+ chars of user message). Resolves to UUID internally.",
+      description: "Find the first earlier user message containing this text",
     },
     title: {
       type: "string",
@@ -181,7 +308,7 @@ const main = defineCommand({
     resume: {
       type: "boolean",
       alias: "r",
-      description: "Print `claude --resume <id>` command instead of just the session ID",
+      description: "Print the provider resume command instead of the session ID",
       default: false,
     },
     workspace: {
@@ -189,67 +316,36 @@ const main = defineCommand({
       alias: "w",
       description: "Paseo workspace ID for import (default: auto-resolve from $PASEO_WORKSPACE_ID or source agent)",
     },
-    "no-paseo": {
+    paseo: {
       type: "boolean",
-      description: "Skip Paseo import",
-      default: false,
+      description: "Import into Paseo (use --no-paseo to skip)",
+      default: true,
     },
   },
   async run({ args }) {
-    const sessionId = args.session || currentSessionId()
-    if (!sessionId) die("no session ID — pass as argument or set $CLAUDE_CODE_SESSION_ID")
-
-    const found = findSession(sessionId)
-    if (!found) die(`session ${sessionId} not found in ${PROJECTS}`)
-
-    const { path: jsonlPath, projectDir } = found
-
-    let messageId = args.message as string | undefined
-
-    if (!messageId && args["match-text"]) {
-      const needle = (args["match-text"] as string).replace(/\s+/g, " ").trim()
-      if (!needle) die("--match-text is empty")
-      const turns = extractUserTurns(jsonlPath)
-      const match = turns.find((t) => t.text.includes(needle))
-      if (!match) die(`no user message matching: ${needle.slice(0, 80)}…`)
-      messageId = match.uuid
-      process.stderr.write(`${SELF}: matched message ${messageId} (${formatTime(match.timestamp)}): ${match.text.slice(0, 60)}…\n`)
+    const claudeId = process.env.CLAUDE_CODE_SESSION_ID
+    const codexId = process.env.CODEX_THREAD_ID
+    if (claudeId && codexId && (!args.session || (args.session === codexId && codexId === claudeId))) {
+      die("both session IDs are set; unset the other provider's variable or pass an unambiguous session ID")
     }
 
-    if (!messageId) {
-      const turns = extractUserTurns(jsonlPath)
-      if (turns.length === 0) die("session has no user messages")
-      messageId = await pickMessage(turns)
-    }
+    const sessionId = args.session || claudeId || codexId
+    if (!sessionId) die("no session ID; pass a Claude session ID or run inside Claude Code or Codex")
+    const provider = sessionId === codexId ? Provider.Codex : Provider.Claude
+    const needle = args["match-text"] === undefined ? undefined : normalized(args["match-text"])
+    if (!args.message && needle === "") die("--match-text is empty")
 
-    const forkOpts: { upToMessageId: string; title?: string } = { upToMessageId: messageId }
-    if (args.title) forkOpts.title = args.title as string
+    try {
+      const options = { message: args.message, needle, title: args.title, current: sessionId === claudeId }
+      const fork = provider === Provider.Codex ? await forkCodex(sessionId, options) : await forkClaude(sessionId, options)
+      warn(`forked → ${fork.id}`)
+      if (provider === Provider.Codex) warn("the selected message is in model context and may be hidden in the UI")
+      if (args.paseo) await paseoImport(provider, fork, args.workspace)
 
-    const result = await forkSession(sessionId, forkOpts)
-    const forkedId = result.sessionId
-
-    process.stderr.write(`${SELF}: forked → ${forkedId}\n`)
-
-    if (!args["no-paseo"]) {
-      const cwd = extractCwd(jsonlPath)
-
-      if (cwd && existsSync(cwd)) {
-        const forkTitle = args.title as string | undefined
-        const agentId = await paseoImport(forkedId, cwd, forkTitle)
-        if (agentId) {
-          process.stderr.write(`${SELF}: imported into Paseo → ${agentId}\n`)
-        } else {
-          process.stderr.write(`${SELF}: Paseo import failed, session still available via claude --resume ${forkedId}\n`)
-        }
-      } else {
-        process.stderr.write(`${SELF}: could not resolve cwd from session, skipping Paseo import\n`)
-      }
-    }
-
-    if (args.resume) {
-      process.stdout.write(`claude --resume ${forkedId}\n`)
-    } else {
-      process.stdout.write(`${forkedId}\n`)
+      const resume = provider === Provider.Codex ? "codex resume" : "claude --resume"
+      process.stdout.write(`${args.resume ? `${resume} ` : ""}${fork.id}\n`)
+    } catch (error) {
+      die(errorText(error))
     }
   },
 })

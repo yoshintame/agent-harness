@@ -70,7 +70,9 @@ export class DaemonUnreachableError extends Error {
   }
 }
 
-export async function withDaemonConnection<T>(use: (connection: DaemonConnection) => Promise<T>): Promise<T> {
+export async function withDaemonConnection<T>(use: (connection: DaemonConnection & {
+  workspaceIdForAgent(agentId: string): Promise<string | null>
+}) => Promise<T>): Promise<T> {
   const home = paseoHomeOf(process.env)
   const listen = await daemonListenOf(process.env)
   const url = `ws://${listen}/ws`
@@ -90,6 +92,10 @@ export async function withDaemonConnection<T>(use: (connection: DaemonConnection
 
   try {
     return await use({
+      workspaceIdForAgent: async (agentId) => {
+        const result = await Promise.race([daemon.fetchAgent(agentId), rejectAfter(CONNECT_TIMEOUT_MS)])
+        return result?.agent.workspaceId ?? null
+      },
       importSession: async ({ provider, sessionId, cwd, workspaceId, timeoutMs }) => {
         const agent = await Promise.race([daemon.importAgent({ provider, sessionId, cwd, workspaceId }), rejectAfter(timeoutMs, () => new ImportTimeoutError(timeoutMs))])
         return { id: agent.id, title: agent.title ?? null, createdAt: agent.createdAt }
