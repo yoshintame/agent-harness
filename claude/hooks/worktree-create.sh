@@ -39,43 +39,90 @@ git check-ref-format --branch "$worktree_name" >/dev/null 2>&1 || fail 1 "'$work
 common_dir="$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" \
   || fail 1 "cwd '$cwd' is not inside a git repository"
 
-marker_dir="$common_dir/claude-worktree-create"
-marker="$marker_dir/$(printf '%s' "$worktree_name" | git hash-object --stdin)"
+state_dir="$common_dir/claude-worktree-create"
+key="$(printf '%s' "$worktree_name" | git hash-object --stdin)"
+lock_file="$state_dir/$key.lock"
+intent="$state_dir/$key.pending"
+pending_name="claude-worktree-pending"
 
-find_worktree() {
-  git -C "$cwd" worktree list --porcelain \
+mkdir -p "$state_dir" || fail 1 "cannot create '$state_dir'"
+exec 9>>"$lock_file" || fail 1 "cannot open '$lock_file'"
+perl -MFcntl=:flock -MTime::HiRes=time,sleep -e '
+  open(my $fh, ">&=", 9) or exit 2;
+  my $deadline = time + $ARGV[0];
+  until (flock($fh, LOCK_EX | LOCK_NB)) {
+    exit 1 if time >= $deadline;
+    sleep 0.1;
+  }
+' "${WORKTREE_CREATE_LOCK_TIMEOUT:-50}" \
+  || fail 1 "another WorktreeCreate call for '$worktree_name' is still running; retry when it finishes"
+
+registered_path=""
+find_registered() {
+  local listing
+  listing="$(git -C "$cwd" worktree list --porcelain)" || fail 1 "git worktree list failed in '$cwd'"
+  registered_path="$(printf '%s\n' "$listing" \
     | awk -v ref="refs/heads/$worktree_name" '
         /^worktree / { wt = substr($0, 10) }
         $0 == "branch " ref { print wt; exit }
-      '
+      ')"
 }
 
-check_ready() {
-  local path="$1"
+pending_marker() {
+  local git_dir
+  git_dir="$(git -C "$1" rev-parse --path-format=absolute --git-dir 2>/dev/null)" || return 1
+  printf '%s/%s' "$git_dir" "$pending_name"
+}
+
+refuse() {
+  local code="$1" path="$2" reason="$3" marker
+  if marker="$(pending_marker "$path")" && { [ -e "$marker" ] || printf '%s\n' "$reason" > "$marker"; }; then
+    rm -f "$intent"
+    fail "$code" "worktree '$path' for '$worktree_name' is not ready: $reason" \
+      "it is kept as is; inspect it and finish its setup, then delete '$marker' to use it," \
+      "or move its data out and remove the worktree yourself"
+  fi
+  fail "$code" "worktree '$path' for '$worktree_name' is not ready: $reason" \
+    "it is kept as is, but this state cannot be recorded in its git dir; '$intent' stays until it is resolved"
+}
+
+fail_gone() {
+  fail "$1" "worktree for '$worktree_name' is registered at '$registered_path', but the directory is gone" \
+    "restore the directory or remove its stale registration before retrying"
+}
+
+readiness_problem() {
+  local path="$1" head
   case "$path" in
     /*) ;;
-    *) fail 1 "worktree path '$path' is not absolute" ;;
+    *) printf "path '%s' is not absolute" "$path"; return ;;
   esac
-  [ -d "$path" ] || fail 1 "worktree directory '$path' does not exist"
-  local head
+  [ -d "$path" ] || { printf "directory '%s' does not exist" "$path"; return; }
   head="$(git -C "$path" symbolic-ref -q HEAD 2>/dev/null)" || head=""
   [ "$head" = "refs/heads/$worktree_name" ] \
-    || fail 1 "worktree '$path' is on '${head:-detached HEAD}', expected refs/heads/$worktree_name"
+    || printf "'%s' is on '%s', expected refs/heads/%s" "$path" "${head:-detached HEAD}" "$worktree_name"
 }
 
-worktree_list="$(find_worktree)" || fail 1 "git worktree list failed in '$cwd'"
+canonical() {
+  (cd "$1" 2>/dev/null && pwd -P)
+}
 
-if [ -n "$worktree_list" ]; then
-  worktree_path="$worktree_list"
-  [ -d "$worktree_path" ] \
-    || fail 1 "worktree for branch '$worktree_name' is registered at '$worktree_path', but the directory is gone" \
-      "inspect it and run 'git -C \"$cwd\" worktree prune' before retrying"
-  if [ -e "$marker" ]; then
-    fail 1 "worktree '$worktree_path' was left partial by an earlier failed or interrupted creation; it is kept as is" \
-      "finish setup with 'wt -C \"$worktree_path\" hook pre-start' and then remove '$marker'," \
-      "or remove the worktree with 'wt -C \"$cwd\" remove \"$worktree_name\"' and retry"
+if [ -e "$intent" ]; then
+  find_registered
+  if [ -n "$registered_path" ] && [ -d "$registered_path" ]; then
+    refuse 1 "$registered_path" "an earlier creation was interrupted"
   fi
-  check_ready "$worktree_path"
+fi
+
+find_registered
+
+if [ -n "$registered_path" ]; then
+  [ -d "$registered_path" ] || fail_gone 1
+  marker="$(pending_marker "$registered_path")" || fail 1 "cannot read the git dir of '$registered_path'"
+  [ ! -e "$marker" ] || refuse 1 "$registered_path" "$(cat "$marker")"
+  problem="$(readiness_problem "$registered_path")"
+  [ -z "$problem" ] || refuse 1 "$registered_path" "$problem"
+  worktree_path="$registered_path"
 else
   if git -C "$cwd" show-ref --verify --quiet "refs/heads/$worktree_name"; then
     wt_args=(switch "$worktree_name")
@@ -83,54 +130,90 @@ else
     wt_args=(switch --create "$worktree_name")
   fi
 
-  mkdir -p "$marker_dir" || fail 1 "cannot create '$marker_dir'"
-  : > "$marker" || fail 1 "cannot write '$marker'"
+  : > "$intent" || fail 1 "cannot write '$intent'"
 
-  wt_out="$(mktemp "${TMPDIR:-/tmp}/worktree-create.XXXXXX")"
-  trap 'rm -f "$wt_out"' EXIT
-  set +e
-  wt -C "$cwd" "${wt_args[@]}" --no-cd --yes --format json >"$wt_out"
-  wt_status=$?
-  set -e
+  wt_status=0
+  wt_stdout="$(wt -C "$cwd" "${wt_args[@]}" --no-cd --yes --format json 9>&-)" || wt_status=$?
 
+  find_registered
+
+  reason=""
   wt_path=""
   wt_branch=""
-  json_ok=0
-  if jq -e 'type == "object"' "$wt_out" >/dev/null 2>&1; then
-    json_ok=1
-    wt_path="$(jq -r '.path // empty | strings' "$wt_out")"
-    wt_branch="$(jq -r '.branch // empty | strings' "$wt_out")"
+  if printf '%s' "$wt_stdout" | jq -e 'type == "object"' >/dev/null 2>&1; then
+    wt_path="$(printf '%s' "$wt_stdout" | jq -r '.path // empty | strings')"
+    wt_branch="$(printf '%s' "$wt_stdout" | jq -r '.branch // empty | strings')"
+  else
+    reason="wt stdout is not a JSON object"
   fi
 
   if [ "$wt_status" -ne 0 ]; then
-    if [ -n "$wt_path" ]; then
-      fail "$wt_status" "wt exited with status $wt_status after creating '$wt_path'; the partial worktree is kept as is" \
-        "finish setup with 'wt -C \"$wt_path\" hook pre-start' and then remove '$marker'," \
-        "or remove the worktree with 'wt -C \"$cwd\" remove \"$worktree_name\"' and retry"
+    reason="wt exited with status $wt_status"
+  elif [ -n "$reason" ]; then
+    :
+  elif [ -z "$wt_path" ]; then
+    reason="wt JSON has no 'path'"
+  elif [ "$wt_branch" != "$worktree_name" ]; then
+    reason="wt JSON reports branch '$wt_branch', expected '$worktree_name'"
+  elif [ -z "$registered_path" ]; then
+    reason="wt JSON path '$wt_path' is not a registered worktree of branch '$worktree_name'"
+  else
+    reason="$(readiness_problem "$wt_path")"
+    if [ -z "$reason" ] && [ "$(canonical "$wt_path")" != "$(canonical "$registered_path")" ]; then
+      reason="wt JSON path '$wt_path' differs from the registered worktree '$registered_path'"
     fi
-    fail "$wt_status" "wt exited with status $wt_status without creating a worktree"
   fi
 
-  if [ "$json_ok" -ne 1 ]; then
-    printf 'WorktreeCreate hook: wt stdout is not a JSON object:\n' >&2
-    cat "$wt_out" >&2
-    fail 1 "readiness of the worktree for '$worktree_name' is unknown; inspect it and remove '$marker' before retrying"
+  if [ -n "$reason" ]; then
+    if [ -n "$wt_stdout" ]; then
+      printf 'WorktreeCreate hook: wt stdout:\n%s\n' "$wt_stdout" >&2
+    fi
+    code="$wt_status"
+    [ "$code" -ne 0 ] || code=1
+    if [ -n "$registered_path" ]; then
+      [ -d "$registered_path" ] || fail_gone "$code"
+      refuse "$code" "$registered_path" "$reason"
+    fi
+    rm -f "$intent"
+    fail "$code" "$reason; no worktree of branch '$worktree_name' exists"
   fi
-  [ -n "$wt_path" ] || fail 1 "wt JSON has no 'path': $(jq -c . "$wt_out")"
-  [ "$wt_branch" = "$worktree_name" ] || fail 1 "wt JSON reports branch '$wt_branch', expected '$worktree_name'"
-  check_ready "$wt_path"
+
   worktree_path="$wt_path"
-  rm -f "$marker"
+  rm -f "$intent"
 fi
 
+git_config() {
+  local attempt=1 attempts="${WORKTREE_CREATE_CONFIG_ATTEMPTS:-30}" err
+  while :; do
+    if err="$(git "$@" 2>&1 >/dev/null)"; then
+      return 0
+    fi
+    case "$err" in
+      *"could not lock config file"*)
+        if [ "$attempt" -lt "$attempts" ]; then
+          attempt=$((attempt + 1))
+          sleep 0.1
+          continue
+        fi
+        ;;
+    esac
+    printf '%s\n' "$err" >&2
+    return 1
+  done
+}
+
 if [ -n "$session_id" ]; then
-  if ! git -C "$worktree_path" config extensions.worktreeConfig true >/dev/null 2>&1 \
-    || ! git -C "$worktree_path" config --worktree claude.sessionId "$session_id" >/dev/null 2>&1; then
-    fail 1 "cannot bind session '$session_id' to worktree '$worktree_path'"
+  if [ "$(git -C "$worktree_path" config --local --get --bool extensions.worktreeConfig 2>/dev/null)" != "true" ]; then
+    git_config -C "$worktree_path" config --local extensions.worktreeConfig true \
+      || fail 1 "cannot enable extensions.worktreeConfig for '$worktree_path'"
+  fi
+  if [ "$(git -C "$worktree_path" config --worktree --get claude.sessionId 2>/dev/null)" != "$session_id" ]; then
+    git_config -C "$worktree_path" config --worktree claude.sessionId "$session_id" \
+      || fail 1 "cannot bind session '$session_id' to worktree '$worktree_path'"
   fi
 
   if command -v cc_link_session >/dev/null 2>&1; then
-    cc_link_session "$session_id" "$cwd" "$worktree_path" || true
+    cc_link_session "$session_id" "$cwd" "$worktree_path" 9>&- || true
   fi
 fi
 

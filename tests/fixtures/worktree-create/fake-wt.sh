@@ -48,6 +48,11 @@ case "$FAKE_WT_MODE" in
     make_tree "$branch"
     printf '{"action":"created","branch":"%s"}\n' "$branch"
     ;;
+  subdir)
+    make_tree "$branch"
+    mkdir "$target/sub"
+    printf '{"action":"created","branch":"%s","path":"%s/sub"}\n' "$branch" "$target"
+    ;;
   missing-dir)
     printf '{"action":"created","branch":"%s","path":"%s"}\n' "$branch" "$FAKE_WT_ROOT/nowhere"
     ;;
@@ -63,9 +68,29 @@ case "$FAKE_WT_MODE" in
     make_tree "$branch-other"
     printf '{"action":"created","branch":"%s","path":"%s"}\n' "$branch" "$target"
     ;;
+  slow)
+    make_tree "$branch"
+    sleep "${FAKE_WT_DELAY:-1}"
+    printf '{"action":"created","branch":"%s","path":"%s"}\n' "$branch" "$target"
+    ;;
+  hang-before-tree)
+    echo "$$" > "$FAKE_WT_PIDFILE"
+    exec sleep 60
+    ;;
+  hang-after-tree)
+    make_tree "$branch"
+    echo "$$" > "$FAKE_WT_PIDFILE"
+    exec sleep 60
+    ;;
   fail-before)
     echo 'fake-wt: pre-switch failed' >&2
+    printf '{"action":"created","branch":"%s","path":"%s"}\n' "$branch" "$target"
     exit 3
+    ;;
+  fail-after-silent)
+    make_tree "$branch"
+    echo 'fake-wt: stdout diagnostic'
+    exit 4
     ;;
   fail-after)
     make_tree "$branch"
