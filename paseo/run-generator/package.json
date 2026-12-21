@@ -1,0 +1,24 @@
+{
+  "name": "paseo-run-generator",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "paseo-run-generator": "src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test tests/unit",
+    "test:e2e": "PASEO_RUN_GENERATOR_E2E=1 bun test --timeout 240000 tests/e2e"
+  },
+  "dependencies": {
+    "es-toolkit": "1.52.0",
+    "ts-pattern": "5.9.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "playwright": "1.65.2",
+    "typescript": "5.9.3"
+  }
+}
