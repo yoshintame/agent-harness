@@ -24,6 +24,7 @@ export interface ParsedSessionName {
 }
 
 export interface PaseoAgent {
+  child: boolean
   id: string
   title?: string
   workspaceId: string
@@ -41,6 +42,8 @@ export const MAX_VISIBLE_LEN = 80
 const NAME_REGEX = /^(🔴|🟡|🟢) ([a-z0-9]+(?:-[a-z0-9]+){1,4})(?: #([1-9][0-9]*))?$/u
 const LEGACY_NAME_REGEX = /^(🔴|🟡|🟢) [a-z0-9-]+\/[a-z0-9-]+$/u
 const STATUS_PREFIX_REGEX = /^(🔴|🟡|🟢) /u
+const PASEO_PARENT_LABEL = 'paseo.parent-agent-id'
+const PASEO_PROMPT_TITLE_LIMIT = 60
 const CODEX_RENAME_TIMEOUT_MS = 10_000
 
 export function statusFromEmoji(emoji: string): SessionStatus | undefined {
@@ -65,6 +68,17 @@ export function formatSessionName(status: SessionStatus, slug: string, number?: 
 
 export function isStatusName(name: string): boolean {
   return parseSessionName(name) !== undefined || LEGACY_NAME_REGEX.test(name)
+}
+
+export function promptDerivedTitle(prompt: string): string | undefined {
+  const line = prompt
+    .trim()
+    .split(/\r?\n/)
+    .map((candidate) => candidate.trim())
+    .find((candidate) => candidate.length > 0)
+  if (line === undefined) return undefined
+  const clamped = line.replace(/\s+/g, ' ').trim().slice(0, PASEO_PROMPT_TITLE_LIMIT).trim()
+  return clamped.length > 0 ? clamped : undefined
 }
 
 export function stripStatus(name: string): string {
@@ -225,7 +239,9 @@ export function findPaseoAgent(providerId: string): PaseoAgent | undefined {
     .filter((agent): agent is PaseoAgent & { providerId?: string } => agent?.providerId === providerId)
   if (matches.length !== 1) return undefined
   const [match] = matches
-  return match === undefined ? undefined : { id: match.id, title: match.title, workspaceId: match.workspaceId }
+  if (match === undefined) return undefined
+  const { providerId: _, ...agent } = match
+  return agent
 }
 
 export function readPaseoAgentById(agentId: string): PaseoAgent | undefined {
@@ -233,7 +249,9 @@ export function readPaseoAgentById(agentId: string): PaseoAgent | undefined {
   if (!existsSync(agentsRoot)) return undefined
   for (const path of walkJsonFiles(agentsRoot)) {
     const agent = readPaseoAgentFile(path)
-    if (agent?.id === agentId) return { id: agent.id, title: agent.title, workspaceId: agent.workspaceId }
+    if (agent?.id !== agentId) continue
+    const { providerId: _, ...found } = agent
+    return found
   }
   return undefined
 }
@@ -287,7 +305,9 @@ function readPaseoAgentFile(path: string): (PaseoAgent & { providerId?: string }
     const id = readString(value.id)
     const workspaceId = readString(value.workspaceId)
     if (id === undefined || workspaceId === undefined) return undefined
-    return { id, providerId, title: readString(value.title), workspaceId }
+    const labels = isRecord(value.labels) ? value.labels : {}
+    const child = value.internal === true || PASEO_PARENT_LABEL in labels
+    return { child, id, providerId, title: readString(value.title), workspaceId }
   } catch {
     return undefined
   }

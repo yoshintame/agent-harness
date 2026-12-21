@@ -144,17 +144,29 @@ function claudeTitles(): string[] {
     .map((record) => record.customTitle)
 }
 
-function writePaseo(agentTitle: string | null = null, workspaceTitle: string | null = null): void {
+function writePaseo(
+  agentTitle: string | null = null,
+  workspaceTitle: string | null = null,
+  labels: Record<string, string> = {},
+): void {
+  writePaseoAgentTitle(agentTitle, labels)
+  writePaseoWorkspaceTitle(workspaceTitle)
+}
+
+function writePaseoAgentTitle(title: string | null, labels: Record<string, string> = {}): void {
   const agents = join(home, '.paseo', 'agents', 'project')
   mkdirSync(agents, { recursive: true })
   writeFileSync(
     join(agents, 'agent-1.json'),
-    JSON.stringify({ id: 'agent-1', persistence: {}, runtimeInfo: {}, title: agentTitle, workspaceId: 'wks_example' }),
+    JSON.stringify({ id: 'agent-1', labels, persistence: {}, runtimeInfo: {}, title, workspaceId: 'wks_example' }),
   )
+}
+
+function writePaseoWorkspaceTitle(title: string | null): void {
   mkdirSync(join(home, '.paseo', 'projects'), { recursive: true })
   writeFileSync(
     join(home, '.paseo', 'projects', 'workspaces.json'),
-    JSON.stringify([{ title: workspaceTitle, workspaceId: 'wks_example' }]),
+    JSON.stringify([{ title, workspaceId: 'wks_example' }]),
   )
 }
 
@@ -273,7 +285,7 @@ test('a cold Codex start is named through the App Server and keeps a titled work
   expect(runHook(codexInput(), paseoEnv)).toBe('')
   const result = await waitForResult('codex', 'thread-1')
 
-  expect(result).toMatchObject({ status: 'named', name: '🔴 stabilize-login-test', workspace: 'kept' })
+  expect(result).toMatchObject({ status: 'named', name: '🔴 stabilize-login-test', workspace: 'kept-manual' })
   expect(callsOf('codex')).toEqual([
     expect.objectContaining({ params: { name: '🔴 stabilize-login-test', threadId: 'thread-1' } }),
   ])
@@ -305,7 +317,7 @@ test('a Claude handoff pickup takes the contract fields without a model and leav
   expect(readFileSync(handoff, 'utf8')).toBe(before)
 })
 
-test('a pickup inside the handoff workspace leaves the workspace title alone', async () => {
+test('a pickup inside the handoff workspace names its still empty workspace', async () => {
   const handoff = writeHandoff('same-workspace.md', [
     'workspace_id: "wks_example"',
     'successor_name: "🔴 test-task #3"',
@@ -317,7 +329,127 @@ test('a pickup inside the handoff workspace leaves the workspace title alone', a
   runHook(claudeInput(`/handoff-pickup ${handoff}`), paseoEnv)
   await waitForResult('claude', 'sess-1')
 
-  expect(paseoArgs()).toEqual([['agent', 'update', 'agent-1', '--name', '🔴 test-task #3']])
+  expect(paseoArgs()).toEqual([
+    ['agent', 'update', 'agent-1', '--name', '🔴 test-task #3'],
+    ['workspace', 'rename', 'wks_example', 'test-task'],
+  ])
+})
+
+test('a pickup in Paseo replaces the agent and workspace titles Paseo derived from the pickup prompt', async () => {
+  const handoff = writeHandoff('derived-titles.md', ['successor_name: "🔴 test-task #2"', 'workspace_title: "test-task"'])
+  const prompt = `/handoff-pickup ${handoff}`
+  const derived = prompt.slice(0, 60).trim()
+  writeTranscript([])
+  writePaseo(derived, derived)
+
+  runHook(claudeInput(prompt), paseoEnv)
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ agent: 'renamed', workspace: 'renamed' })
+  expect(paseoArgs()).toEqual([
+    ['agent', 'update', 'agent-1', '--name', '🔴 test-task #2'],
+    ['workspace', 'rename', 'wks_example', 'test-task'],
+  ])
+  expect(apiRequests).toEqual([])
+})
+
+test('a pickup keeps a manual workspace title', async () => {
+  const handoff = writeHandoff('manual-workspace.md', ['successor_name: "🔴 test-task #2"', 'workspace_title: "test-task"'])
+  writeTranscript([])
+  writePaseo(null, 'Release planning')
+
+  runHook(claudeInput(`/handoff-pickup ${handoff}`), paseoEnv)
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ workspace: 'kept-manual' })
+  expect(paseoArgs()).toEqual([['agent', 'update', 'agent-1', '--name', '🔴 test-task #2']])
+})
+
+test('a pickup of a missing handoff file still uses no model', async () => {
+  writeTranscript([])
+
+  runHook(claudeInput(`/handoff-pickup ${join(tmp, 'gone-away-handoff.md')}`))
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ status: 'named', name: '🔴 gone-away-handoff', source: 'handoff' })
+  expect(apiRequests).toEqual([])
+  expect(callsOf('op')).toEqual([])
+  expect(callsOf('claude')).toEqual([])
+})
+
+test('the prompt-derived Paseo titles are replaced on a cold start', async () => {
+  writeTranscript([])
+  writePaseo('почини редирект после логина', 'почини редирект после логина')
+
+  runHook(claudeInput(), paseoEnv)
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ agent: 'renamed', workspace: 'renamed' })
+  expect(paseoArgs()).toEqual([
+    ['agent', 'update', 'agent-1', '--name', '🔴 fix-login-redirect'],
+    ['workspace', 'rename', 'wks_example', 'fix-login-redirect'],
+  ])
+})
+
+test('a manual Paseo agent name without a status emoji set while the model answers is kept', async () => {
+  writeTranscript([])
+  writePaseo('почини редирект после логина', null)
+  const job = prepare(claudeInput(), paseoEnv)
+  writePaseoAgentTitle('Login bug follow-up')
+  writePaseoWorkspaceTitle('Auth cleanup')
+
+  await runJob(job, paseoEnv)
+
+  expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({
+    status: 'named',
+    agent: 'changed-meanwhile',
+    workspace: 'changed-meanwhile',
+  })
+  expect(claudeTitles()).toEqual(['🔴 fix-login-redirect'])
+  expect(paseoArgs()).toEqual([])
+})
+
+test('a manual Paseo agent name present before the prompt is kept', async () => {
+  writeTranscript([])
+  writePaseo('Login bug follow-up', 'Auth cleanup')
+
+  runHook(claudeInput(), paseoEnv)
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ status: 'named', source: 'api', agent: 'kept-manual', workspace: 'kept-manual' })
+  expect(paseoArgs()).toEqual([])
+})
+
+test('a model title equal to the first prompt line is made distinct', async () => {
+  apiMode = { kind: 'ok', title: 'fix-login-redirect' }
+  writeTranscript([])
+  writePaseo('fix-login-redirect', 'fix-login-redirect')
+
+  runHook(claudeInput('fix-login-redirect\nthe callback loses the return url'), paseoEnv)
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ status: 'named', name: '🔴 fix-login-redirect-task' })
+  expect(paseoArgs()).toEqual([
+    ['agent', 'update', 'agent-1', '--name', '🔴 fix-login-redirect-task'],
+    ['workspace', 'rename', 'wks_example', 'fix-login-redirect-task'],
+  ])
+})
+
+test('a harness child prepares no job even when the namer is called directly', () => {
+  writeTranscript([])
+
+  expect(prepare(claudeInput(), { AGENT_HARNESS_CHILD: '1' })).toBe('')
+  expect(existsSync(join(home, '.local', 'state', 'agent-harness'))).toBe(false)
+})
+
+test('a Paseo child agent gets no job and no model call', () => {
+  writeTranscript([])
+  writePaseo(null, null, { 'paseo.parent-agent-id': 'parent-agent' })
+
+  expect(runHook(claudeInput(), paseoEnv)).toBe('')
+  expect(prepare(claudeInput(), paseoEnv)).toBe('')
+  expect(existsSync(jobDir('claude', 'sess-1'))).toBe(false)
+  expect(apiRequests).toEqual([])
 })
 
 test('a legacy Codex pickup is named from the handoff filename without a model', async () => {
