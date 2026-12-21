@@ -973,9 +973,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: feefadbcefce686441f297db186f699d0f3b3e84
-  resolved_ref: v1.39.0+feefadb
-  version: 1.39.0+feefadb
+  resolved_commit: 8d5c715b113685193135e975e66193bc0351e140
+  resolved_ref: v1.40.0+8d5c715
+  version: 1.40.0+8d5c715
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1019,12 +1019,9 @@ dependencies:
   - .agents/skills/catch-up/scripts/session-graph.ts
   - .agents/skills/catch-up/scripts/session-region.ts
   - .agents/skills/catch-up/scripts/vault-region.ts
-  - .agents/skills/cc-fork
   - .agents/skills/cc-fork-recover
   - .agents/skills/cc-fork-recover/SKILL.md
   - .agents/skills/cc-fork-recover/scripts/cc-fork-recover
-  - .agents/skills/cc-fork/SKILL.md
-  - .agents/skills/cc-fork/scripts/cc-fork
   - .agents/skills/cc-model-reset
   - .agents/skills/cc-model-reset/SKILL.md
   - .agents/skills/chromatic
@@ -1104,6 +1101,9 @@ dependencies:
   - .agents/skills/find-skills
   - .agents/skills/find-skills/SKILL.md
   - .agents/skills/find-skills/scripts/list-skills.ts
+  - .agents/skills/fork-session
+  - .agents/skills/fork-session/SKILL.md
+  - .agents/skills/fork-session/scripts/fork-session
   - .agents/skills/git-commit
   - .agents/skills/git-commit/SKILL.md
   - .agents/skills/git-commit/scripts/gather-context.sh
@@ -1269,12 +1269,9 @@ dependencies:
   - .claude/skills/catch-up/scripts/session-graph.ts
   - .claude/skills/catch-up/scripts/session-region.ts
   - .claude/skills/catch-up/scripts/vault-region.ts
-  - .claude/skills/cc-fork
   - .claude/skills/cc-fork-recover
   - .claude/skills/cc-fork-recover/SKILL.md
   - .claude/skills/cc-fork-recover/scripts/cc-fork-recover
-  - .claude/skills/cc-fork/SKILL.md
-  - .claude/skills/cc-fork/scripts/cc-fork
   - .claude/skills/chromatic
   - .claude/skills/chromatic/SKILL.md
   - .claude/skills/chromatic/scripts/build.ts
@@ -1352,6 +1349,9 @@ dependencies:
   - .claude/skills/find-skills
   - .claude/skills/find-skills/SKILL.md
   - .claude/skills/find-skills/scripts/list-skills.ts
+  - .claude/skills/fork-session
+  - .claude/skills/fork-session/SKILL.md
+  - .claude/skills/fork-session/scripts/fork-session
   - .claude/skills/git-commit
   - .claude/skills/git-commit/SKILL.md
   - .claude/skills/git-commit/scripts/gather-context.sh
@@ -1511,8 +1511,6 @@ dependencies:
     .agents/skills/catch-up/scripts/vault-region.ts: sha256:3390f6bde8bbfc033d87f4f31ac86181e818db843880fd3618acc7cc9fcdfb25
     .agents/skills/cc-fork-recover/SKILL.md: sha256:b3c0c9055e3ae2b3ac3b3c9110717046a08b03a443ab051a058241a2ce3d9aa1
     .agents/skills/cc-fork-recover/scripts/cc-fork-recover: sha256:2c386c7bf857a8162c90bc23390dfc51c4c2fd3d9ab21b90b3497e062a40ae8f
-    .agents/skills/cc-fork/SKILL.md: sha256:1302d77071e5077037c12af31e9fa9f84ee9cf1406a6afc408779edf3fc2cbeb
-    .agents/skills/cc-fork/scripts/cc-fork: sha256:98e66c98927903134b1c676f63cbb616c2adb33077911339a0b3063d974f0445
     .agents/skills/cc-model-reset/SKILL.md: sha256:a287ad877f6bf4e350bcb3e8e9d51ce82a96473ba774c476309641015e2217aa
     .agents/skills/chromatic/SKILL.md: sha256:2bc299293e0da93daa5d9f43ee0b807c939ae72231ec0ed5aa2848625be2672a
     .agents/skills/chromatic/scripts/build.ts: sha256:320be93892b52543cc868fb5ba6fa1312482adf659289d50a7f82fe51a00222f
@@ -1579,6 +1577,8 @@ dependencies:
     .agents/skills/find-session/scripts/session-meta.ts: sha256:9223fb2a702939663ddd19f3cff1785697efa7fcf2d8aac24e66d9a08793abbd
     .agents/skills/find-skills/SKILL.md: sha256:124ebf5e19c69060565591ebbfbbe1c82bd36a1f32514a122688c1fb4af70839
     .agents/skills/find-skills/scripts/list-skills.ts: sha256:4cc5c7212e721ab5e8d50b7f88c5a8f26a66726e85788703c970a84747d81fe0
+    .agents/skills/fork-session/SKILL.md: sha256:fcdaee7250fa818264f299077fa074e6c9ec990c9fa8f6069e93f8a7733e16cd
+    .agents/skills/fork-session/scripts/fork-session: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
     .agents/skills/git-commit/SKILL.md: sha256:781afe7329ea0d02e336d5fb4315c92064a5fa6a0a0d989dad5b1c6f0c73e4ad
     .agents/skills/git-commit/scripts/gather-context.sh: sha256:5084a571b338e79234b5376fb7f1ae3f639130b1513284102a040098335ac9ce
     .agents/skills/git-commit/scripts/git-commit-atomic: sha256:5e7e2bef2c2546910dafe7f39a3e6187139e6e4a92dc89d227663576253c4452
@@ -1697,8 +1697,6 @@ dependencies:
     .claude/skills/catch-up/scripts/vault-region.ts: sha256:3390f6bde8bbfc033d87f4f31ac86181e818db843880fd3618acc7cc9fcdfb25
     .claude/skills/cc-fork-recover/SKILL.md: sha256:b3c0c9055e3ae2b3ac3b3c9110717046a08b03a443ab051a058241a2ce3d9aa1
     .claude/skills/cc-fork-recover/scripts/cc-fork-recover: sha256:2c386c7bf857a8162c90bc23390dfc51c4c2fd3d9ab21b90b3497e062a40ae8f
-    .claude/skills/cc-fork/SKILL.md: sha256:1302d77071e5077037c12af31e9fa9f84ee9cf1406a6afc408779edf3fc2cbeb
-    .claude/skills/cc-fork/scripts/cc-fork: sha256:98e66c98927903134b1c676f63cbb616c2adb33077911339a0b3063d974f0445
     .claude/skills/chromatic/SKILL.md: sha256:2bc299293e0da93daa5d9f43ee0b807c939ae72231ec0ed5aa2848625be2672a
     .claude/skills/chromatic/scripts/build.ts: sha256:320be93892b52543cc868fb5ba6fa1312482adf659289d50a7f82fe51a00222f
     .claude/skills/chromatic/scripts/chromatic.ts: sha256:9f5b0b4afe8e66e8f512fa4f43f5f6bdea0bb401f9876bfeab1a48a53d477ccd
@@ -1764,6 +1762,8 @@ dependencies:
     .claude/skills/find-session/scripts/session-meta.ts: sha256:9223fb2a702939663ddd19f3cff1785697efa7fcf2d8aac24e66d9a08793abbd
     .claude/skills/find-skills/SKILL.md: sha256:124ebf5e19c69060565591ebbfbbe1c82bd36a1f32514a122688c1fb4af70839
     .claude/skills/find-skills/scripts/list-skills.ts: sha256:4cc5c7212e721ab5e8d50b7f88c5a8f26a66726e85788703c970a84747d81fe0
+    .claude/skills/fork-session/SKILL.md: sha256:fcdaee7250fa818264f299077fa074e6c9ec990c9fa8f6069e93f8a7733e16cd
+    .claude/skills/fork-session/scripts/fork-session: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
     .claude/skills/git-commit/SKILL.md: sha256:781afe7329ea0d02e336d5fb4315c92064a5fa6a0a0d989dad5b1c6f0c73e4ad
     .claude/skills/git-commit/scripts/gather-context.sh: sha256:5084a571b338e79234b5376fb7f1ae3f639130b1513284102a040098335ac9ce
     .claude/skills/git-commit/scripts/git-commit-atomic: sha256:5e7e2bef2c2546910dafe7f39a3e6187139e6e4a92dc89d227663576253c4452
@@ -1846,13 +1846,13 @@ dependencies:
     .claude/skills/wt-workflow/SKILL.md: sha256:dd84e2e58982cb8d20fffa9ce7796d58aec2196267b42a6e7c6b6c4de0453431
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:d955119bdb49c1100105478ac00f64e03478a92286bf08c473eab46c86af946b
+  content_hash: sha256:da8608fcb8433884b04bc0d2dd5afc751fc8e7f640bf5500e3f2d17e95e4b42b
   package_targets:
   - claude
   - codex
   constraint: ^1.0.0
-  resolved_tag: v1.39.0+feefadb
-  resolved_at: '2026-12-21T05:06:27+00:00'
+  resolved_tag: v1.40.0+8d5c715
+  resolved_at: '2026-12-21T05:29:50+00:00'
   declared_license: UNLICENSED
 deployments:
 - kind: project-relative
@@ -2235,15 +2235,6 @@ deployments:
   content_hash: sha256:3390f6bde8bbfc033d87f4f31ac86181e818db843880fd3618acc7cc9fcdfb25
 - kind: project-relative
   target: claude
-  value: .claude/skills/cc-fork
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: null
-- kind: project-relative
-  target: claude
   value: .claude/skills/cc-fork-recover
   runtime: null
   scope: user
@@ -2269,24 +2260,6 @@ deployments:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
   content_hash: sha256:2c386c7bf857a8162c90bc23390dfc51c4c2fd3d9ab21b90b3497e062a40ae8f
-- kind: project-relative
-  target: claude
-  value: .claude/skills/cc-fork/SKILL.md
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:1302d77071e5077037c12af31e9fa9f84ee9cf1406a6afc408779edf3fc2cbeb
-- kind: project-relative
-  target: claude
-  value: .claude/skills/cc-fork/scripts/cc-fork
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:98e66c98927903134b1c676f63cbb616c2adb33077911339a0b3063d974f0445
 - kind: project-relative
   target: claude
   value: .claude/skills/chromatic
@@ -3565,6 +3538,33 @@ deployments:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
   content_hash: sha256:4cc5c7212e721ab5e8d50b7f88c5a8f26a66726e85788703c970a84747d81fe0
+- kind: project-relative
+  target: claude
+  value: .claude/skills/fork-session
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/fork-session/SKILL.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:fcdaee7250fa818264f299077fa074e6c9ec990c9fa8f6069e93f8a7733e16cd
+- kind: project-relative
+  target: claude
+  value: .claude/skills/fork-session/scripts/fork-session
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
 - kind: project-relative
   target: claude
   value: .claude/skills/git-commit
@@ -6645,15 +6645,6 @@ deployments:
   content_hash: sha256:3390f6bde8bbfc033d87f4f31ac86181e818db843880fd3618acc7cc9fcdfb25
 - kind: project-relative
   target: codex
-  value: .agents/skills/cc-fork
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: null
-- kind: project-relative
-  target: codex
   value: .agents/skills/cc-fork-recover
   runtime: null
   scope: user
@@ -6679,24 +6670,6 @@ deployments:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
   content_hash: sha256:2c386c7bf857a8162c90bc23390dfc51c4c2fd3d9ab21b90b3497e062a40ae8f
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cc-fork/SKILL.md
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:1302d77071e5077037c12af31e9fa9f84ee9cf1406a6afc408779edf3fc2cbeb
-- kind: project-relative
-  target: codex
-  value: .agents/skills/cc-fork/scripts/cc-fork
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:98e66c98927903134b1c676f63cbb616c2adb33077911339a0b3063d974f0445
 - kind: project-relative
   target: codex
   value: .agents/skills/chromatic
@@ -7975,6 +7948,33 @@ deployments:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
   content_hash: sha256:4cc5c7212e721ab5e8d50b7f88c5a8f26a66726e85788703c970a84747d81fe0
+- kind: project-relative
+  target: codex
+  value: .agents/skills/fork-session
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/fork-session/SKILL.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:fcdaee7250fa818264f299077fa074e6c9ec990c9fa8f6069e93f8a7733e16cd
+- kind: project-relative
+  target: codex
+  value: .agents/skills/fork-session/scripts/fork-session
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
 - kind: project-relative
   target: codex
   value: .agents/skills/git-commit
