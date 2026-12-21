@@ -21,6 +21,7 @@ export interface Handoff {
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const REF_RE = new RegExp(`(?:(claude|codex):)?(${UUID})`, 'g')
 const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---/
+const DATE_RE = /^\d{4}-\d{2}-\d{2}(?:$|[T ])/
 const OPEN_STATUS = 'open'
 const CANCELLED_STATUS = 'cancelled'
 
@@ -40,7 +41,11 @@ function consumedTimes(kv: Record<string, string>): (string | null)[] {
   const at = listItems(kv['consumed_at'])
   const refs = by.map(refsIn)
   const aligned = by.length === at.length && refs.every((r) => r.length <= 1)
-  return refs.flatMap((r, i) => r.map(() => (aligned ? at[i] || null : null)))
+  return refs.flatMap((r, i) => r.map(() => (aligned ? dateOrNull(at[i]) : null)))
+}
+
+function dateOrNull(value: string | undefined): string | null {
+  return value !== undefined && DATE_RE.test(value) && Number.isFinite(Date.parse(value)) ? value : null
 }
 
 function frontmatter(text: string): Record<string, string> | null {

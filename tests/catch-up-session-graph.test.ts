@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { claudeForks, keyTs, type ForkSession } from '../.apm/skills/catch-up/scripts/lib/forks.ts'
@@ -466,9 +466,10 @@ test('records present in only one copy before the split, like a parallel tool re
   expect(r.data.forks).toEqual([{ parent: O, child: K, at: at(15, 5), shared: 5 }])
 })
 
-test('a Codex notification starts a service turn: its reasoning and empty reply are not work, a skill body keeps the owner turn', () => {
+test('a Codex notification, its reasoning and an empty reply are not work, agent work after a notification is unless it is inside a probe turn, a skill body keeps the owner turn', () => {
   const NOTIFIED = '01a28600-0000-7000-8000-000000000001'
   const SKILLED = '01a28600-0000-7000-8000-000000000002'
+  const WORKED = '01a28600-0000-7000-8000-000000000005'
   writeRollout(NOTIFIED, at(16, 0), [
     codexMessage(at(16, 1), 'user', 'do the port'),
     codexMessage(at(16, 2), 'assistant', 'ported'),
@@ -476,7 +477,6 @@ test('a Codex notification starts a service turn: its reasoning and empty reply 
     { timestamp: at(16, 4), type: 'response_item', payload: { type: 'reasoning', summary: [] } },
     codexMessage(at(16, 5), 'assistant', 'No response requested.'),
     codexMessage(at(16, 6), 'user', '<turn_aborted>\nThe user interrupted'),
-    { timestamp: at(16, 7), type: 'response_item', payload: { type: 'function_call', name: 'shell' } },
   ])
   writeRollout(SKILLED, at(16, 0), [
     codexMessage(at(16, 1), 'user', '<recommended_plugins>\nplugins'),
@@ -485,12 +485,28 @@ test('a Codex notification starts a service turn: its reasoning and empty reply 
     { timestamp: at(16, 4), type: 'response_item', payload: { type: 'reasoning', summary: [] } },
     codexMessage(at(16, 5), 'assistant', 'extracted'),
   ])
+  const call = (ts: string, id: string) => ({ timestamp: ts, type: 'response_item', payload: { type: 'function_call', name: 'apply_patch', call_id: id, arguments: '{}' } })
+  writeRollout(WORKED, at(16, 0), [
+    codexMessage(at(16, 1), 'user', 'run the workers'),
+    call(at(16, 2), 'c1'),
+    codexMessage(at(16, 3), 'user', `Agent ${UUID_AGENT} (worker) finished.`),
+    call(at(16, 4), 'c2'),
+    codexMessage(at(16, 5), 'assistant', 'applied the worker fix'),
+    codexMessage(at(16, 6), 'user', '$dev-session-status'),
+    codexMessage(at(16, 7), 'assistant', 'status'),
+    codexMessage(at(16, 8), 'user', `<paseo-system version="1" kind="agent-notification" source-agent-id="${UUID_AGENT}" event="finished">\nAgent ${UUID_AGENT} finished.`),
+    call(at(16, 9), 'c3'),
+    codexMessage(at(16, 10), 'assistant', 'applied the helper fix'),
+    codexMessage(at(17, 0), 'user', '<subagent_notification>\n{"status":"completed"}\n</subagent_notification>'),
+    codexMessage(at(17, 1), 'assistant', 'the helper failed'),
+  ])
 
-  const r = run([NOTIFIED, SKILLED])
+  const r = run([NOTIFIED, SKILLED, WORKED])
 
   expect(r.code, r.stderr).toBe(0)
-  expect(nodeOf(r.data, NOTIFIED)).toMatchObject({ start: at(16, 1), lastWork: at(16, 2), lastUserAt: at(16, 1), touched: at(16, 7) })
+  expect(nodeOf(r.data, NOTIFIED)).toMatchObject({ start: at(16, 1), lastWork: at(16, 2), lastUserAt: at(16, 1), touched: at(16, 6) })
   expect(nodeOf(r.data, SKILLED)).toMatchObject({ start: at(16, 2), lastWork: at(16, 5), firstUser: '$extract the notes' })
+  expect(nodeOf(r.data, WORKED)).toMatchObject({ lastWork: at(16, 5), lastUserAt: at(16, 1), segments: [{ start: at(16, 1), end: at(16, 5) }] })
 })
 
 test('a session of probes only has no work: no bar, a marker at its start, and it neither widens the page nor wins the main line', () => {
@@ -508,7 +524,7 @@ test('a session of probes only has no work: no bar, a marker at its start, and i
   const page = renderPage(r.html, 'all')
 
   expect(r.code, r.stderr).toBe(0)
-  expect(nodeOf(r.data, PROBE)).toMatchObject({ start: '2026-12-20T10:00:00.000Z', lastWork: null, lastUser: '', lastUserAt: '' })
+  expect(nodeOf(r.data, PROBE)).toMatchObject({ start: '2026-12-20T10:00:00.000Z', lastWork: null, lastUser: '', lastUserAt: null })
   expect(nodeOf(r.data, CODEX_PROBE)).toMatchObject({ start: at(17, 1), lastWork: null })
   expect(r.data.forks).toEqual([{ parent: Q, child: P, at: at(18, 1), shared: 2 }])
   expect(page.heading).toEndWith('ноябрь 2026')
@@ -711,7 +727,7 @@ test('--current only highlights the row: a probe-only current session has no bar
   expect(page.svg).toMatch(new RegExp(`data-id="${CLOSER}"><rect [^>]*/><text x="8" y="\\d+" font-weight="700">`))
 })
 
-test('a task notification turn in a Claude session is not work, so a later /done is still a late close', () => {
+test('agent work after a task notification in a Claude session is real work, and a /done more than two days later is still a late close', () => {
   const NOTE = 'abababab-0000-4000-8000-000000000041'
   writeSession(NOTE, [
     user(NOTE, at(16, 0), 'build it'),
@@ -727,7 +743,13 @@ test('a task notification turn in a Claude session is not work, so a later /done
   const r = run([NOTE])
 
   expect(r.code, r.stderr).toBe(0)
-  expect(nodeOf(r.data, NOTE)).toMatchObject({ lastWork: at(16, 1), closedAt: at(20, 0), closedBy: 'done', lastUserAt: at(16, 0) })
+  expect(nodeOf(r.data, NOTE)).toMatchObject({
+    lastWork: at(17, 3),
+    segments: [{ start: at(16, 0), end: at(17, 3) }],
+    closedAt: at(20, 0),
+    closedBy: 'done',
+    lastUserAt: at(16, 0),
+  })
 })
 
 test('checkedThrough is compared with the exact time of the last owner message, and a message without a time leaves the summary unverified', () => {
@@ -831,7 +853,7 @@ test('a Codex start comes only from conversation messages: a notification before
   const SILENT = '01a28600-0000-7000-8000-000000000011'
   writeRollout(NOTIFIED, at(22, 0), [
     codexMessage(at(22, 1), 'user', `Agent ${UUID_AGENT} (worker) finished.`),
-    codexMessage(at(22, 2), 'assistant', 'noted'),
+    codexMessage(at(22, 2), 'assistant', 'No response requested.'),
     codexMessage(at(22, 3), 'user', 'do the port'),
     codexMessage(at(22, 4), 'assistant', 'ported'),
   ])
@@ -916,4 +938,534 @@ test('«Всё» keeps a no-work row older than every bar, and a short range kee
   expect(month.rows).toContain(SRC)
   expect(month.rows).not.toContain(PROBE)
   expect(month.svg).toContain('class="ho-open"')
+})
+
+test('a pause of more than two days splits the work into segments; a probe months later adds none and a late /done stays a close', () => {
+  const GAPPY = 'abababab-0000-4000-8000-000000000060'
+  const CODEX_GAPPY = '01a28600-0000-7000-8000-000000000012'
+  const LATER = 'abababab-0000-4000-8000-000000000061'
+  writeSession(GAPPY, [
+    user(GAPPY, '2026-09-20T10:00:00.000Z', 'build'),
+    assistant(GAPPY, '2026-09-20T11:00:00.000Z', 'built'),
+    user(GAPPY, '2026-10-15T10:00:00.000Z', 'continue'),
+    assistant(GAPPY, '2026-10-16T10:00:00.000Z', 'continued'),
+    command(GAPPY, '2027-02-15T10:00:00.000Z', 'session-status'),
+    { ...assistant(GAPPY, '2027-02-15T10:00:30.000Z', ''), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'p1', name: 'Bash', input: {} }] } },
+    user(GAPPY, '2027-02-15T10:00:40.000Z', [{ type: 'tool_result', tool_use_id: 'p1', content: 'moved to the background (ID: bg1)' }]),
+    assistant(GAPPY, '2027-02-15T10:01:00.000Z', 'status report'),
+    user(GAPPY, '2027-02-15T10:20:00.000Z', '<task-notification>\n<task-id>bg1</task-id>\n<tool-use-id>p1</tool-use-id>\n</task-notification>'),
+    assistant(GAPPY, '2027-02-15T10:21:00.000Z', 'The status script finished.'),
+  ])
+  writeRollout(CODEX_GAPPY, '2026-09-20T09:00:00.000Z', [
+    codexMessage('2026-09-20T10:00:00.000Z', 'user', 'port'),
+    codexMessage('2026-09-20T10:05:00.000Z', 'assistant', 'ported'),
+    codexMessage('2026-10-15T10:00:00.000Z', 'user', 'port more'),
+    codexMessage('2026-10-15T10:05:00.000Z', 'assistant', 'ported more'),
+    codexMessage('2026-10-25T10:00:00.000Z', 'user', '$done'),
+    codexMessage('2026-10-25T10:01:00.000Z', 'assistant', 'closed'),
+  ])
+  writeSession(LATER, [user(LATER, '2026-11-20T10:00:00.000Z', 'other'), assistant(LATER, '2026-11-20T10:01:00.000Z', 'done')])
+
+  const r = run([GAPPY, CODEX_GAPPY, LATER, CLOSER])
+  const all = renderPage(r.html, 'all')
+  const oct = renderPage(r.html, '2m')
+  const card = renderPage(r.html, `card=${GAPPY}`).card
+  const bars = (svg: string, id: string) => (svg.match(new RegExp(`data-id="${id}">.*?</g>`, 's'))![0].match(/rx="4" fill="var\(--unknown\)"/g) ?? []).length
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(nodeOf(r.data, GAPPY)).toMatchObject({
+    start: '2026-09-20T10:00:00.000Z',
+    lastWork: '2026-10-16T10:00:00.000Z',
+    segments: [
+      { start: '2026-09-20T10:00:00.000Z', end: '2026-09-20T11:00:00.000Z' },
+      { start: '2026-10-15T10:00:00.000Z', end: '2026-10-16T10:00:00.000Z' },
+    ],
+  })
+  expect(nodeOf(r.data, CODEX_GAPPY)).toMatchObject({
+    lastWork: '2026-10-15T10:05:00.000Z',
+    closedAt: '2026-10-25T10:00:00.000Z',
+    segments: [
+      { start: '2026-09-20T10:00:00.000Z', end: '2026-09-20T10:05:00.000Z' },
+      { start: '2026-10-15T10:00:00.000Z', end: '2026-10-15T10:05:00.000Z' },
+    ],
+  })
+  expect(nodeOf(r.data, CLOSER)).toMatchObject({ segments: [{ start: at(4, 0), end: at(4, 1) }], closedAt: at(9, 0) })
+  expect(bars(all.svg, GAPPY)).toBe(2)
+  expect(all.svg).toMatch(new RegExp(`data-id="${GAPPY}">.*?class="gap".*?</g>`, 's'))
+  expect(oct.rows).toContain(GAPPY)
+  expect(bars(oct.svg, GAPPY)).toBe(1)
+  expect(card).toContain('отрезки работы')
+  expect(card).toContain('2026-09-20 10:00 → 2026-09-20 11:00<br>2026-10-15 10:00 → 2026-10-16 10:00')
+  expect(all.table).toContain(`${GAPPY}</td><td></td><td>? без статуса</td><td>2026-09-20 10:00</td><td>2026-10-16 10:00</td><td>2</td>`)
+})
+
+test('messages from other agents and sessions are not owner messages, and the agent work after them counts outside a probe turn', () => {
+  const AGENTED = 'abababab-0000-4000-8000-000000000070'
+  const CODEX_AGENTED = '01a28600-0000-7000-8000-000000000013'
+  const CODEX_LAUNCHED = '01a28600-0000-7000-8000-000000000014'
+  const SUB = 'a640496ad1d46f344'
+  const PROBE_SUB = 'b750507be2e57a455'
+  const PEER = 'e0e0e0e0-0000-4000-8000-000000000001'
+  const tool = (ts: string, id: string) => ({ ...assistant(AGENTED, ts, ''), message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'Agent', input: {} }] } })
+  const result = (ts: string, id: string, agentId: string) => user(AGENTED, ts, [{ type: 'tool_result', tool_use_id: id, content: `Async agent launched successfully.\nagentId: ${agentId}` }])
+  const peer = (ts: string, from: string) => ({ ...user(AGENTED, ts, `Another Claude session sent a message:\n<agent-message from="${from}">\n[Subagent hand-back] The report follows:\n  done`), isMeta: true, origin: { kind: 'peer', from } })
+  const trailer = `<paseo-message kind="agent-message" message-id="m1" source-agent-id="${PEER}" length="20"/>`
+  writeSession(AGENTED, [
+    user(AGENTED, at(24, 0), 'plan it'),
+    tool(at(24, 1), 'w1'),
+    result(at(24, 2), 'w1', SUB),
+    peer(at(25, 0), SUB),
+    assistant(AGENTED, at(25, 1), 'The subagent finished; applying its fix.'),
+    user(AGENTED, at(26, 0), `Agent ${PEER} (worker) finished.\n\nServer: srv_1`),
+    assistant(AGENTED, at(26, 1), 'Reviewed the worker report.'),
+    user(AGENTED, at(27, 0), `<paseo-system version="1" kind="agent-message" source-agent-id="${PEER}">\nFinish the step`),
+    assistant(AGENTED, at(27, 1), 'Finishing the step.'),
+    user(AGENTED, at(28, 0), `User instruction: stop here.\n\n${trailer}`),
+    assistant(AGENTED, at(28, 1), 'Stopping.'),
+    command(AGENTED, at(29, 0), 'session-status'),
+    tool(at(29, 1), 'p1'),
+    result(at(29, 2), 'p1', PROBE_SUB),
+    assistant(AGENTED, at(29, 3), 'status report'),
+    peer(at(29, 10), PROBE_SUB),
+    assistant(AGENTED, at(29, 11), 'The status helper is done.'),
+  ])
+  writeRollout(CODEX_AGENTED, at(24, 0), [
+    codexMessage(at(24, 1), 'user', 'build it'),
+    codexMessage(at(24, 2), 'assistant', 'built'),
+    codexMessage(at(25, 0), 'user', `Only a question: which exports?\n\n${trailer}`),
+    codexMessage(at(25, 1), 'assistant', 'clamp and wrap'),
+  ])
+  writeRollout(CODEX_LAUNCHED, at(23, 0), [codexMessage(at(23, 1), 'user', `Port the widget.\n\n${trailer}`), codexMessage(at(23, 2), 'assistant', 'ported')])
+  const summaries = join(home, 'agent-summaries.json')
+  writeFileSync(summaries, JSON.stringify({ [AGENTED]: { start: 's', done: 'd', end: 'e', checkedThrough: at(24, 0) } }))
+
+  const r = run([AGENTED, CODEX_AGENTED, CODEX_LAUNCHED, '--summaries', summaries])
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(nodeOf(r.data, AGENTED)).toMatchObject({ firstUser: 'plan it', lastUser: 'plan it', lastUserAt: at(24, 0), lastWork: at(28, 1), segments: [{ start: at(24, 0), end: at(28, 1) }] })
+  expect(r.stderr).not.toContain(`summary ${AGENTED}`)
+  expect(nodeOf(r.data, CODEX_AGENTED)).toMatchObject({ lastUser: 'build it', lastUserAt: at(24, 1), lastWork: at(25, 1) })
+  expect(nodeOf(r.data, CODEX_LAUNCHED)).toMatchObject({ start: at(23, 2), firstUser: '', lastUserAt: null, lastWork: at(23, 2) })
+})
+
+test('an undated last owner message leaves the summary unverified even when an earlier dated message is covered', () => {
+  const UNDATED = 'abababab-0000-4000-8000-000000000080'
+  const CODEX_UNDATED = '01a28600-0000-7000-8000-000000000020'
+  writeSession(UNDATED, [
+    user(UNDATED, at(21, 0), 'first ask'),
+    assistant(UNDATED, at(21, 1), 'ok'),
+    { ...user(UNDATED, '', 'second ask'), timestamp: undefined },
+    assistant(UNDATED, at(21, 3), 'ok again'),
+  ])
+  writeRollout(CODEX_UNDATED, at(21, 0), [
+    codexMessage(at(21, 1), 'user', 'first ask'),
+    codexMessage(at(21, 2), 'assistant', 'ok'),
+    { ...codexMessage('', 'user', 'second ask'), timestamp: undefined },
+    codexMessage(at(21, 4), 'assistant', 'ok again'),
+  ])
+  const summaries = join(home, 'undated-summaries.json')
+  writeFileSync(summaries, JSON.stringify({ [UNDATED]: { done: 'u', checkedThrough: at(21, 3) }, [CODEX_UNDATED]: { done: 'c', checkedThrough: at(21, 4) } }))
+
+  const r = run([UNDATED, CODEX_UNDATED, '--summaries', summaries])
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(nodeOf(r.data, UNDATED)).toMatchObject({ lastUser: 'second ask', lastUserAt: null })
+  expect(nodeOf(r.data, CODEX_UNDATED)).toMatchObject({ lastUser: 'second ask', lastUserAt: null })
+  expect(r.html).toContain(`"${UNDATED}":{"done":"u","unverified":true}`)
+  expect(r.html).toContain(`"${CODEX_UNDATED}":{"done":"c","unverified":true}`)
+  expect(r.stderr).toContain(`summary ${UNDATED}: the last owner message has no timestamp`)
+  expect(r.stderr).toContain(`summary ${CODEX_UNDATED}: the last owner message has no timestamp`)
+})
+
+test('in a Claude probe turn a notification and the agent edits after it are not work, and the next owner message ends the probe', () => {
+  const PROBED = 'abababab-0000-4000-8000-000000000090'
+  const edit = (ts: string, tid: string) => ({ ...assistant(PROBED, ts, ''), message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name: 'Edit', input: {} }] } })
+  writeSession(PROBED, [
+    user(PROBED, at(18, 0), 'run the worker'),
+    assistant(PROBED, at(18, 1), 'worker launched'),
+    command(PROBED, at(18, 2), 'session-status'),
+    assistant(PROBED, at(18, 3), 'status report'),
+    user(PROBED, at(18, 10), '<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n</task-notification>'),
+    edit(at(18, 11), 'e1'),
+    user(PROBED, at(18, 12), [{ type: 'tool_result', tool_use_id: 'e1', content: 'ok' }]),
+    assistant(PROBED, at(18, 13), 'Applied the worker fix.'),
+  ])
+
+  const r = run([PROBED])
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(nodeOf(r.data, PROBED)).toMatchObject({ lastWork: at(18, 1), lastUserAt: at(18, 0), segments: [{ start: at(18, 0), end: at(18, 1) }] })
+})
+
+test('agent work after a late /paused that follows a notification is a new work segment, not part of the close', () => {
+  const PAUSED = 'abababab-0000-4000-8000-000000000081'
+  const QUIET = 'abababab-0000-4000-8000-000000000082'
+  const CODEX_PAUSED = '01a28600-0000-7000-8000-000000000023'
+  const edit = (id: string, ts: string, tid: string) => ({ ...assistant(id, ts, ''), message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name: 'Edit', input: {} }] } })
+  writeSession(PAUSED, [
+    user(PAUSED, at(1, 0), 'build it'),
+    assistant(PAUSED, at(1, 1), 'built'),
+    command(PAUSED, at(5, 0), 'paused'),
+    assistant(PAUSED, at(5, 1), 'paused'),
+    user(PAUSED, at(5, 10), '<task-notification>background agent finished</task-notification>'),
+    edit(PAUSED, at(5, 11), 'e1'),
+    user(PAUSED, at(5, 12), [{ type: 'tool_result', tool_use_id: 'e1', content: 'ok' }]),
+    assistant(PAUSED, at(5, 13), 'Applied the agent fix.'),
+  ])
+  writeSession(QUIET, [
+    user(QUIET, at(1, 0), 'build it'),
+    assistant(QUIET, at(1, 1), 'built'),
+    command(QUIET, at(5, 0), 'paused'),
+    assistant(QUIET, at(5, 1), 'paused'),
+    user(QUIET, at(5, 10), '<task-notification>background agent finished</task-notification>'),
+    assistant(QUIET, at(5, 11), 'No response requested.'),
+  ])
+  writeRollout(CODEX_PAUSED, at(1, 0), [
+    codexMessage(at(1, 1), 'user', 'port it'),
+    codexMessage(at(1, 2), 'assistant', 'ported'),
+    codexMessage(at(5, 0), 'user', '$paused'),
+    codexMessage(at(5, 1), 'assistant', 'paused'),
+    codexMessage(at(5, 10), 'user', `Agent ${UUID_AGENT} (worker) finished.`),
+    { timestamp: at(5, 11), type: 'response_item', payload: { type: 'function_call', name: 'apply_patch', call_id: 'e1', arguments: '{}' } },
+    codexMessage(at(5, 12), 'assistant', 'applied the worker fix'),
+  ])
+
+  const r = run([PAUSED, QUIET, CODEX_PAUSED])
+  const paused = nodeOf(r.data, PAUSED)
+  const codex = nodeOf(r.data, CODEX_PAUSED)
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(paused).toMatchObject({ lastWork: at(5, 13), segments: [{ start: at(1, 0), end: at(1, 1) }, { start: at(5, 11), end: at(5, 13) }] })
+  expect(paused.closedAt).toBeUndefined()
+  expect(nodeOf(r.data, QUIET)).toMatchObject({ lastWork: at(1, 1), segments: [{ start: at(1, 0), end: at(1, 1) }], closedAt: at(5, 0), closedBy: 'paused' })
+  expect(codex).toMatchObject({ lastWork: at(5, 12), segments: [{ start: at(1, 1), end: at(1, 2) }, { start: at(5, 11), end: at(5, 12) }] })
+  expect(codex.closedAt).toBeUndefined()
+})
+
+test('a bare agent-message or cross-session-message is not the owner, and an owner message that quotes a Paseo trailer is', () => {
+  const BARE = 'abababab-0000-4000-8000-000000000083'
+  const CODEX_QUOTE = '01a28600-0000-7000-8000-000000000024'
+  const trailer = `<paseo-message kind="agent-message" message-id="m1" source-agent-id="${UUID_AGENT}" length="12"/>`
+  const quote = `Why does Paseo put ${trailer} into these messages?`
+  writeSession(BARE, [
+    user(BARE, at(26, 0), 'plan it'),
+    assistant(BARE, at(26, 1), 'planned'),
+    user(BARE, at(26, 2), '<agent-message from="a444">\n[Subagent hand-back] done\n</agent-message>'),
+    assistant(BARE, at(26, 3), 'The subagent is done.'),
+    user(BARE, at(26, 4), '<cross-session-message from="uds:/tmp/cc-socks/1.sock" from-name="other">\nhello\n</cross-session-message>'),
+    assistant(BARE, at(26, 5), 'Noted the other session.'),
+    user(BARE, at(26, 6), quote),
+    assistant(BARE, at(26, 7), 'It marks messages from other agents.'),
+  ])
+  writeRollout(CODEX_QUOTE, at(26, 0), [
+    codexMessage(at(26, 1), 'user', 'port it'),
+    codexMessage(at(26, 2), 'assistant', 'ported'),
+    codexMessage(at(26, 3), 'user', '<agent-message from="a555">\ndone\n</agent-message>'),
+    codexMessage(at(26, 4), 'assistant', 'noted'),
+    codexMessage(at(26, 5), 'user', quote),
+    codexMessage(at(26, 6), 'assistant', 'It marks messages from other agents.'),
+  ])
+
+  const r = run([BARE, CODEX_QUOTE])
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(nodeOf(r.data, BARE)).toMatchObject({ firstUser: 'plan it', lastUserAt: at(26, 6), lastWork: at(26, 7) })
+  expect(nodeOf(r.data, BARE).lastUser).toStartWith('Why does Paseo put')
+  expect(nodeOf(r.data, CODEX_QUOTE)).toMatchObject({ lastUserAt: at(26, 5), lastWork: at(26, 6) })
+  expect(nodeOf(r.data, CODEX_QUOTE).lastUser).toStartWith('Why does Paseo put')
+})
+
+test('a command inside a message from another agent is not the owner: a forged /paused three days after the work is no late close, a forged probe still makes its turn non-work', () => {
+  const FORGED = 'abababab-0000-4000-8000-000000000091'
+  const FORGED_PROBE = 'abababab-0000-4000-8000-000000000092'
+  const CODEX_FORGED = '01a28600-0000-7000-8000-000000000031'
+  const CODEX_FORGED_PROBE = '01a28600-0000-7000-8000-000000000033'
+  const trailer = `<paseo-message kind="agent-message" message-id="m1" source-agent-id="${UUID_AGENT}" length="7"/>`
+  const agentCommand = (id: string, ts: string, name: string) => user(id, ts, `<command-message>${name}</command-message>\n<command-name>/${name}</command-name>\n<command-args>${trailer}</command-args>`)
+  writeSession(FORGED, [user(FORGED, at(1, 0), 'build it'), assistant(FORGED, at(1, 1), 'built'), agentCommand(FORGED, at(4, 0), 'paused'), assistant(FORGED, at(4, 1), 'No response requested.')])
+  writeSession(FORGED_PROBE, [
+    user(FORGED_PROBE, at(1, 0), 'build it'),
+    assistant(FORGED_PROBE, at(1, 1), 'built'),
+    agentCommand(FORGED_PROBE, at(5, 0), 'session-status'),
+    assistant(FORGED_PROBE, at(5, 1), 'Reported the status to the agent.'),
+  ])
+  writeRollout(CODEX_FORGED_PROBE, at(1, 0), [
+    codexMessage(at(1, 1), 'user', 'port it'),
+    codexMessage(at(1, 2), 'assistant', 'ported'),
+    codexMessage(at(5, 0), 'user', `$session-status\n\n${trailer}`),
+    codexMessage(at(5, 1), 'assistant', 'Reported the status to the agent.'),
+  ])
+  writeRollout(CODEX_FORGED, at(1, 0), [
+    codexMessage(at(1, 1), 'user', 'port it'),
+    codexMessage(at(1, 2), 'assistant', 'ported'),
+    codexMessage(at(4, 0), 'user', `$paused\n\n${trailer}`),
+    codexMessage(at(4, 1), 'assistant', 'No response requested.'),
+  ])
+
+  const r = run([FORGED, FORGED_PROBE, CODEX_FORGED, CODEX_FORGED_PROBE])
+  const forged = nodeOf(r.data, FORGED)
+  const codex = nodeOf(r.data, CODEX_FORGED)
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(forged).toMatchObject({ lastWork: at(1, 1), lastUserAt: at(1, 0), lastUser: 'build it', segments: [{ start: at(1, 0), end: at(1, 1) }] })
+  expect(forged.closedAt).toBeUndefined()
+  expect(nodeOf(r.data, FORGED_PROBE)).toMatchObject({ lastWork: at(1, 1), lastUserAt: at(1, 0), segments: [{ start: at(1, 0), end: at(1, 1) }] })
+  expect(nodeOf(r.data, CODEX_FORGED_PROBE)).toMatchObject({ lastWork: at(1, 2), lastUserAt: at(1, 1), lastUser: 'port it', segments: [{ start: at(1, 1), end: at(1, 2) }] })
+  expect(codex).toMatchObject({ lastWork: at(1, 2), lastUserAt: at(1, 1), lastUser: 'port it', segments: [{ start: at(1, 1), end: at(1, 2) }] })
+  expect(codex.closedAt).toBeUndefined()
+})
+
+test('the input packet of a Codex guardian_review thread is not an owner message and does not start the work', () => {
+  const GUARDIAN = '01a28600-0000-7000-8000-000000000032'
+  writeRollout(
+    GUARDIAN,
+    at(20, 0),
+    [
+      codexMessage(at(20, 1), 'user', '# AGENTS.md instructions for /x'),
+      codexMessage(at(20, 2), 'user', 'The following is the Codex agent history whose request action you are assessing.'),
+      { timestamp: at(20, 3), type: 'response_item', payload: { type: 'reasoning', summary: [] } },
+      codexMessage(at(20, 4), 'assistant', '{"risk_level":"low","outcome":"allow"}'),
+      codexMessage(at(20, 10), 'user', 'The following is the Codex agent history added since your last approval.'),
+    ],
+    { source: { subagent: { other: 'guardian' } }, thread_source: 'guardian_review', parent_thread_id: CODEX },
+  )
+
+  const r = run([GUARDIAN])
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(nodeOf(r.data, GUARDIAN)).toMatchObject({ start: at(20, 4), firstUser: '', lastUser: '', lastUserAt: null, lastWork: at(20, 4) })
+})
+
+test('a queued task notification attachment counts as a notification: agent work after it reopens a late /paused', () => {
+  const QUEUED = 'abababab-0000-4000-8000-000000000093'
+  const edit = (ts: string, tid: string) => ({ ...assistant(QUEUED, ts, ''), message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name: 'Edit', input: {} }] } })
+  const prompt = '<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n</task-notification>'
+  writeSession(QUEUED, [
+    user(QUEUED, at(1, 0), 'build it'),
+    assistant(QUEUED, at(1, 1), 'built'),
+    command(QUEUED, at(5, 0), 'paused'),
+    assistant(QUEUED, at(5, 1), 'paused'),
+    { type: 'attachment', uuid: `${QUEUED}-q`, timestamp: at(5, 10), sessionId: QUEUED, isSidechain: false, cwd: workDir, attachment: { type: 'queued_command', prompt, commandMode: 'task-notification', origin: { kind: 'task-notification', producer: 'session-task' } } },
+    edit(at(5, 11), 'e1'),
+    user(QUEUED, at(5, 12), [{ type: 'tool_result', tool_use_id: 'e1', content: 'ok' }]),
+  ])
+
+  const r = run([QUEUED])
+  const node = nodeOf(r.data, QUEUED)
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(node).toMatchObject({ lastWork: at(5, 12), segments: [{ start: at(1, 0), end: at(1, 1) }, { start: at(5, 11), end: at(5, 12) }] })
+  expect(node.closedAt).toBeUndefined()
+})
+
+test('a null or a non-date in consumed_at leaves that consumer time unknown', () => {
+  const h = parseHandoff(
+    '/x/h.md',
+    'h.md',
+    `---\ncreated_by: ${ORIGIN}\ncreated_at: ${at(1, 0)}\nconsumed_by: [claude:${CLOSER}, claude:${NEXT}, claude:${SIDE}, codex:${CODEX}]\nconsumed_at: [null, ~, "soon", "${at(3, 0)}"]\n---\n# Title\n`,
+  )
+
+  expect(h?.consumedAt).toEqual([null, null, null, at(3, 0)])
+})
+
+test('the page draws, lists and describes the confirmed fork parents as they are, even when a child split off before its parent did', () => {
+  const r = run([ORIGIN, FORK, FORK2])
+  expect(r.code, r.stderr).toBe(0)
+  const forks = [
+    { parent: ORIGIN, child: FORK, at: '2026-11-01T12:00:00.000Z', shared: 3 },
+    { parent: FORK, child: FORK2, at: '2026-11-01T11:00:00.000Z', shared: 2 },
+  ]
+  const data = JSON.stringify({ ...r.data, forks }).replaceAll('<', '\\u003c')
+  const html = r.html.replace(/const DATA = .*;\n/, () => `const DATA = ${data};\n`)
+  expect(html).not.toBe(r.html)
+  const page = renderPage(html, `all&card=${FORK2.slice(0, 8)}`)
+  const [origin, fork, fork2] = [ORIGIN, FORK, FORK2].map((id) => id.slice(0, 8))
+
+  expect(page.card).toContain(`копия ${fork},`)
+  const row = page.table.split('<tr>').find((tr) => tr.includes(FORK2))!
+  expect(row).toContain(`<td>${fork} · `)
+  expect(row).not.toContain(`<td>${origin} · `)
+  expect(page.svg).toContain(`дальше ${fork} и ${fork2}`)
+  expect(page.svg).not.toContain(`дальше ${origin} и ${fork2}`)
+})
+
+test('a bunfig.toml preload in the working directory runs under no catch-up script shebang and no documented command', () => {
+  const cwd = join(home, 'project-with-bunfig')
+  mkdirSync(cwd, { recursive: true })
+  const marker = join(home, 'preload-ran')
+  writeFileSync(join(cwd, 'preload.ts'), `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'x')\n`)
+  writeFileSync(join(cwd, 'bunfig.toml'), 'preload = ["./preload.ts"]\n')
+  const skill = readFileSync(resolve(script, '..', '..', 'SKILL.md'), 'utf8')
+  const documented = skill.split('\n').filter((l) => /^bun .*scripts\/[\w-]+\.ts/.test(l))
+
+  expect(documented).toHaveLength(5)
+  for (const line of documented) expect(line).toStartWith('bun --no-env-file --config=/dev/null <skill-dir>/scripts/')
+  for (const file of [script, ...['session-region.ts', 'vault-region.ts', 'code-region.ts'].map((f) => resolve(script, '..', f))]) {
+    const shebang = readFileSync(file, 'utf8').split('\n')[0]!
+    expect(shebang).toBe('#!/usr/bin/env -S bun --no-env-file --config=/dev/null')
+    const flags = shebang.split(' ').slice(3)
+    Bun.spawnSync([process.execPath, ...flags, file, ORIGIN], { cwd, env: testEnv(), stdout: 'pipe', stderr: 'pipe' })
+    expect(existsSync(marker)).toBe(false)
+  }
+  Bun.spawnSync([process.execPath, '--no-env-file', script, ORIGIN], { cwd, env: testEnv(), stdout: 'pipe', stderr: 'pipe' })
+  expect(existsSync(marker)).toBe(true)
+})
+
+test('a queued owner prompt is an owner message: it sets the last owner message, a queued /paused closes late and a queued probe is not work', () => {
+  const ASKED = 'abababab-0000-4000-8000-000000000094'
+  const PAUSED = 'abababab-0000-4000-8000-000000000095'
+  const PROBED = 'abababab-0000-4000-8000-000000000096'
+  const queued = (id: string, ts: string, text: string) => ({ type: 'attachment', uuid: `${id}-${ts}-q`, timestamp: ts, sessionId: id, isSidechain: false, cwd: workDir, attachment: { type: 'queued_command', prompt: [{ type: 'text', text }], commandMode: 'prompt' } })
+  const edit = (id: string, ts: string, tid: string) => ({ ...assistant(id, ts, ''), message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name: 'Edit', input: {} }] } })
+  writeSession(ASKED, [user(ASKED, at(1, 0), 'build it'), edit(ASKED, at(1, 1), 'e1'), queued(ASKED, at(1, 2), 'also fix the header'), user(ASKED, at(1, 3), [{ type: 'tool_result', tool_use_id: 'e1', content: 'ok' }]), assistant(ASKED, at(1, 4), 'Fixed both.')])
+  writeSession(PAUSED, [user(PAUSED, at(1, 0), 'build it'), assistant(PAUSED, at(1, 1), 'built'), queued(PAUSED, at(5, 0), '/paused'), assistant(PAUSED, at(5, 1), 'paused')])
+  writeSession(PROBED, [user(PROBED, at(1, 0), 'build it'), assistant(PROBED, at(1, 1), 'built'), queued(PROBED, at(5, 0), '/session-status'), assistant(PROBED, at(5, 1), 'status report')])
+
+  const r = run([ASKED, PAUSED, PROBED])
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(nodeOf(r.data, ASKED)).toMatchObject({ lastUser: 'also fix the header', lastUserAt: at(1, 2), lastWork: at(1, 4) })
+  expect(nodeOf(r.data, PAUSED)).toMatchObject({ lastWork: at(1, 1), lastUserAt: at(1, 0), closedAt: at(5, 0), closedBy: 'paused' })
+  expect(nodeOf(r.data, PROBED)).toMatchObject({ lastWork: at(1, 1), lastUserAt: at(1, 0), segments: [{ start: at(1, 0), end: at(1, 1) }] })
+})
+
+test('a plain message from another agent ends a probe that another agent started and the work after it counts, while an owner probe stays non-work', () => {
+  const AGENT_PROBE = 'abababab-0000-4000-8000-000000000097'
+  const OWNER_PROBE = 'abababab-0000-4000-8000-000000000098'
+  const CODEX_AGENT_PROBE = '01a28600-0000-7000-8000-000000000034'
+  const CODEX_OWNER_PROBE = '01a28600-0000-7000-8000-000000000035'
+  const trailer = `<paseo-message kind="agent-message" message-id="m1" source-agent-id="${UUID_AGENT}" length="20"/>`
+  const edit = (id: string, ts: string, tid: string) => ({ ...assistant(id, ts, ''), message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name: 'Edit', input: {} }] } })
+  const claude = (id: string, probe: object) => [
+    user(id, at(1, 0), 'build it'),
+    assistant(id, at(1, 1), 'built'),
+    probe,
+    assistant(id, at(5, 1), 'status report'),
+    user(id, at(5, 2), 'Another Claude session sent a message:\n<agent-message from="a333">\n[Subagent hand-back] done'),
+    edit(id, at(5, 3), 'e1'),
+    user(id, at(5, 4), `Finish the work and land it.\n\n${trailer}`),
+    edit(id, at(5, 5), 'e2'),
+    user(id, at(5, 6), [{ type: 'tool_result', tool_use_id: 'e2', content: 'ok' }]),
+  ]
+  writeSession(AGENT_PROBE, claude(AGENT_PROBE, user(AGENT_PROBE, at(5, 0), `<command-message>session-status</command-message>\n<command-name>/session-status</command-name>\n<command-args>${trailer}</command-args>`)))
+  writeSession(OWNER_PROBE, claude(OWNER_PROBE, command(OWNER_PROBE, at(5, 0), 'catch-up')))
+  const codex = (probe: string) => [
+    codexMessage(at(1, 1), 'user', 'port it'),
+    codexMessage(at(1, 2), 'assistant', 'ported'),
+    codexMessage(at(5, 0), 'user', probe),
+    codexMessage(at(5, 1), 'assistant', 'status'),
+    codexMessage(at(5, 2), 'user', '<subagent_notification>\n{"status":"completed"}\n</subagent_notification>'),
+    codexMessage(at(5, 3), 'assistant', 'the helper is done'),
+    codexMessage(at(5, 4), 'user', `Finish the work and land it.\n\n${trailer}`),
+    codexMessage(at(5, 5), 'assistant', 'landed'),
+  ]
+  writeRollout(CODEX_AGENT_PROBE, at(1, 0), codex(`$session-status\n\n${trailer}`))
+  writeRollout(CODEX_OWNER_PROBE, at(1, 0), codex('$catch-up'))
+
+  const r = run([AGENT_PROBE, OWNER_PROBE, CODEX_AGENT_PROBE, CODEX_OWNER_PROBE])
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(nodeOf(r.data, AGENT_PROBE)).toMatchObject({ lastWork: at(5, 6), lastUserAt: at(1, 0), segments: [{ start: at(1, 0), end: at(1, 1) }, { start: at(5, 5), end: at(5, 6) }] })
+  expect(nodeOf(r.data, OWNER_PROBE)).toMatchObject({ lastWork: at(1, 1), segments: [{ start: at(1, 0), end: at(1, 1) }] })
+  expect(nodeOf(r.data, CODEX_AGENT_PROBE)).toMatchObject({ lastWork: at(5, 5), lastUserAt: at(1, 1), segments: [{ start: at(1, 1), end: at(1, 2) }, { start: at(5, 5), end: at(5, 5) }] })
+  expect(nodeOf(r.data, CODEX_OWNER_PROBE)).toMatchObject({ lastWork: at(1, 2), segments: [{ start: at(1, 1), end: at(1, 2) }] })
+})
+
+test('a probe another agent sends during an owner probe keeps the owner probe: a later plain agent message and the edits after it stay non-work', () => {
+  const CLAUDE_ID = 'abababab-0000-4000-8000-000000000099'
+  const CODEX_ID = '01a28600-0000-7000-8000-000000000036'
+  const trailer = `<paseo-message kind="agent-message" message-id="m1" source-agent-id="${UUID_AGENT}" length="20"/>`
+  const edit = (id: string, ts: string, tid: string) => ({ ...assistant(id, ts, ''), message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name: 'Edit', input: {} }] } })
+  writeSession(CLAUDE_ID, [
+    user(CLAUDE_ID, at(1, 0), 'build it'),
+    assistant(CLAUDE_ID, at(1, 1), 'built'),
+    command(CLAUDE_ID, at(5, 0), 'catch-up'),
+    user(CLAUDE_ID, at(5, 1), `<command-message>session-status</command-message>\n<command-name>/session-status</command-name>\n<command-args>${trailer}</command-args>`),
+    assistant(CLAUDE_ID, at(5, 2), 'status report'),
+    user(CLAUDE_ID, at(5, 3), `Finish the work and land it.\n\n${trailer}`),
+    edit(CLAUDE_ID, at(5, 4), 'e1'),
+    user(CLAUDE_ID, at(5, 5), [{ type: 'tool_result', tool_use_id: 'e1', content: 'ok' }]),
+  ])
+  writeRollout(CODEX_ID, at(1, 0), [
+    codexMessage(at(1, 1), 'user', 'port it'),
+    codexMessage(at(1, 2), 'assistant', 'ported'),
+    codexMessage(at(5, 0), 'user', '$catch-up'),
+    codexMessage(at(5, 1), 'user', `$session-status\n\n${trailer}`),
+    codexMessage(at(5, 2), 'assistant', 'status'),
+    codexMessage(at(5, 3), 'user', `Finish the work and land it.\n\n${trailer}`),
+    codexMessage(at(5, 4), 'assistant', 'landed'),
+  ])
+
+  const r = run([CLAUDE_ID, CODEX_ID])
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(nodeOf(r.data, CLAUDE_ID)).toMatchObject({ lastWork: at(1, 1), lastUserAt: at(1, 0), segments: [{ start: at(1, 0), end: at(1, 1) }] })
+  expect(nodeOf(r.data, CODEX_ID)).toMatchObject({ lastWork: at(1, 2), lastUserAt: at(1, 1), segments: [{ start: at(1, 1), end: at(1, 2) }] })
+})
+
+test('commands inside cross-session and paseo-system agent messages and $name commands are read by one parser for both providers', () => {
+  const CROSS_PAUSED = 'abababab-0000-4000-8000-0000000000a1'
+  const PASEO_PROBE = 'abababab-0000-4000-8000-0000000000a2'
+  const QUEUED_PROBE = 'abababab-0000-4000-8000-0000000000a3'
+  const DOLLAR_PROBE = 'abababab-0000-4000-8000-0000000000a4'
+  const CODEX_PASEO_PROBE = '01a28600-0000-7000-8000-000000000037'
+  const trailer = `<paseo-message kind="agent-message" message-id="m1" source-agent-id="${UUID_AGENT}" length="20"/>`
+  const cross = (id: string, ts: string, body: string) => ({
+    ...user(id, ts, `Another Claude session sent a message:\n<cross-session-message from="uds:/tmp/cc-socks/1.sock" from-name="other">\n${body}\n</cross-session-message>`),
+    isMeta: true,
+    origin: { kind: 'peer' },
+  })
+  const paseo = (body: string) => `<paseo-system version="1" kind="agent-message" source-agent-id="${UUID_AGENT}" message-id="m2">\n${body}\n</paseo-system>`
+  const queued = (id: string, ts: string, text: string) => ({ type: 'attachment', uuid: `${id}-${ts}-q`, timestamp: ts, sessionId: id, isSidechain: false, cwd: workDir, attachment: { type: 'queued_command', prompt: [{ type: 'text', text }], commandMode: 'prompt' } })
+  const edit = (id: string, ts: string, tid: string) => ({ ...assistant(id, ts, ''), message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name: 'Edit', input: {} }] } })
+  writeSession(CROSS_PAUSED, [
+    user(CROSS_PAUSED, at(1, 0), 'build it'),
+    assistant(CROSS_PAUSED, at(1, 1), 'built'),
+    user(CROSS_PAUSED, at(5, 0), `$session-status\n\n${trailer}`),
+    assistant(CROSS_PAUSED, at(5, 1), 'status report'),
+    cross(CROSS_PAUSED, at(5, 2), '/paused'),
+    edit(CROSS_PAUSED, at(5, 3), 'e1'),
+    user(CROSS_PAUSED, at(5, 4), [{ type: 'tool_result', tool_use_id: 'e1', content: 'ok' }]),
+  ])
+  writeSession(PASEO_PROBE, [user(PASEO_PROBE, at(1, 0), 'build it'), assistant(PASEO_PROBE, at(1, 1), 'built'), user(PASEO_PROBE, at(5, 0), paseo('/session-status')), assistant(PASEO_PROBE, at(5, 1), 'status report')])
+  writeSession(QUEUED_PROBE, [user(QUEUED_PROBE, at(1, 0), 'build it'), assistant(QUEUED_PROBE, at(1, 1), 'built'), queued(QUEUED_PROBE, at(5, 0), '$rename-session done'), assistant(QUEUED_PROBE, at(5, 1), 'renamed')])
+  writeSession(DOLLAR_PROBE, [user(DOLLAR_PROBE, at(1, 0), 'build it'), assistant(DOLLAR_PROBE, at(1, 1), 'built'), user(DOLLAR_PROBE, at(5, 0), '$catch-up widgets'), assistant(DOLLAR_PROBE, at(5, 1), 'report')])
+  writeRollout(CODEX_PASEO_PROBE, at(1, 0), [
+    codexMessage(at(1, 1), 'user', 'port it'),
+    codexMessage(at(1, 2), 'assistant', 'ported'),
+    codexMessage(at(5, 0), 'user', paseo('$session-status')),
+    codexMessage(at(5, 1), 'assistant', 'status'),
+  ])
+
+  const r = run([CROSS_PAUSED, PASEO_PROBE, QUEUED_PROBE, DOLLAR_PROBE, CODEX_PASEO_PROBE])
+  const crossPaused = nodeOf(r.data, CROSS_PAUSED)
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(crossPaused).toMatchObject({ lastWork: at(1, 1), lastUserAt: at(1, 0), segments: [{ start: at(1, 0), end: at(1, 1) }] })
+  expect(crossPaused.closedAt).toBeUndefined()
+  for (const id of [PASEO_PROBE, QUEUED_PROBE, DOLLAR_PROBE]) expect(nodeOf(r.data, id)).toMatchObject({ lastWork: at(1, 1), lastUserAt: at(1, 0), lastUser: 'build it', segments: [{ start: at(1, 0), end: at(1, 1) }] })
+  expect(nodeOf(r.data, CODEX_PASEO_PROBE)).toMatchObject({ lastWork: at(1, 2), lastUserAt: at(1, 1), segments: [{ start: at(1, 1), end: at(1, 2) }] })
+})
+
+test('an owner message with only an image is an owner message: it sets the last owner message, ends a probe turn and starts work', () => {
+  const CLAUDE_ID = 'abababab-0000-4000-8000-0000000000a5'
+  const CODEX_ID = '01a28600-0000-7000-8000-000000000038'
+  const edit = (id: string, ts: string, tid: string) => ({ ...assistant(id, ts, ''), message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name: 'Edit', input: {} }] } })
+  writeSession(CLAUDE_ID, [
+    user(CLAUDE_ID, at(1, 0), 'build it'),
+    assistant(CLAUDE_ID, at(1, 1), 'built'),
+    command(CLAUDE_ID, at(5, 0), 'catch-up'),
+    assistant(CLAUDE_ID, at(5, 1), 'status report'),
+    { ...user(CLAUDE_ID, at(5, 2), [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: '' } }]), imagePasteIds: [1] },
+    edit(CLAUDE_ID, at(5, 3), 'e1'),
+    user(CLAUDE_ID, at(5, 4), [{ type: 'tool_result', tool_use_id: 'e1', content: 'ok' }]),
+  ])
+  const image = { timestamp: at(5, 2), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<image name=[Image #1] path="/tmp/shot.png">' }, { type: 'input_image', image_url: 'data:image/png;base64,' }, { type: 'input_text', text: '</image>' }] } }
+  writeRollout(CODEX_ID, at(1, 0), [codexMessage(at(1, 1), 'user', 'port it'), codexMessage(at(1, 2), 'assistant', 'ported'), codexMessage(at(5, 0), 'user', '$catch-up'), codexMessage(at(5, 1), 'assistant', 'status'), image, codexMessage(at(5, 3), 'assistant', 'fixed the layout')])
+
+  const r = run([CLAUDE_ID, CODEX_ID])
+
+  expect(r.code, r.stderr).toBe(0)
+  expect(nodeOf(r.data, CLAUDE_ID)).toMatchObject({ lastUser: '[изображение]', lastUserAt: at(5, 2), lastWork: at(5, 4), segments: [{ start: at(1, 0), end: at(1, 1) }, { start: at(5, 2), end: at(5, 4) }] })
+  expect(nodeOf(r.data, CODEX_ID)).toMatchObject({ lastUser: '[изображение]', lastUserAt: at(5, 2), lastWork: at(5, 3), segments: [{ start: at(1, 1), end: at(1, 2) }, { start: at(5, 2), end: at(5, 3) }] })
 })

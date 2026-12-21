@@ -1,4 +1,4 @@
-#!/usr/bin/env -S bun --no-env-file
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -22,6 +22,7 @@ import {
   bareTitleOf,
   blocksOf,
   classifyUser,
+  IMAGE_TEXT,
   parseRecord,
   speakerOf,
   statusOf,
@@ -268,7 +269,7 @@ class Scanner {
         }
       }
       const u = classifyUser(rec)
-      if (u.kind === 'text' || u.kind === 'command') {
+      if ((u.kind === 'text' && u.text !== IMAGE_TEXT) || u.kind === 'command') {
         const lower = u.text.toLowerCase()
         bump('text', lower)
         for (const b of this.branches.match(lower)) add(b, 'mention')

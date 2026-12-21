@@ -1,4 +1,4 @@
-#!/usr/bin/env -S bun --no-env-file
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -14,7 +14,12 @@ import { spawnRg } from './lib/rg.ts'
 import { DAY_MS } from './lib/time.ts'
 import {
   bareTitleOf,
+  classifyNotice,
   classifyUser,
+  commandOf,
+  hasAgentTrailer,
+  IMAGE_TEXT,
+  isPeerMessage,
   isProbeCommand,
   NO_RESPONSE,
   parseRecord,
@@ -42,13 +47,14 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 const CLAUDE_FILE_RE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/
 const DEFAULT_TITLE = 'Сессии'
 const DEFAULT_DEPTH = 1
-const CLOSE_GAP_MS = 2 * DAY_MS
+const WORK_GAP_MS = 2 * DAY_MS
 const MINUTE_MS = 60_000
 const CLOSING_COMMANDS: ReadonlySet<string> = new Set(['done', 'paused'])
 const DEV_PREFIX = 'dev-'
-const CODEX_COMMAND_RE = /^[/$]([\w:-]+)/
 const CODEX_CONTEXT_TEXT = [/^# AGENTS\.md instructions/, /^<(environment_context|skill|user_instructions|recommended_plugins)>/]
 const CODEX_NOTICE_TEXT = [/^<(turn_aborted|subagent_notification|paseo-system)\b/, /^Agent [0-9a-f-]{36} .*\b(finished|errored)\./]
+const CODEX_GUARDIAN_SOURCE = 'guardian_review'
+const CODEX_IMAGE = 'input_image'
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const USER_TEXT_CHARS = 220
 const HEADING_CHARS = 160
@@ -59,7 +65,7 @@ const EARLY_KEYS = 3
 const PRIVATE_DIR = 0o700
 const PRIVATE_FILE = 0o600
 const SUMMARY_FIELDS = ['start', 'done', 'end', 'fork'] as const
-const CODEX_SERVICE_ITEMS: ReadonlySet<string> = new Set(['additional_tools', 'configuration_update', 'compaction', 'agent_message'])
+const CODEX_SERVICE_ITEMS: ReadonlySet<string> = new Set(['additional_tools', 'configuration_update', 'compaction', 'agent_message', 'reasoning'])
 const STATUS_NAMES: Record<Status, string> = { '🟢': 'done', '🔴': 'active', '🟡': 'paused', none: 'unknown' }
 
 type Provider = 'claude' | 'codex'
@@ -92,13 +98,14 @@ interface GraphNode {
   created?: string
   file: string
   lastWork: string | null
+  segments: Segment[]
   closedAt?: string
   closedBy?: string
   touched: string
   cwd: string
   firstUser: string
   lastUser: string
-  lastUserAt: string
+  lastUserAt: string | null
   resume: string
   resumeCwd: string
   resumeUnknownDirs?: string[]
@@ -201,38 +208,81 @@ function closingName(command: string | undefined): string | null {
   return CLOSING_COMMANDS.has(bare) ? bare : null
 }
 
+interface Segment {
+  start: string
+  end: string
+}
+
 interface WorkSpan {
   lastWork: string | null
+  segments: Segment[]
   closedAt?: string
   closedBy?: string
 }
 
+function segmentsOf(times: readonly string[]): Segment[] {
+  const out: Segment[] = []
+  for (const ts of [...times].sort()) {
+    const last = out.at(-1)
+    if (last && Date.parse(ts) - Date.parse(last.end) <= WORK_GAP_MS) last.end = ts
+    else out.push({ start: ts, end: ts })
+  }
+  return out
+}
+
+function withStart(segments: Segment[], start: string): Segment[] {
+  const first = segments[0]
+  if (first && start && start < first.start && Date.parse(first.start) - Date.parse(start) <= WORK_GAP_MS) first.start = start
+  return segments
+}
+
 class WorkClock {
   closing = false
-  private any: string | null = null
+  private times: string[] = []
   private real: string | null = null
-  private closes: { first: string; last: string; name: string } | null = null
+  private closes: { first: string; last: string; name: string; from: number } | null = null
+  private noticed = false
 
   owner(ts: string, command: string | undefined): void {
     const name = closingName(command)
     this.closing = name !== null
+    this.noticed = false
     if (name === null) {
       this.closes = null
       if (ts) this.real = ts
-    } else if (ts) this.closes = { first: this.closes?.first ?? ts, last: ts, name }
-    if (ts) this.any = ts
+    } else if (ts) this.closes = { first: this.closes?.first ?? ts, last: ts, name, from: this.closes?.from ?? this.times.length }
+    if (ts) this.times.push(ts)
+  }
+
+  notice(): void {
+    if (this.closing) this.noticed = true
   }
 
   work(ts: string): void {
     if (!ts) return
-    this.any = ts
+    if (this.closing && this.noticed) this.reopen()
+    this.times.push(ts)
     if (!this.closing) this.real = ts
   }
 
-  span(): WorkSpan {
+  private reopen(): void {
+    if (this.isLate()) this.times.splice(this.closes!.from)
+    this.closes = null
+    this.closing = false
+    this.noticed = false
+  }
+
+  private isLate(): boolean {
     const c = this.closes
-    if (c && this.real && Date.parse(c.first) - Date.parse(this.real) > CLOSE_GAP_MS) return { lastWork: this.real, closedAt: c.last, closedBy: c.name }
-    return { lastWork: this.any }
+    return c !== null && this.real !== null && Date.parse(c.first) - Date.parse(this.real) > WORK_GAP_MS
+  }
+
+  span(start: string): WorkSpan {
+    const c = this.closes
+    if (c && this.isLate()) {
+      return { lastWork: this.real, segments: withStart(segmentsOf(this.times.slice(0, c.from)), start), closedAt: c.last, closedBy: c.name }
+    }
+    return { lastWork: this.times.at(-1) ?? null, segments: withStart(segmentsOf(this.times), start) }
   }
 }
 
@@ -249,12 +299,12 @@ async function readClaude(loc: Located, paseo: ReadonlyMap<string, string>): Pro
   const work: boolean[] = []
   const text: string[] = []
   const users: string[] = []
-  let lastUserAt = ''
+  let lastUserAt: string | null = null
   try {
     for await (const line of streamLines(Bun.file(loc.file).stream())) {
       const rec = parseRecord(line)
       if (!rec) continue
-      const said = rec.type === 'user' && !rec.isSidechain ? classifyUser(rec) : null
+      const said = (rec.type === 'user' || rec.type === 'attachment') && !rec.isSidechain ? classifyUser(rec) : null
       const isWork = tracker.add(rec)
       const ts = rec.timestamp ?? ''
       if (said?.kind === 'text' || (said?.kind === 'command' && !isProbeCommand(said.name))) {
@@ -262,10 +312,11 @@ async function readClaude(loc: Located, paseo: ReadonlyMap<string, string>): Pro
         clock.owner(ts, command)
         if (closingName(command) === null) {
           users.push(said.text)
-          lastUserAt = ts || lastUserAt
+          lastUserAt = ts || null
         }
-      } else if (isWork) clock.work(ts)
-      if (rec.type !== 'custom-title' && !rec.isSidechain && ts) {
+      } else if (said?.kind === 'notice') clock.notice()
+      else if (isWork) clock.work(ts)
+      if ((rec.type === 'user' || rec.type === 'assistant') && !rec.isSidechain && ts) {
         seq.push(recordKey(ts, rec.type, contentKey(rec)))
         work.push(isWork && !clock.closing)
         text.push(said?.kind === 'text' || said?.kind === 'command' ? textKey(said.text) : '')
@@ -284,7 +335,7 @@ async function readClaude(loc: Located, paseo: ReadonlyMap<string, string>): Pro
     paseoTitle: paseo.get(loc.id),
     start: s.first,
     file: loc.file,
-    ...clock.span(),
+    ...clock.span(s.first),
     touched: s.touched,
     cwd: s.lastCwd ?? '',
     firstUser: cleanUserText(users[0] ?? ''),
@@ -315,10 +366,11 @@ interface CodexRecord {
     role?: string
     cwd?: string
     timestamp?: unknown
-    content?: { text?: unknown }[]
+    content?: { type?: unknown; text?: unknown }[]
     forked_from_id?: unknown
     forked_from_ordinal_exclusive?: unknown
     source?: unknown
+    thread_source?: unknown
   }
 }
 
@@ -326,12 +378,14 @@ type CodexUserKind = 'context' | 'notice' | 'owner'
 
 function codexText(r: CodexRecord): string {
   const content = r.payload?.content
-  return Array.isArray(content) ? content.map((c) => (typeof c?.text === 'string' ? c.text : '')).join('\n').trim() : ''
+  if (!Array.isArray(content)) return ''
+  return content.map((c) => (typeof c?.text === 'string' ? c.text : c?.type === CODEX_IMAGE ? IMAGE_TEXT : '')).join('\n').trim()
 }
 
-function codexUserKind(text: string): CodexUserKind {
+function codexUserKind(text: string, guardian: boolean): CodexUserKind {
   if (!text || CODEX_CONTEXT_TEXT.some((re) => re.test(text))) return 'context'
-  return CODEX_NOTICE_TEXT.some((re) => re.test(text)) ? 'notice' : 'owner'
+  if (guardian || CODEX_NOTICE_TEXT.some((re) => re.test(text)) || isPeerMessage(text) || hasAgentTrailer(text)) return 'notice'
+  return 'owner'
 }
 
 function codexForkOf(meta: CodexRecord['payload']): Session['forkedFrom'] {
@@ -360,10 +414,12 @@ async function readCodex(loc: Located, paseo: ReadonlyMap<string, string>, title
   let touched = ''
   let created = ''
   let cwd = ''
-  let turn: 'work' | 'probe' | 'notice' = 'work'
+  let turn: 'work' | 'probe' = 'work'
   let forkedFrom: Session['forkedFrom']
   let sawMeta = false
-  let lastUserAt = ''
+  let guardian = false
+  let agentProbe = false
+  let lastUserAt: string | null = null
   const users: string[] = []
   const lineTs: string[] = []
   try {
@@ -382,32 +438,40 @@ async function readCodex(loc: Located, paseo: ReadonlyMap<string, string>, title
         cwd = r.payload?.cwd ?? ''
         created = (typeof r.payload?.timestamp === 'string' && r.payload.timestamp) || ts
         forkedFrom = codexForkOf(r.payload)
+        guardian = r.payload?.thread_source === CODEX_GUARDIAN_SOURCE
       }
       if (ts) touched = ts
       if (isCodexMessage(r, 'user')) {
         const text = codexText(r)
-        const kind = codexUserKind(text)
+        const kind = codexUserKind(text, guardian)
         if (kind === 'context') continue
         if (kind === 'notice') {
-          turn = 'notice'
+          clock.notice()
+          const said = classifyNotice(text)
+          if (said.probe !== undefined) {
+            if (turn !== 'probe') agentProbe = true
+            turn = 'probe'
+          } else if (agentProbe && said.agentText) turn = 'work'
           continue
         }
+        const command = commandOf(text)
         start ||= ts
-        const command = text.match(CODEX_COMMAND_RE)?.[1]?.split(':').pop()
         if (command !== undefined && isProbeCommand(command)) {
           turn = 'probe'
+          agentProbe = false
           continue
         }
         turn = 'work'
         clock.owner(ts, command)
         if (closingName(command) === null) {
           users.push(text)
-          lastUserAt = ts || lastUserAt
+          lastUserAt = ts || null
         }
         continue
       }
-      if (turn !== 'notice' && isCodexMessage(r, 'assistant')) start ||= ts
-      if (turn === 'work' && codexWork(r)) clock.work(ts)
+      if (turn !== 'work' || !codexWork(r)) continue
+      if (isCodexMessage(r, 'assistant')) start ||= ts
+      clock.work(ts)
     }
   } catch (e) {
     warn(`cannot read ${loc.file}: ${(e as Error).message}`)
@@ -423,7 +487,7 @@ async function readCodex(loc: Located, paseo: ReadonlyMap<string, string>, title
     start,
     created: created || undefined,
     file: loc.file,
-    ...clock.span(),
+    ...clock.span(start),
     touched,
     cwd,
     firstUser: cleanUserText(users[0] ?? ''),
@@ -551,12 +615,11 @@ function graphHandoffs(handoffs: readonly Handoff[], ids: ReadonlySet<string>): 
 function checkedThroughOf(key: string, session: Session, value: string): string | null {
   const node = session.node
   const at = Date.parse(value)
-  const lastOwner = Date.parse(node.lastUserAt)
-  if (!Number.isFinite(lastOwner) && session.owners > 0) {
+  if (node.lastUserAt === null && session.owners > 0) {
     warn(`summary ${key}: the last owner message has no timestamp, so checkedThrough ${value} cannot be checked; marked unverified`)
     return null
   }
-  if (at < lastOwner) {
+  if (node.lastUserAt !== null && at < Date.parse(node.lastUserAt)) {
     warn(`summary ${key}: checkedThrough ${value} is before the last owner message ${node.lastUserAt}; marked unverified`)
     return null
   }
