@@ -1,6 +1,6 @@
 ---
 name: worktree-open
-description: Link the current worktree session into main and open it in VSCode.
+description: Link the current session into its worktree and open it in VSCode.
 ---
 
 # /worktree-open
@@ -20,3 +20,7 @@ picker — then opens VSCode on the worktree with `open -a "Visual Studio Code"`
 
 Relay the script's `worktree-open:` summary lines verbatim. If it prints
 `cwd is the main checkout`, you are not in a worktree and nothing was linked.
+
+Opening the window does not move writing: this session stays the worktree's
+writer. Before the session is resumed in VSCode, stop writing here and report
+HEAD and `git status --porcelain` for the resumed copy to confirm.

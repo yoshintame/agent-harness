@@ -12,7 +12,7 @@ description: Open a commit set or range for review in Plannotator.
 | no arguments | `--session current` — commits this Claude Code session made on HEAD of `<repo>` |
 | `N` | `N` (`HEAD~N..HEAD`) |
 | two refs `<a> <b>` | `<a>...<b>` |
-| branch / "this feature" | `<master-or-main>...<branch>` |
+| branch / "this feature" | `<base>...<branch>` with the task's recorded `base`; without one, `<master-or-main>...<branch>` |
 | explicit commit list | the SHAs, in any order |
 
 `--session current` fails under Codex, or when a commit's subject is absent from the command that made it (message from `-F`). Then pass the SHAs of the commits you made, taken from your own context.
@@ -37,7 +37,7 @@ Then:
 
 ## Feedback
 
-`wait` prints `decision: approved | annotated | dismissed` and Plannotator's message. `annotated` — the message is the user's review: act on it in the real repo. `dismissed` — closed without feedback, do nothing.
+`wait` prints `decision: approved | annotated | dismissed` and Plannotator's message. `annotated` — the message is the user's review: act on it in the real repo, through that worktree's active writer, as new commits on top of the reviewed ones. `dismissed` — closed without feedback, do nothing.
 
 `wait` exiting 1 with "without a decision" means the server died; the clone is kept, and re-running the same `open` reuses its path, so drafts survive.
 
