@@ -87,6 +87,11 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   workspaces by name, id or id prefix and opens them; it imports a session
   that is not in Paseo into a workspace on its directory or a new workspace of
   a chosen project, and unarchives an archived agent only on request.
+  `run-generator/` is not a plugin: a standalone Bun CLI (own `package.json`,
+  `bun test`, `bun run typecheck`, `bun run test:e2e`; usage in its
+  `README.md`) that writes a local, git-excluded `paseo.json` from
+  `package.json` scripts and mise tasks of the projects listed in its config,
+  and provisions new worktrees.
 - `scripts/`, `tests/`, `package.json` — repo-level tooling and tests.
 
 Vendor dirs (`claude/`, `codex/`, `paseo/`, `shared/`) sit at the top. A script used by
