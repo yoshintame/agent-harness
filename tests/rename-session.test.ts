@@ -11,8 +11,6 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import { SESSION_TYPE_SIGNATURES } from '../.apm/skills/rename-session/scripts/append-custom-title'
-
 const script = resolve(
   import.meta.dir,
   '..',
@@ -30,14 +28,6 @@ const workspaceScript = resolve(
   'rename-workspace',
   'scripts',
   'rename-workspace.ts',
-)
-const renameSessionSkill = resolve(
-  import.meta.dir,
-  '..',
-  '.apm',
-  'skills',
-  'rename-session',
-  'SKILL.md',
 )
 const fakeWebSocket = resolve(
   import.meta.dir,
@@ -63,35 +53,107 @@ afterEach(() => {
   rmSync(home, { force: true, recursive: true })
 })
 
-test('rejects a title without a session type', () => {
-  const result = run(['rename-session-backends'], {
+test('rejects a slug with a retired session type prefix', () => {
+  writeClaudeSession('claude-1', '{"type":"user"}\n')
+  const result = run(['impl/rename-session-backends'], {
     CLAUDE_CODE_SESSION_ID: 'claude-1',
   })
 
   expect(result.success).toBe(false)
-  expect(result.stderr).toContain('session type must be one of:')
-  expect(result.stderr).toContain('impl')
-  expect(result.stderr).toContain('ask')
+  expect(result.stderr).toContain('session type prefixes are retired')
 })
 
-test('keeps the skill type table synchronized with the script source of truth', () => {
-  const skill = readFileSync(renameSessionSkill, 'utf8')
-  const rows = [...skill.matchAll(/^\| `([^`]+)` \| ([^|]+) \|$/gm)].map(
-    ([, type, signature]) => [type, signature.trim()],
+test('rejects a one-word slug', () => {
+  writeClaudeSession('claude-1', '{"type":"user"}\n')
+  const result = run(['backends'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(result.success).toBe(false)
+  expect(result.stderr).toContain('2-5 lowercase English words')
+})
+
+test('writes a continuation number given in one or two arguments', () => {
+  const jsonl = writeClaudeSession('claude-1', '{"type":"user"}\n')
+
+  const first = run(['test-task #2'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+  const second = run(['--status', 'paused', 'test-task', '#3'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(first.success, first.stderr).toBe(true)
+  expect(first.stdout).toBe('(unnamed) → 🔴 test-task #2\n')
+  expect(second.success, second.stderr).toBe(true)
+  expect(second.stdout).toBe('🔴 test-task #2 → 🟡 test-task #3\n')
+  expect(readFileSync(jsonl, 'utf8')).toContain('"customTitle":"🟡 test-task #3"')
+})
+
+test('rejects continuation number one', () => {
+  writeClaudeSession('claude-1', '{"type":"user"}\n')
+  const result = run(['test-task #1'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(result.success).toBe(false)
+  expect(result.stderr).toContain('#2 or higher')
+})
+
+test('a status-only call keeps the current slug and continuation number', () => {
+  const jsonl = writeClaudeSession(
+    'claude-1',
+    `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 test-task #2' })}\n`,
   )
 
-  expect(Object.fromEntries(rows)).toEqual(SESSION_TYPE_SIGNATURES)
+  const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe('🔴 test-task #2 → 🟡 test-task #2\n')
+  expect(readFileSync(jsonl, 'utf8')).toContain('"customTitle":"🟡 test-task #2"')
 })
 
-test('rejects a prefix outside the closed session type enum', () => {
-  const result = run(['docs/rename-session-backends'], {
-    CLAUDE_CODE_SESSION_ID: 'claude-1',
-  })
+test('a status-only call keeps a legacy typed name', () => {
+  writeClaudeSession(
+    'claude-1',
+    `${JSON.stringify({ type: 'custom-title', customTitle: '🟡 impl/old-style-name' })}\n`,
+  )
+
+  const result = run(['--status', 'active'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe('🟡 impl/old-style-name → 🔴 impl/old-style-name\n')
+})
+
+test('a status-only call reads the current Codex name from the session index', () => {
+  writeCodexStub()
+  mkdirSync(join(home, '.codex'), { recursive: true })
+  writeFileSync(
+    join(home, '.codex', 'session_index.jsonl'),
+    `${JSON.stringify({ id: 'codex-thread-1', thread_name: '🟢 test-task' })}\n`,
+  )
+
+  const result = run(['--status', 'active'], { CODEX_THREAD_ID: 'codex-thread-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe('🟢 test-task → 🔴 test-task\n')
+})
+
+test('a status-only call fails for an unnamed session', () => {
+  const jsonl = writeClaudeSession('claude-1', '{"type":"user"}\n')
+
+  const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
 
   expect(result.success).toBe(false)
-  expect(result.stderr).toContain('session type must be one of:')
-  expect(result.stderr).toContain('impl')
-  expect(result.stderr).toContain('ask')
+  expect(result.stderr).toContain('has no name yet')
+  expect(readFileSync(jsonl, 'utf8')).toBe('{"type":"user"}\n')
+})
+
+test('falls back to PASEO_AGENT_ID when no agent records the provider session yet', () => {
+  writeCodexStub()
+  writePaseoStub()
+  writePaseoAgent({ workspaceId: 'wks-1' })
+  writePaseoWorkspaces([{ title: 'kept-title', workspaceId: 'wks-1' }])
+
+  const result = run(['--feature', 'other-feature', 'test-task'], {
+    CODEX_THREAD_ID: 'codex-thread-1',
+    PASEO_AGENT_ID: 'agent-1',
+  })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🔴 test-task']])
 })
 
 test('appends a validated name to the exact Claude session JSONL', () => {
@@ -101,14 +163,14 @@ test('appends a validated name to the exact Claude session JSONL', () => {
     '{"type":"user","recent":true}\n',
   )
 
-  const result = run(['--status', 'done', 'impl/rename-session-backends'], {
+  const result = run(['--status', 'done', 'rename-session-backends'], {
     CLAUDE_CODE_SESSION_ID: 'claude-selected',
   })
 
   expect(result.success, result.stderr).toBe(true)
-  expect(result.stdout).toBe('(unnamed) → 🟢 impl/rename-session-backends\n')
+  expect(result.stdout).toBe('(unnamed) → 🟢 rename-session-backends\n')
   expect(readFileSync(selected, 'utf8')).toBe(
-    '{"type":"user"}\n{"type":"custom-title","sessionId":"claude-selected","customTitle":"🟢 impl/rename-session-backends"}\n',
+    '{"type":"user"}\n{"type":"custom-title","sessionId":"claude-selected","customTitle":"🟢 rename-session-backends"}\n',
   )
   expect(readFileSync(other, 'utf8')).toBe('{"type":"user","recent":true}\n')
 })
@@ -117,12 +179,12 @@ test('renames the exact Codex thread through App Server without touching Claude 
   writeCodexStub()
   const claudeJsonl = writeClaudeSession('claude-other', '{"type":"user"}\n')
 
-  const result = run(['--status=paused', 'groom/rename-session-contract'], {
+  const result = run(['--status=paused', 'rename-session-contract'], {
     CODEX_THREAD_ID: 'codex-thread-1',
   })
 
   expect(result.success, result.stderr).toBe(true)
-  expect(result.stdout).toBe('(unnamed) → 🟡 groom/rename-session-contract\n')
+  expect(result.stdout).toBe('(unnamed) → 🟡 rename-session-contract\n')
   expect(readFileSync(claudeJsonl, 'utf8')).toBe('{"type":"user"}\n')
   const [call] = readCalls()
   expect(call.args).toEqual(['app-server', '--stdio'])
@@ -144,7 +206,7 @@ test('renames the exact Codex thread through App Server without touching Claude 
       id: 2,
       method: 'thread/name/set',
       params: {
-        name: '🟡 groom/rename-session-contract',
+        name: '🟡 rename-session-contract',
         threadId: 'codex-thread-1',
       },
     },
@@ -154,7 +216,7 @@ test('renames the exact Codex thread through App Server without touching Claude 
 test('fails closed when neither provider session ID exists', () => {
   const jsonl = writeClaudeSession('recent-session', '{"type":"user"}\n')
 
-  const result = run(['impl/rename-session-backends'])
+  const result = run(['rename-session-backends'])
 
   expect(result.success).toBe(false)
   expect(result.stderr).toContain(
@@ -167,7 +229,7 @@ test('fails closed when both provider session IDs exist', () => {
   writeCodexStub()
   const jsonl = writeClaudeSession('claude-1', '{"type":"user"}\n')
 
-  const result = run(['impl/rename-session-backends'], {
+  const result = run(['rename-session-backends'], {
     CLAUDE_CODE_SESSION_ID: 'claude-1',
     CODEX_THREAD_ID: 'codex-thread-1',
   })
@@ -190,14 +252,14 @@ test('renames the matching Paseo agent and seeds an untitled workspace', () => {
     [
       '--feature',
       'multiprovider-session-naming',
-      'impl/rename-session-backends',
+      'rename-session-backends',
     ],
     { CODEX_THREAD_ID: 'codex-thread-1' },
   )
 
   expect(result.success, result.stderr).toBe(true)
   expect(paseoCalls()).toEqual([
-    ['agent', 'update', 'agent-1', '--name', '🔴 impl/rename-session-backends'],
+    ['agent', 'update', 'agent-1', '--name', '🔴 rename-session-backends'],
     ['workspace', 'rename', 'wks-1', 'multiprovider-session-naming'],
   ])
 })
@@ -209,7 +271,7 @@ test('does not overwrite an existing Paseo workspace title', () => {
   writePaseoWorkspaces([{ title: '🔴 existing-feature', workspaceId: 'wks-1' }])
 
   const result = run(
-    ['--feature', 'replacement-feature', 'review/rename-session-backends'],
+    ['--feature', 'replacement-feature', 'rename-session-backends'],
     {
       CODEX_THREAD_ID: 'codex-thread-1',
     },
@@ -222,7 +284,7 @@ test('does not overwrite an existing Paseo workspace title', () => {
       'update',
       'agent-1',
       '--name',
-      '🔴 review/rename-session-backends',
+      '🔴 rename-session-backends',
     ],
   ])
 })
@@ -233,13 +295,13 @@ test('matches a Paseo agent by runtime session ID when nativeHandle is absent', 
   writePaseoAgent({ runtimeSessionId: 'codex-thread-1', workspaceId: 'wks-1' })
   writePaseoWorkspaces([{ title: null, workspaceId: 'wks-1' }])
 
-  const result = run(['impl/rename-session-backends'], {
+  const result = run(['rename-session-backends'], {
     CODEX_THREAD_ID: 'codex-thread-1',
   })
 
   expect(result.success, result.stderr).toBe(true)
   expect(paseoCalls()).toEqual([
-    ['agent', 'update', 'agent-1', '--name', '🔴 impl/rename-session-backends'],
+    ['agent', 'update', 'agent-1', '--name', '🔴 rename-session-backends'],
   ])
 })
 
@@ -253,13 +315,13 @@ test('keeps a successful provider rename when Paseo commands fail', () => {
     [
       '--feature',
       'multiprovider-session-naming',
-      'impl/rename-session-backends',
+      'rename-session-backends',
     ],
     { CODEX_THREAD_ID: 'codex-thread-1', TEST_FAIL_PASEO: '1' },
   )
 
   expect(result.success, result.stderr).toBe(true)
-  expect(result.stdout).toBe('(unnamed) → 🔴 impl/rename-session-backends\n')
+  expect(result.stdout).toBe('(unnamed) → 🔴 rename-session-backends\n')
   expect(paseoCalls()).toHaveLength(2)
 })
 
@@ -268,7 +330,7 @@ test('refuses done while a file the session edited stays uncommitted', () => {
   writeFileSync(file, 'changed\n')
   const jsonl = writeClaudeSession('claude-dirty', editRecord(file))
 
-  const result = run(['--status', 'done', 'impl/uncommitted-gate-probe'], {
+  const result = run(['--status', 'done', 'uncommitted-gate-probe'], {
     CLAUDE_CODE_SESSION_ID: 'claude-dirty',
   })
 
@@ -283,7 +345,7 @@ test('refuses done for a Bash side effect inside the call window', () => {
   writeFileSync(join(repo, 'bun.lock'), 'side effect\n')
   writeClaudeSession('claude-bash', bashRecords(repo, 'bun add ai@7'))
 
-  const result = run(['--status', 'done', 'impl/uncommitted-gate-probe'], {
+  const result = run(['--status', 'done', 'uncommitted-gate-probe'], {
     CLAUDE_CODE_SESSION_ID: 'claude-bash',
   })
 
@@ -297,22 +359,22 @@ test('closes as done when the uncommitted file is explicitly left', () => {
   const jsonl = writeClaudeSession('claude-left', editRecord(file))
 
   const result = run(
-    ['--status', 'done', '--leave', `${file}=local toggle`, 'impl/uncommitted-gate-probe'],
+    ['--status', 'done', '--leave', `${file}=local toggle`, 'uncommitted-gate-probe'],
     { CLAUDE_CODE_SESSION_ID: 'claude-left' },
   )
 
   expect(result.success, result.stderr).toBe(true)
   expect(result.stdout).toBe(
-    `(unnamed) → 🟢 impl/uncommitted-gate-probe\nleft uncommitted: ${file}=local toggle\n`,
+    `(unnamed) → 🟢 uncommitted-gate-probe\nleft uncommitted: ${file}=local toggle\n`,
   )
-  expect(readFileSync(jsonl, 'utf8')).toContain('"customTitle":"🟢 impl/uncommitted-gate-probe"')
+  expect(readFileSync(jsonl, 'utf8')).toContain('"customTitle":"🟢 uncommitted-gate-probe"')
 })
 
 test('rejects --leave outside --status done', () => {
   writeClaudeSession('claude-1', '{"type":"user"}\n')
 
   const result = run(
-    ['--status', 'paused', '--leave', '/tmp/a.txt=reason', 'impl/uncommitted-gate-probe'],
+    ['--status', 'paused', '--leave', '/tmp/a.txt=reason', 'uncommitted-gate-probe'],
     { CLAUDE_CODE_SESSION_ID: 'claude-1' },
   )
 
@@ -453,18 +515,13 @@ function run(
   args: string[],
   providerEnv: Record<string, string> = {},
 ): { stderr: string; stdout: string; success: boolean } {
-  const env = { ...process.env }
-  delete env.CLAUDE_CODE_SESSION_ID
-  delete env.CODEX_THREAD_ID
+  const env = isolatedEnv()
 
   const result = Bun.spawnSync(['bun', script, ...args], {
     cwd,
     env: {
       ...env,
       ...providerEnv,
-      HOME: home,
-      PATH: `${bin}:${env.PATH ?? ''}`,
-      TEST_CALLS: calls,
     },
   })
 
@@ -479,9 +536,7 @@ function runWorkspace(
   args: string[],
   providerEnv: Record<string, string>,
 ): { stderr: string; stdout: string; success: boolean } {
-  const env = { ...process.env }
-  delete env.CLAUDE_CODE_SESSION_ID
-  delete env.CODEX_THREAD_ID
+  const env = isolatedEnv()
 
   const command = providerEnv.PASEO_TEST_LABEL_CALLS
     ? ['bun', '--preload', fakeWebSocket, workspaceScript, ...args]
@@ -491,9 +546,6 @@ function runWorkspace(
     env: {
       ...env,
       ...providerEnv,
-      HOME: home,
-      PATH: `${bin}:${env.PATH ?? ''}`,
-      TEST_CALLS: calls,
     },
   })
 
@@ -501,6 +553,24 @@ function runWorkspace(
     stderr: result.stderr.toString(),
     stdout: result.stdout.toString(),
     success: result.success,
+  }
+}
+
+function isolatedEnv(): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    if (/^(PASEO_|CLAUDE_|CODEX_|AGENT_HARNESS|ANTHROPIC_|OP_|XDG_|SESSION_NAMING_)/.test(key)) continue
+    env[key] = value
+  }
+  return {
+    ...env,
+    CLAUDE_CONFIG_DIR: join(home, '.claude'),
+    CODEX_HOME: join(home, '.codex'),
+    HOME: home,
+    PASEO_HOME: join(home, '.paseo'),
+    PASEO_LISTEN: `127.0.0.1:${40000 + Math.floor(Math.random() * 20000)}`,
+    PATH: `${bin}:${process.env.PATH ?? ''}`,
+    TEST_CALLS: calls,
   }
 }
 
@@ -669,3 +739,76 @@ function paseoCalls(): string[][] {
 function hashCwd(value: string): string {
   return value.replace(/[^a-zA-Z0-9]/g, '-')
 }
+
+function writeV2Workspaces(workspaces: Array<{ title: string | null; workspaceId: string }>): void {
+  const projectsDir = join(home, '.paseo', 'projects')
+  mkdirSync(projectsDir, { recursive: true })
+  writeFileSync(join(projectsDir, 'workspaces.v2.json'), JSON.stringify(workspaces))
+}
+
+test('--feature seeds a workspace that is blank in workspaces.v2.json despite a stale workspaces.json', () => {
+  writeCodexStub()
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'codex-thread-1', workspaceId: 'wks-1' })
+  writePaseoWorkspaces([{ title: 'stale-title', workspaceId: 'wks-1' }])
+  writeV2Workspaces([{ title: null, workspaceId: 'wks-1' }])
+
+  const result = run(['--feature', 'fresh-feature', 'test-task'], { CODEX_THREAD_ID: 'codex-thread-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([
+    ['agent', 'update', 'agent-1', '--name', '🔴 test-task'],
+    ['workspace', 'rename', 'wks-1', 'fresh-feature'],
+  ])
+})
+
+test('--feature keeps a manual title from workspaces.v2.json', () => {
+  writeCodexStub()
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'codex-thread-1', workspaceId: 'wks-1' })
+  writePaseoWorkspaces([{ title: null, workspaceId: 'wks-1' }])
+  writeV2Workspaces([{ title: 'manual-feature', workspaceId: 'wks-1' }])
+
+  const result = run(['--feature', 'fresh-feature', 'test-task'], { CODEX_THREAD_ID: 'codex-thread-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🔴 test-task']])
+})
+
+test('PASEO_AGENT_ID wins over another agent recorded with the same provider session', () => {
+  writeCodexStub()
+  writePaseoStub()
+  writePaseoAgent({ agentId: 'agent-env', nativeHandle: 'codex-thread-1', workspaceId: 'wks-1' })
+  writePaseoAgent({ agentId: 'agent-other', workspaceId: 'wks-2' })
+
+  const result = run(['test-task'], { CODEX_THREAD_ID: 'codex-thread-1', PASEO_AGENT_ID: 'agent-env' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-env', '--name', '🔴 test-task']])
+})
+
+test('PASEO_AGENT_ID of an agent bound to another session falls back to the provider session match', () => {
+  writeCodexStub()
+  writePaseoStub()
+  writePaseoAgent({ agentId: 'agent-foreign', nativeHandle: 'codex-thread-9', workspaceId: 'wks-1' })
+  writePaseoAgent({ agentId: 'agent-own', nativeHandle: 'codex-thread-1', workspaceId: 'wks-2' })
+
+  const result = run(['test-task'], { CODEX_THREAD_ID: 'codex-thread-1', PASEO_AGENT_ID: 'agent-foreign' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-own', '--name', '🔴 test-task']])
+})
+
+test('rename-workspace keeps the feature from workspaces.v2.json', () => {
+  writePaseoStub()
+  writeCliClientId()
+  writePaseoAgent({ nativeHandle: 'codex-thread-1', workspaceId: 'wks-1' })
+  writePaseoWorkspaces([{ title: 'stale-feature', workspaceId: 'wks-1' }])
+  writeV2Workspaces([{ title: 'current-feature', workspaceId: 'wks-1' }])
+
+  const result = runWorkspace(['--status', 'paused'], { CODEX_THREAD_ID: 'codex-thread-1', ...fakeSocketEnv() })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe('current-feature [paused]\n')
+  expect(paseoCalls()).toEqual([['workspace', 'rename', 'wks-1', 'current-feature']])
+})

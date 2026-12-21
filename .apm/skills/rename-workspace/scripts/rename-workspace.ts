@@ -107,7 +107,7 @@ function resolveProviderId(env: NodeJS.ProcessEnv): string {
 }
 
 function findPaseoAgent(providerId: string): PaseoAgent | undefined {
-  const agentsRoot = join(homedir(), '.paseo', 'agents')
+  const agentsRoot = join(paseoHome(), 'agents')
   if (!existsSync(agentsRoot)) return undefined
 
   const matches = walkJsonFiles(agentsRoot)
@@ -150,7 +150,9 @@ function walkJsonFiles(root: string): string[] {
 }
 
 function readCurrentFeature(workspaceId: string): string | undefined {
-  const path = join(homedir(), '.paseo', 'projects', 'workspaces.json')
+  const projects = join(paseoHome(), 'projects')
+  const current = join(projects, 'workspaces.v2.json')
+  const path = existsSync(current) ? current : join(projects, 'workspaces.json')
   if (!existsSync(path)) return undefined
 
   const value: unknown = JSON.parse(readFileSync(path, 'utf8'))
@@ -216,13 +218,13 @@ function readDaemonListen(): string | undefined {
   const fromEnv = process.env.PASEO_LISTEN
   if (fromEnv !== undefined && fromEnv.includes(':')) return fromEnv
 
-  const home = homedir()
-  const fromPid = readJsonField(join(home, '.paseo', 'paseo.pid'), (value) =>
+  const home = paseoHome()
+  const fromPid = readJsonField(join(home, 'paseo.pid'), (value) =>
     readString(value.listen),
   )
   if (fromPid !== undefined && fromPid.includes(':')) return fromPid
 
-  const fromConfig = readJsonField(join(home, '.paseo', 'config.json'), (value) =>
+  const fromConfig = readJsonField(join(home, 'config.json'), (value) =>
     readString(isRecord(value.daemon) ? value.daemon.listen : undefined),
   )
   if (fromConfig !== undefined && fromConfig.includes(':')) return fromConfig
@@ -233,14 +235,14 @@ function resolveDaemonPassword(): string | undefined {
   const fromEnv = process.env.PASEO_PASSWORD
   if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv
 
-  const fromConfig = readJsonField(join(homedir(), '.paseo', 'config.json'), (value) =>
+  const fromConfig = readJsonField(join(paseoHome(), 'config.json'), (value) =>
     readString(isRecord(value.daemon) ? value.daemon.password : undefined),
   )
   return fromConfig !== undefined && fromConfig.length > 0 ? fromConfig : undefined
 }
 
 function readClientId(): string {
-  return readFileSync(join(homedir(), '.paseo', 'cli-client-id'), 'utf8').trim()
+  return readFileSync(join(paseoHome(), 'cli-client-id'), 'utf8').trim()
 }
 
 interface PendingRequest {
@@ -431,6 +433,11 @@ function readJsonField<T>(
   } catch {
     return undefined
   }
+}
+
+function paseoHome(): string {
+  const fromEnv = process.env.PASEO_HOME
+  return fromEnv !== undefined && fromEnv.length > 0 ? fromEnv : join(homedir(), '.paseo')
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
