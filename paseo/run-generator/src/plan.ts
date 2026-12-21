@@ -1,15 +1,17 @@
 import { createHash } from 'node:crypto'
 
 import { sortBy } from 'es-toolkit'
+import { match, P } from 'ts-pattern'
 import { z } from 'zod'
 
-import { DEFAULT_SERVICE_PATTERNS, type ProjectConfig, SOURCE_ORDER, SourceKind } from './config'
+import { DEFAULT_SERVICE_PATTERNS, type ProjectConfig, SOURCE_ORDER, type ServiceOverride } from './config'
 import type { Candidate } from './sources'
+import { isRecord, matchesGlob } from './util'
 
 export const STATE_KEY = 'paseoRunGenerator'
 const STATE_VERSION = 1
 
-export enum ChangeKind {
+export enum ScriptChangeKind {
   Added = 'added',
   Updated = 'updated',
   Unchanged = 'unchanged',
@@ -17,40 +19,59 @@ export enum ChangeKind {
   KeptEdited = 'kept-edited',
   KeptDeleted = 'kept-deleted',
   KeptSourceFailed = 'kept-source-failed',
-  SetupAdded = 'setup-added',
-  SetupUpdated = 'setup-updated',
-  SetupRemoved = 'setup-removed',
-  SetupKeptDeleted = 'setup-kept-deleted',
 }
 
-export interface Change {
-  kind: ChangeKind
-  key?: string
-  script?: string
+export enum SetupChangeKind {
+  Added = 'added',
+  Updated = 'updated',
+  Removed = 'removed',
+  KeptDeleted = 'kept-deleted',
 }
+
+export interface ScriptChange {
+  target: 'script'
+  kind: ScriptChangeKind
+  key: string
+  script: string
+}
+
+export interface SetupChange {
+  target: 'setup'
+  kind: SetupChangeKind
+}
+
+export type Change = ScriptChange | SetupChange
 
 export type ScriptEntry = { type: 'service'; command: string } | { command: string }
 
 const RecordSchema = z.object({ script: z.string().min(1), hash: z.string().min(1) })
 
+const SetupStateSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('none') }),
+  z.object({ kind: z.literal('managed'), command: z.string().min(1) }),
+  z.object({ kind: z.literal('detached') }),
+])
+
 const StateSchema = z.object({
   version: z.literal(STATE_VERSION),
   scripts: z.record(z.string(), RecordSchema).default({}),
   detached: z.array(z.string()).default([]),
-  setup: z.string().nullable().default(null),
-  setupDetached: z.boolean().default(false),
+  setup: SetupStateSchema.default({ kind: 'none' }),
 })
 
 type State = z.infer<typeof StateSchema>
 type ScriptRecord = z.infer<typeof RecordSchema>
+type SetupState = z.infer<typeof SetupStateSchema>
 
-const EMPTY_STATE: State = { version: STATE_VERSION, scripts: {}, detached: [], setup: null, setupDetached: false }
+const EMPTY_STATE: State = { version: STATE_VERSION, scripts: {}, detached: [], setup: { kind: 'none' } }
+
+type PlanProject = Pick<ProjectConfig, 'include' | 'exclude' | 'services' | 'servicePatterns' | 'portEnv'>
 
 export interface PlanInput {
   existing: Record<string, unknown> | null
   candidates: Candidate[]
-  failedSources: SourceKind[]
-  project: Pick<ProjectConfig, 'include' | 'exclude' | 'services' | 'servicePatterns' | 'portEnv'>
+  failedSources: Candidate['source'][]
+  project: PlanProject
   setupCommand: string | null
 }
 
@@ -66,105 +87,116 @@ export function keyOf(candidate: Pick<Candidate, 'source' | 'name'>): string {
 
 export function planConfig({ existing, candidates, failedSources, project, setupCommand }: PlanInput): Plan {
   const base = existing ?? {}
-  const existingScripts = objectField({ config: base, field: 'scripts' })
+  const scripts: Record<string, unknown> = { ...objectField({ config: base, field: 'scripts' }) }
   const state = stateOf(base[STATE_KEY])
-  const changes: Change[] = []
-  const scripts: Record<string, unknown> = { ...existingScripts }
+  const selected = candidates
+    .filter((candidate) => matchesAny({ patterns: project.include ?? ['*'], candidate }))
+    .filter((candidate) => !matchesAny({ patterns: project.exclude, candidate }))
+    .map((candidate) => ({ candidate, key: keyOf(candidate), entry: entryOf({ candidate, project }) }))
+  const entryByKey = new Map(selected.map(({ key, entry }) => [key, entry]))
   const records: Record<string, ScriptRecord> = {}
   const detached = new Set(state.detached)
-  const failed = new Set(failedSources)
-  const selected = candidates.filter((candidate) => isSelected({ candidate, project }))
-  const selectedByKey = new Map(selected.map((candidate) => [keyOf(candidate), candidate]))
-  const assigned = new Map<string, string>()
+  const scriptChanges: ScriptChange[] = []
 
-  for (const key of Object.keys(state.scripts).sort()) {
-    const record = state.scripts[key]
-    if (record === undefined) continue
-    const current = existingScripts[record.script]
-    const source = sourceOfKey(key)
-    if (current === undefined) {
-      detached.add(key)
-      changes.push({ kind: ChangeKind.KeptDeleted, key, script: record.script })
-    } else if (hashOf(current) !== record.hash) {
-      detached.add(key)
-      changes.push({ kind: ChangeKind.KeptEdited, key, script: record.script })
-    } else if (source !== null && failed.has(source)) {
-      records[key] = record
-      changes.push({ kind: ChangeKind.KeptSourceFailed, key, script: record.script })
-    } else if (!selectedByKey.has(key)) {
-      delete scripts[record.script]
-      changes.push({ kind: ChangeKind.Removed, key, script: record.script })
-    } else {
-      assigned.set(key, record.script)
-    }
+  for (const [key, record] of Object.entries(state.scripts)) {
+    const current = scripts[record.script]
+    const entry = entryByKey.get(key)
+    const fate = fateOf({ current, record, sourceFailed: failedSources.some((source) => key.startsWith(`${source}:`)), entry })
+    const change = (kind: ScriptChangeKind) => scriptChanges.push({ target: 'script', kind, key, script: record.script })
+    match(fate)
+      .with({ kind: RecordFate.Deleted }, () => {
+        detached.add(key)
+        change(ScriptChangeKind.KeptDeleted)
+      })
+      .with({ kind: RecordFate.Edited }, () => {
+        detached.add(key)
+        change(ScriptChangeKind.KeptEdited)
+      })
+      .with({ kind: RecordFate.SourceFailed }, () => {
+        records[key] = record
+        change(ScriptChangeKind.KeptSourceFailed)
+      })
+      .with({ kind: RecordFate.Stale }, () => {
+        delete scripts[record.script]
+        change(ScriptChangeKind.Removed)
+      })
+      .with({ kind: RecordFate.Refresh }, ({ entry }) => {
+        scripts[record.script] = entry
+        records[key] = { script: record.script, hash: hashOf(entry) }
+        change(hashOf(current) === hashOf(entry) ? ScriptChangeKind.Unchanged : ScriptChangeKind.Updated)
+      })
+      .exhaustive()
   }
 
+  const nameCounts = new Map<string, number>()
+  for (const { candidate } of selected) nameCounts.set(candidate.name, (nameCounts.get(candidate.name) ?? 0) + 1)
   const fresh = sortBy(
-    selected.filter((candidate) => !detached.has(keyOf(candidate)) && !assigned.has(keyOf(candidate))),
-    [(candidate) => candidate.name, (candidate) => SOURCE_ORDER.indexOf(candidate.source)],
+    selected.filter(({ key }) => !detached.has(key)).filter(({ key }) => records[key] === undefined),
+    [({ candidate }) => candidate.name, ({ candidate }) => SOURCE_ORDER.indexOf(candidate.source)],
   )
-  const sourcesByName = new Map<string, number>()
-  for (const candidate of selected) sourcesByName.set(candidate.name, (sourcesByName.get(candidate.name) ?? 0) + 1)
-  const entriesByKey = new Map(selected.map((candidate) => [keyOf(candidate), entryOf({ candidate, project })]))
-  const takenNames = new Set([...Object.keys(scripts), ...assigned.values()])
-  const serviceEnvNames = new Set<string>()
-  for (const [name, entry] of Object.entries(scripts)) {
-    if (isServiceEntry(entry) && ![...assigned.values()].includes(name)) serviceEnvNames.add(serviceEnvNameOf(name))
-  }
-  for (const [key, name] of assigned) {
-    if (isServiceEntry(entriesByKey.get(key))) serviceEnvNames.add(serviceEnvNameOf(name))
-  }
-
-  for (const candidate of fresh) {
-    const key = keyOf(candidate)
-    const service = isServiceEntry(entriesByKey.get(key))
-    const prefixed = `${candidate.source}:${candidate.name}`
-    const preferred = (sourcesByName.get(candidate.name) ?? 0) > 1 ? prefixed : candidate.name
-    const name = firstFreeName({ preferred, prefixed, takenNames, serviceEnvNames, service })
-    takenNames.add(name)
-    if (service) serviceEnvNames.add(serviceEnvNameOf(name))
-    assigned.set(key, name)
-  }
-
-  for (const [key, name] of sortBy([...assigned], [([, name]) => name, ([key]) => key])) {
-    const entry = entriesByKey.get(key)
-    if (entry === undefined) continue
-    const previous = scripts[name]
+  for (const { candidate, key, entry } of fresh) {
+    const preferred = (nameCounts.get(candidate.name) ?? 0) > 1 ? key : candidate.name
+    const name = firstFreeName({ scripts, preferred, prefixed: key, service: isServiceEntry(entry) })
     scripts[name] = entry
     records[key] = { script: name, hash: hashOf(entry) }
-    const kind = previous === undefined ? ChangeKind.Added : hashOf(previous) === hashOf(entry) ? ChangeKind.Unchanged : ChangeKind.Updated
-    changes.push({ kind, key, script: name })
+    scriptChanges.push({ target: 'script', kind: ScriptChangeKind.Added, key, script: name })
   }
 
-  const setup = planSetup({ config: base, state, setupCommand })
-  changes.push(...setup.changes)
-
+  const worktree = base.worktree === undefined ? undefined : objectField({ config: base, field: 'worktree' })
+  const setup = planSetup({ worktree, state: state.setup, setupCommand })
   const config: Record<string, unknown> = { ...base, scripts }
   delete config[STATE_KEY]
   if (setup.worktree === undefined) delete config.worktree
   else config.worktree = setup.worktree
-  const nextState: State = {
+  config[STATE_KEY] = {
     version: STATE_VERSION,
     scripts: Object.fromEntries(sortBy(Object.entries(records), [([key]) => key])),
     detached: [...detached].sort(),
-    setup: setup.recorded,
-    setupDetached: setup.detached,
-  }
-  config[STATE_KEY] = nextState
+    setup: setup.state,
+  } satisfies State
+
+  const changes: Change[] = [...sortBy(scriptChanges, [({ script }) => script, ({ key }) => key]), ...(setup.change === null ? [] : [setup.change])]
 
   return { config, changes, warnings: serviceCollisionsOf(scripts) }
 }
 
+enum RecordFate {
+  Deleted = 'deleted',
+  Edited = 'edited',
+  SourceFailed = 'source-failed',
+  Stale = 'stale',
+  Refresh = 'refresh',
+}
+
+type Fate = { kind: Exclude<RecordFate, RecordFate.Refresh> } | { kind: RecordFate.Refresh; entry: ScriptEntry }
+
+interface FateOfInput {
+  current: unknown
+  record: ScriptRecord
+  sourceFailed: boolean
+  entry: ScriptEntry | undefined
+}
+
+function fateOf({ current, record, sourceFailed, entry }: FateOfInput): Fate {
+  return match({ deleted: current === undefined, edited: hashOf(current) !== record.hash, sourceFailed, entry })
+    .with({ deleted: true }, () => ({ kind: RecordFate.Deleted }) as const)
+    .with({ edited: true }, () => ({ kind: RecordFate.Edited }) as const)
+    .with({ sourceFailed: true }, () => ({ kind: RecordFate.SourceFailed }) as const)
+    .with({ entry: P.nullish }, () => ({ kind: RecordFate.Stale }) as const)
+    .with({ entry: P.nonNullable }, ({ entry }) => ({ kind: RecordFate.Refresh, entry }) as const)
+    .exhaustive()
+}
+
 interface FirstFreeNameInput {
+  scripts: Record<string, unknown>
   preferred: string
   prefixed: string
-  takenNames: Set<string>
-  serviceEnvNames: Set<string>
   service: boolean
 }
 
-function firstFreeName({ preferred, prefixed, takenNames, serviceEnvNames, service }: FirstFreeNameInput): string {
-  const isFree = (name: string) => (takenNames.has(name) ? false : service ? !serviceEnvNames.has(serviceEnvNameOf(name)) : true)
+function firstFreeName({ scripts, preferred, prefixed, service }: FirstFreeNameInput): string {
+  const envNames = new Set(Object.entries(scripts).flatMap(([name, entry]) => (isServiceEntry(entry) ? [serviceEnvNameOf(name)] : [])))
+  const isFree = (name: string) => (Object.hasOwn(scripts, name) ? false : service ? !envNames.has(serviceEnvNameOf(name)) : true)
   for (const name of [preferred, prefixed]) {
     if (isFree(name)) return name
   }
@@ -175,44 +207,55 @@ function firstFreeName({ preferred, prefixed, takenNames, serviceEnvNames, servi
 }
 
 interface PlanSetupInput {
-  config: Record<string, unknown>
-  state: State
+  worktree: Record<string, unknown> | undefined
+  state: SetupState
   setupCommand: string | null
 }
 
 interface SetupPlan {
   worktree: Record<string, unknown> | undefined
-  recorded: string | null
-  detached: boolean
-  changes: Change[]
+  state: SetupState
+  change: SetupChange | null
 }
 
-function planSetup({ config, state, setupCommand }: PlanSetupInput): SetupPlan {
-  const worktree = config.worktree === undefined ? undefined : objectField({ config, field: 'worktree' })
-  const rawSetup = worktree?.setup
-  const commands = normalizeCommands(rawSetup)
-  const previousIndex = state.setup === null ? -1 : commands.indexOf(state.setup)
-  const userDeleted = state.setup !== null ? previousIndex === -1 : false
-  const detached = state.setupDetached ? true : userDeleted
-  const changes: Change[] = []
-  if (userDeleted) changes.push({ kind: ChangeKind.SetupKeptDeleted })
-  const unchanged = { worktree, recorded: detached ? null : state.setup, detached, changes }
-  if (detached) return unchanged
-  if (setupCommand === null) {
-    if (previousIndex === -1) return unchanged
-    const next = commands.filter((_, index) => index !== previousIndex)
+function planSetup({ worktree, state, setupCommand }: PlanSetupInput): SetupPlan {
+  const commands = normalizeCommands(worktree?.setup)
+  const setupChange = (kind: SetupChangeKind): SetupChange => ({ target: 'setup', kind })
 
-    return { worktree: withSetup({ worktree, commands: next }), recorded: null, detached, changes: [{ kind: ChangeKind.SetupRemoved }] }
-  }
-  if (previousIndex === -1) {
-    if (commands.includes(setupCommand)) return { ...unchanged, recorded: null }
-
-    return { worktree: withSetup({ worktree, commands: [...commands, setupCommand] }), recorded: setupCommand, detached, changes: [{ kind: ChangeKind.SetupAdded }] }
-  }
-  if (commands[previousIndex] === setupCommand) return { ...unchanged, recorded: setupCommand }
-  const next = commands.map((command, index) => (index === previousIndex ? setupCommand : command))
-
-  return { worktree: withSetup({ worktree, commands: next }), recorded: setupCommand, detached, changes: [{ kind: ChangeKind.SetupUpdated }] }
+  return match(state)
+    .with({ kind: 'detached' }, (detached) => ({ worktree, state: detached, change: null }))
+    .with({ kind: 'none' }, (none) =>
+      match(setupCommand)
+        .with(P.nullish, () => ({ worktree, state: none, change: null }))
+        .with(
+          P.when((command) => commands.includes(command)),
+          () => ({ worktree, state: none, change: null }),
+        )
+        .with(P.string, (command) => ({
+          worktree: withSetup({ worktree, commands: [...commands, command] }),
+          state: { kind: 'managed', command } as const,
+          change: setupChange(SetupChangeKind.Added),
+        }))
+        .exhaustive(),
+    )
+    .with({ kind: 'managed' }, (managed) => {
+      const index = commands.indexOf(managed.command)
+      return match({ index, setupCommand })
+        .with({ index: -1 }, () => ({ worktree, state: { kind: 'detached' } as const, change: setupChange(SetupChangeKind.KeptDeleted) }))
+        .with({ setupCommand: P.nullish }, () => ({
+          worktree: withSetup({ worktree, commands: commands.filter((_, position) => position !== index) }),
+          state: { kind: 'none' } as const,
+          change: setupChange(SetupChangeKind.Removed),
+        }))
+        .with({ setupCommand: managed.command }, () => ({ worktree, state: managed, change: null }))
+        .with({ setupCommand: P.string }, ({ setupCommand: command }) => ({
+          worktree: withSetup({ worktree, commands: commands.map((existing, position) => (position === index ? command : existing)) }),
+          state: { kind: 'managed', command } as const,
+          change: setupChange(SetupChangeKind.Updated),
+        }))
+        .exhaustive()
+    })
+    .exhaustive()
 }
 
 interface WithSetupInput {
@@ -250,45 +293,43 @@ function stateOf(value: unknown): State {
   return parsed.success ? parsed.data : EMPTY_STATE
 }
 
-function sourceOfKey(key: string): SourceKind | null {
-  const prefix = key.slice(0, key.indexOf(':'))
-  return SOURCE_ORDER.find((source) => source === prefix) ?? null
-}
-
 interface CandidateProjectInput {
   candidate: Candidate
-  project: Pick<ProjectConfig, 'include' | 'exclude' | 'services' | 'servicePatterns' | 'portEnv'>
-}
-
-function isSelected({ candidate, project }: CandidateProjectInput): boolean {
-  const names = [candidate.name, keyOf(candidate)]
-  const included = project.include === undefined ? true : project.include.some((pattern) => names.some((name) => matchesGlob({ pattern, name })))
-  const excluded = project.exclude.some((pattern) => names.some((name) => matchesGlob({ pattern, name })))
-  return included ? !excluded : false
+  project: PlanProject
 }
 
 export function entryOf({ candidate, project }: CandidateProjectInput): ScriptEntry {
-  const override = project.services[keyOf(candidate)] ?? project.services[candidate.name]
-  const patterns = project.servicePatterns ?? DEFAULT_SERVICE_PATTERNS
-  const service = override === undefined ? patterns.some((pattern) => matchesGlob({ pattern, name: candidate.name })) : override !== false
+  const override = serviceOverrideOf({ candidate, services: project.services })
+  const service = override === undefined ? matchesAny({ patterns: project.servicePatterns ?? DEFAULT_SERVICE_PATTERNS, candidate }) : override !== false
   if (!service) return { command: candidate.command }
   const portEnv = typeof override === 'object' ? (override.portEnv ?? project.portEnv) : project.portEnv
   const command = portEnv.length === 0 ? candidate.command : `env ${portEnv.map((name) => `${name}="$PASEO_PORT"`).join(' ')} ${candidate.command}`
   return { type: 'service', command }
 }
 
-interface MatchesGlobInput {
-  pattern: string
-  name: string
+interface ServiceOverrideOfInput {
+  candidate: Candidate
+  services: Record<string, ServiceOverride>
 }
 
-export function matchesGlob({ pattern, name }: MatchesGlobInput): boolean {
-  const regex = new RegExp(`^${pattern.split('*').map(escapeRegExp).join('.*')}$`)
-  return regex.test(name)
+function serviceOverrideOf({ candidate, services }: ServiceOverrideOfInput): ServiceOverride | undefined {
+  const exact = namesOf(candidate)
+    .map((name) => services[name])
+    .find((override) => override !== undefined)
+  return exact ?? Object.entries(services).find(([pattern]) => matchesAny({ patterns: [pattern], candidate }))?.[1]
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+interface MatchesAnyInput {
+  patterns: string[]
+  candidate: Candidate
+}
+
+function matchesAny({ patterns, candidate }: MatchesAnyInput): boolean {
+  return patterns.some((pattern) => namesOf(candidate).some((name) => matchesGlob({ pattern, name })))
+}
+
+function namesOf(candidate: Candidate): string[] {
+  return [keyOf(candidate), candidate.name]
 }
 
 function isServiceEntry(entry: unknown): boolean {
@@ -327,8 +368,4 @@ function stableJson(value: unknown): string {
       .join(',')}}`
   }
   return JSON.stringify(value) ?? 'null'
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

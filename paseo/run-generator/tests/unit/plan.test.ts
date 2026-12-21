@@ -1,13 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SourceKind } from '../../src/config'
-import { ChangeKind, entryOf, hashOf, matchesGlob, type PlanInput, planConfig, STATE_KEY } from '../../src/plan'
+import { type Change, entryOf, hashOf, type PlanInput, planConfig, ScriptChangeKind, SetupChangeKind, STATE_KEY } from '../../src/plan'
+import { matchesGlob } from '../../src/util'
 import type { Candidate } from '../../src/sources'
 
 const PROJECT: PlanInput['project'] = { exclude: [], services: {}, portEnv: ['PORT'] }
 
 const pkg = (name: string): Candidate => ({ source: SourceKind.Package, name, command: `bun run ${name}` })
 const mise = (name: string): Candidate => ({ source: SourceKind.Mise, name, command: `mise run ${name}` })
+const scriptChange = (kind: ScriptChangeKind, key: string, script: string): Change => ({ target: 'script', kind, key, script })
+const setupChange = (kind: SetupChangeKind): Change => ({ target: 'setup', kind })
 
 function plan(input: Partial<PlanInput> & Pick<PlanInput, 'candidates'>) {
   return planConfig({ existing: null, failedSources: [], project: PROJECT, setupCommand: null, ...input })
@@ -34,6 +37,22 @@ describe('entries', () => {
     expect(entryOf({ candidate: pkg('web'), project })).toEqual({ command: 'bun run web' })
     expect(entryOf({ candidate: pkg('docs'), project })).toEqual({ type: 'service', command: 'env PORT="$PASEO_PORT" bun run docs' })
     expect(entryOf({ candidate: pkg('start'), project })).toEqual({ command: 'bun run start' })
+  })
+
+  test('services keys accept globs on the bare or source-qualified name; exact keys win over globs', () => {
+    const project = { ...PROJECT, services: { 'mise:*': { portEnv: ['VITE_PORT'] }, 'dev:*': false, 'mise:lint': false, 'worker*': true } }
+
+    expect(entryOf({ candidate: mise('web'), project })).toEqual({ type: 'service', command: 'env VITE_PORT="$PASEO_PORT" mise run web' })
+    expect(entryOf({ candidate: mise('lint'), project })).toEqual({ command: 'mise run lint' })
+    expect(entryOf({ candidate: pkg('dev:web'), project })).toEqual({ command: 'bun run dev:web' })
+    expect(entryOf({ candidate: pkg('dev'), project })).toEqual({ type: 'service', command: 'env PORT="$PASEO_PORT" bun run dev' })
+    expect(entryOf({ candidate: pkg('worker-queue'), project })).toEqual({ type: 'service', command: 'env PORT="$PASEO_PORT" bun run worker-queue' })
+  })
+
+  test('the first matching glob key in config order decides', () => {
+    const project = { ...PROJECT, services: { 'api*': { portEnv: ['FIRST'] }, '*api': { portEnv: ['SECOND'] } } }
+
+    expect(entryOf({ candidate: pkg('api'), project })).toEqual({ type: 'service', command: 'env FIRST="$PASEO_PORT" bun run api' })
   })
 
   test('an empty port env list leaves the service command bare, PASEO_PORT only', () => {
@@ -104,7 +123,7 @@ describe('repeat runs', () => {
     const second = rerun(first.config, { candidates: [pkg('dev'), mise('lint')], setupCommand: 'gen provision' })
 
     expect(second.config).toEqual(first.config)
-    expect(second.changes.map(({ kind }) => kind)).toEqual([ChangeKind.Unchanged, ChangeKind.Unchanged])
+    expect(second.changes.map(({ kind }) => kind)).toEqual([ScriptChangeKind.Unchanged, ScriptChangeKind.Unchanged])
   })
 
   test('manual entries and unknown top-level keys survive regeneration in place', () => {
@@ -122,8 +141,8 @@ describe('repeat runs', () => {
 
     expect(second.config.scripts).toEqual({ dev: { type: 'service', command: 'env APP_PORT="$PASEO_PORT" bun run dev' } })
     expect(second.changes).toEqual([
-      { kind: ChangeKind.Removed, key: 'package:lint', script: 'lint' },
-      { kind: ChangeKind.Updated, key: 'package:dev', script: 'dev' },
+      scriptChange(ScriptChangeKind.Updated, 'package:dev', 'dev'),
+      scriptChange(ScriptChangeKind.Removed, 'package:lint', 'lint'),
     ])
   })
 
@@ -135,7 +154,7 @@ describe('repeat runs', () => {
     const third = rerun(second.config, { candidates: [pkg('dev')] })
 
     expect(second.config.scripts).toEqual({ dev: { type: 'service', command: 'bun run dev --host' } })
-    expect(second.changes).toEqual([{ kind: ChangeKind.KeptEdited, key: 'package:dev', script: 'dev' }])
+    expect(second.changes).toEqual([scriptChange(ScriptChangeKind.KeptEdited, 'package:dev', 'dev')])
     expect(third.config).toEqual(second.config)
   })
 
@@ -148,8 +167,8 @@ describe('repeat runs', () => {
     expect(Object.keys(second.config.scripts as object)).toEqual(['dev'])
     expect((second.config[STATE_KEY] as { detached: string[] }).detached).toEqual(['package:lint'])
     expect(second.changes).toEqual([
-      { kind: ChangeKind.KeptDeleted, key: 'package:lint', script: 'lint' },
-      { kind: ChangeKind.Unchanged, key: 'package:dev', script: 'dev' },
+      scriptChange(ScriptChangeKind.Unchanged, 'package:dev', 'dev'),
+      scriptChange(ScriptChangeKind.KeptDeleted, 'package:lint', 'lint'),
     ])
   })
 
@@ -158,7 +177,38 @@ describe('repeat runs', () => {
     const second = rerun(first.config, { candidates: [pkg('dev')], failedSources: [SourceKind.Mise] })
 
     expect(second.config.scripts).toEqual(first.config.scripts)
-    expect(second.changes).toContainEqual({ kind: ChangeKind.KeptSourceFailed, key: 'mise:lint', script: 'lint' })
+    expect(second.changes).toContainEqual(scriptChange(ScriptChangeKind.KeptSourceFailed, 'mise:lint', 'lint'))
+  })
+
+  test('a kept entry is still generated once its source reads again', () => {
+    const first = plan({ candidates: [pkg('dev'), mise('lint')] })
+    const failed = rerun(first.config, { candidates: [pkg('dev')], failedSources: [SourceKind.Mise] })
+    const recovered = rerun(failed.config, { candidates: [pkg('dev'), mise('lint')] })
+
+    expect(recovered.config).toEqual(first.config)
+    expect(recovered.changes).toEqual([scriptChange(ScriptChangeKind.Unchanged, 'package:dev', 'dev'), scriptChange(ScriptChangeKind.Unchanged, 'mise:lint', 'lint')])
+  })
+
+  test('a hand edit is detected even while its source fails to read', () => {
+    const first = plan({ candidates: [mise('lint')] })
+    const edited = structuredClone(first.config) as { scripts: Record<string, unknown> }
+    edited.scripts.lint = { command: 'mise run lint --fix' }
+    const second = rerun(edited, { candidates: [], failedSources: [SourceKind.Mise] })
+
+    expect(second.changes).toEqual([scriptChange(ScriptChangeKind.KeptEdited, 'mise:lint', 'lint')])
+    expect((second.config[STATE_KEY] as { detached: string[] }).detached).toEqual(['mise:lint'])
+  })
+
+  test('new entries are appended by name, then source, and changes are listed by script name', () => {
+    const first = plan({ candidates: [pkg('zeta')] })
+    const second = rerun(first.config, { candidates: [pkg('zeta'), pkg('beta'), mise('alpha')] })
+
+    expect(Object.keys(second.config.scripts as object)).toEqual(['zeta', 'alpha', 'beta'])
+    expect(second.changes).toEqual([
+      scriptChange(ScriptChangeKind.Added, 'mise:alpha', 'alpha'),
+      scriptChange(ScriptChangeKind.Added, 'package:beta', 'beta'),
+      scriptChange(ScriptChangeKind.Unchanged, 'package:zeta', 'zeta'),
+    ])
   })
 
   test('a generated name stays stable when a conflicting task appears later', () => {
@@ -193,7 +243,7 @@ describe('worktree setup', () => {
     const { config, changes } = plan({ existing: { worktree: { setup: 'bun install' } }, candidates: [], setupCommand: 'gen provision' })
 
     expect(config.worktree).toEqual({ setup: ['bun install', 'gen provision'] })
-    expect(changes).toEqual([{ kind: ChangeKind.SetupAdded }])
+    expect(changes).toEqual([setupChange(SetupChangeKind.Added)])
   })
 
   test('a changed provision command replaces the old one in place', () => {
@@ -210,9 +260,13 @@ describe('worktree setup', () => {
     const second = rerun({ ...first.config, worktree: { setup: ['bun install'] } }, { candidates: [], setupCommand: 'gen provision' })
     const third = rerun(second.config, { candidates: [], setupCommand: 'gen provision' })
 
+    const fourth = rerun(third.config, { candidates: [], setupCommand: 'gen provision' })
+
     expect(second.config.worktree).toEqual({ setup: ['bun install'] })
     expect(third.config.worktree).toEqual({ setup: ['bun install'] })
-    expect(second.changes).toEqual([{ kind: ChangeKind.SetupKeptDeleted }])
+    expect(fourth.config.worktree).toEqual({ setup: ['bun install'] })
+    expect(second.changes).toEqual([setupChange(SetupChangeKind.KeptDeleted)])
+    expect(fourth.changes).toEqual([])
   })
 
   test('turning setup off removes only the generated step and an emptied worktree block', () => {
@@ -221,7 +275,7 @@ describe('worktree setup', () => {
 
     expect(first.config.worktree).toEqual({ setup: ['gen provision'] })
     expect(second.config.worktree).toBeUndefined()
-    expect(second.changes).toEqual([{ kind: ChangeKind.SetupRemoved }])
+    expect(second.changes).toEqual([setupChange(SetupChangeKind.Removed)])
   })
 
   test('a manual setup command equal to the provision step is not adopted', () => {

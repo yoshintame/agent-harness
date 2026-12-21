@@ -4,12 +4,21 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 import { z } from 'zod'
 
+import { messageOf, parseJson } from './util'
+
 export enum SourceKind {
   Package = 'package',
   Mise = 'mise',
 }
 
 export const SOURCE_ORDER = [SourceKind.Package, SourceKind.Mise] as const
+
+export enum PackageManager {
+  Bun = 'bun',
+  Npm = 'npm',
+  Pnpm = 'pnpm',
+  Yarn = 'yarn',
+}
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 
@@ -22,13 +31,17 @@ const ServiceOverrideSchema = z.union([
 
 const ProjectSchema = z.object({
   path: z.string().min(1),
-  sources: z.array(z.enum(SourceKind)).min(1).default([SourceKind.Package, SourceKind.Mise]),
+  sources: z
+    .array(z.enum(SourceKind))
+    .min(1)
+    .refine((sources) => new Set(sources).size === sources.length, 'sources must not repeat a source')
+    .default([SourceKind.Package, SourceKind.Mise]),
   include: z.array(z.string().min(1)).optional(),
   exclude: z.array(z.string().min(1)).default([]),
   services: z.record(z.string(), ServiceOverrideSchema).default({}),
   servicePatterns: z.array(z.string().min(1)).optional(),
   portEnv: z.array(z.string().regex(ENV_NAME)).default(['PORT']),
-  packageManager: z.enum(['bun', 'npm', 'pnpm', 'yarn']).optional(),
+  packageManager: z.enum(PackageManager).optional(),
   worktreeSetup: z.boolean().default(true),
 })
 
@@ -56,22 +69,16 @@ interface LoadConfigInput {
 }
 
 export function loadConfig({ path, home }: LoadConfigInput): GeneratorConfig {
-  let raw: string
+  let text: string
   try {
-    raw = readFileSync(path, 'utf8')
+    text = readFileSync(path, 'utf8')
   } catch (error) {
     throw new Error(`cannot read generator config ${path}: ${messageOf(error)}`)
   }
-  let json: unknown
-  try {
-    json = JSON.parse(raw)
-  } catch (error) {
-    throw new Error(`generator config ${path} is not valid JSON: ${messageOf(error)}`)
-  }
-  const parsed = ConfigSchema.safeParse(json)
-  if (!parsed.success) throw new Error(`generator config ${path} is invalid: ${z.prettifyError(parsed.error)}`)
+  const parsed = parseJson({ text, schema: ConfigSchema, label: `generator config ${path}` })
+  if (!parsed.ok) throw new Error(parsed.error)
 
-  return { ...parsed.data, projects: parsed.data.projects.map((project) => ({ ...project, path: expandPath({ path: project.path, home }) })) }
+  return { ...parsed.value, projects: parsed.value.projects.map((project) => ({ ...project, path: expandPath({ path: project.path, home }) })) }
 }
 
 interface ExpandPathInput {
@@ -84,8 +91,4 @@ export function expandPath({ path, home }: ExpandPathInput): string {
   if (!isAbsolute(expanded)) throw new Error(`project path must be absolute or start with ~/: ${path}`)
 
   return resolve(expanded)
-}
-
-export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

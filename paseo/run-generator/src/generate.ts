@@ -1,12 +1,13 @@
-import { constants, copyFileSync, existsSync, lstatSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, renameSync, type Stats, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { match } from 'ts-pattern'
 
-import { type GeneratorConfig, messageOf, type ProjectConfig, SourceKind } from './config'
+import { type GeneratorConfig, type ProjectConfig, SourceKind } from './config'
 import { addLocalExclude, isIgnored, isTracked, mainCheckoutOf, topLevelOf } from './git'
-import { type Change, isRecord, planConfig } from './plan'
-import { type Candidate, readMiseTasks, readPackageScripts, type SourceResult } from './sources'
+import { type Change, planConfig } from './plan'
+import { readMiseTasks, readPackageScripts, type SourceResult } from './sources'
+import { JsonObjectSchema, parseJson, realpathOr } from './util'
 
 export const CONFIG_FILE = 'paseo.json'
 
@@ -29,7 +30,7 @@ export interface ProjectResult {
 
 export interface RunContext {
   config: GeneratorConfig
-  setupCommand: string | null
+  setupCommand: string
   env: NodeJS.ProcessEnv
   dryRun: boolean
 }
@@ -41,6 +42,11 @@ export interface ResolvedProject {
   project: ProjectConfig
 }
 
+interface ConfigFile {
+  text: string | null
+  json: Record<string, unknown> | null
+}
+
 interface ResolveProjectInput {
   target: string
   config: GeneratorConfig
@@ -50,9 +56,9 @@ export function resolveProject({ target, config }: ResolveProjectInput): Resolve
   const absolute = resolve(target)
   if (!existsSync(absolute)) throw new Error(`no such directory: ${absolute}`)
   const topLevel = topLevelOf(absolute)
-  const root = canonical(topLevel ?? absolute)
-  const mainCheckout = topLevel === null ? root : canonical(mainCheckoutOf(root))
-  const project = config.projects.find((candidate) => [root, mainCheckout].includes(canonical(candidate.path)))
+  const root = realpathOr(topLevel ?? absolute)
+  const mainCheckout = topLevel === null ? root : realpathOr(mainCheckoutOf(root))
+  const project = config.projects.find((candidate) => [root, mainCheckout].includes(realpathOr(candidate.path)))
   if (project === undefined) throw new Error(`${root} is not a trusted project; add its main checkout path to the generator config`)
   return { root, mainCheckout, git: topLevel !== null, project }
 }
@@ -60,27 +66,32 @@ export function resolveProject({ target, config }: ResolveProjectInput): Resolve
 interface GenerateInput {
   resolved: ResolvedProject
   context: RunContext
-  seeded?: boolean
+  seed?: ConfigFile | null
 }
 
-export function generateProject({ resolved, context, seeded = false }: GenerateInput): ProjectResult {
+export function generateProject({ resolved, context, seed = null }: GenerateInput): ProjectResult {
   const { root, project } = resolved
   const file = join(root, CONFIG_FILE)
-  const base = { root, seeded, warnings: [] as string[], changes: [] as Change[], excludeFile: null, config: null }
-  if (resolved.git && isTracked({ root, file: CONFIG_FILE })) return { ...base, outcome: Outcome.SkippedTracked }
-  const existing = readExisting(file)
+  const skipped = { root, outcome: Outcome.SkippedTracked, changes: [], warnings: [], seeded: false, excludeFile: null, config: null }
+  if (resolved.git && isTracked({ root, file: CONFIG_FILE })) return skipped
+  const target = readConfigFile(file)
+  const seededFrom = target.json === null ? (seed?.json ?? null) : null
   const results = project.sources.map((source) => ({ source, result: readSource({ source, root, project, env: context.env }) }))
-  const candidates: Candidate[] = results.flatMap(({ result }) => (result.ok ? result.candidates : []))
-  const failedSources = results.flatMap(({ source, result }) => (result.ok ? [] : [source]))
-  const sourceWarnings = results.flatMap(({ source, result }) => (result.ok ? [] : [`${source} source skipped: ${result.error}`]))
-  const plan = planConfig({ existing, candidates, failedSources, project, setupCommand: project.worktreeSetup ? context.setupCommand : null })
-  const warnings = [...sourceWarnings, ...plan.warnings]
+  const plan = planConfig({
+    existing: target.json ?? seededFrom,
+    candidates: results.flatMap(({ result }) => (result.ok ? result.candidates : [])),
+    failedSources: results.flatMap(({ source, result }) => (result.ok ? [] : [source])),
+    project,
+    setupCommand: project.worktreeSetup ? context.setupCommand : null,
+  })
+  const warnings = [...results.flatMap(({ source, result }) => (result.ok ? [] : [`${source} source skipped: ${result.error}`])), ...plan.warnings]
   const content = `${JSON.stringify(plan.config, null, 2)}\n`
-  const current = existsSync(file) ? readFileSync(file, 'utf8') : null
-  if (context.dryRun) return { ...base, outcome: Outcome.DryRun, changes: plan.changes, warnings, config: plan.config }
-  if (current !== content) writeAtomically({ file, content })
+  const planned = { root, changes: plan.changes, warnings, seeded: seededFrom !== null, config: plan.config }
+  if (context.dryRun) return { ...planned, outcome: Outcome.DryRun, excludeFile: null }
+  const unchanged = target.text === content
+  if (!unchanged) writeAtomically({ file, content })
   const excludeFile = resolved.git && !isIgnored({ root, file: CONFIG_FILE }) ? addLocalExclude({ root, file: CONFIG_FILE }) : null
-  return { ...base, outcome: current === content ? Outcome.Unchanged : Outcome.Written, changes: plan.changes, warnings, excludeFile, config: plan.config }
+  return { ...planned, outcome: unchanged ? Outcome.Unchanged : Outcome.Written, excludeFile }
 }
 
 interface ProvisionInput {
@@ -90,12 +101,13 @@ interface ProvisionInput {
 
 export function provisionWorktree({ worktree, context }: ProvisionInput): ProjectResult {
   const resolved = resolveProject({ target: worktree, config: context.config })
-  const target = join(resolved.root, CONFIG_FILE)
-  const source = join(resolved.mainCheckout, CONFIG_FILE)
-  const canSeed = resolved.root !== resolved.mainCheckout ? (existsSync(target) ? false : existsSync(source)) : false
-  const seedable = canSeed ? !isTracked({ root: resolved.mainCheckout, file: CONFIG_FILE }) : false
-  if (seedable && !context.dryRun) copyFileSync(source, target, constants.COPYFILE_EXCL)
-  return generateProject({ resolved, context, seeded: seedable })
+  return generateProject({ resolved, context, seed: seedOf(resolved) })
+}
+
+function seedOf({ root, mainCheckout }: ResolvedProject): ConfigFile | null {
+  return match({ sameCheckout: root === mainCheckout, targetPresent: lstatOrNull(join(root, CONFIG_FILE)) !== null })
+    .with({ sameCheckout: true }, { targetPresent: true }, () => null)
+    .otherwise(() => (isTracked({ root: mainCheckout, file: CONFIG_FILE }) ? null : readConfigFile(join(mainCheckout, CONFIG_FILE))))
 }
 
 interface ReadSourceInput {
@@ -112,27 +124,22 @@ function readSource({ source, root, project, env }: ReadSourceInput): SourceResu
     .exhaustive()
 }
 
-function readExisting(file: string): Record<string, unknown> | null {
-  if (!existsSync(file)) {
-    if (isDanglingLink(file)) throw new Error(`${file} is a dangling symlink; Paseo only reads a regular paseo.json`)
-    return null
-  }
-  if (lstatSync(file).isSymbolicLink()) throw new Error(`${file} is a symlink; Paseo only reads a regular paseo.json, so it is left alone`)
-  let json: unknown
-  try {
-    json = JSON.parse(readFileSync(file, 'utf8'))
-  } catch (error) {
-    throw new Error(`${file} is not valid JSON, left unchanged: ${messageOf(error)}`)
-  }
-  if (!isRecord(json)) throw new Error(`${file} must hold a JSON object, left unchanged`)
-  return json
+function readConfigFile(file: string): ConfigFile {
+  const stats = lstatOrNull(file)
+  if (stats === null) return { text: null, json: null }
+  if (stats.isSymbolicLink()) throw new Error(`${file} is a symlink; Paseo only reads a regular paseo.json, so it is left alone`)
+  const text = readFileSync(file, 'utf8')
+  const parsed = parseJson({ text, schema: JsonObjectSchema, label: file })
+  if (!parsed.ok) throw new Error(`${parsed.error}; left unchanged`)
+  return { text, json: parsed.value }
 }
 
-function isDanglingLink(file: string): boolean {
+function lstatOrNull(file: string): Stats | null {
   try {
-    return lstatSync(file).isSymbolicLink()
-  } catch {
-    return false
+    return lstatSync(file)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
   }
 }
 
@@ -145,12 +152,4 @@ function writeAtomically({ file, content }: WriteAtomicallyInput): void {
   const temp = `${file}.${process.pid}.tmp`
   writeFileSync(temp, content)
   renameSync(temp, file)
-}
-
-function canonical(path: string): string {
-  try {
-    return realpathSync(path)
-  } catch {
-    return resolve(path)
-  }
 }

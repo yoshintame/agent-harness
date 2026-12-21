@@ -6,10 +6,10 @@ import { parseArgs } from 'node:util'
 
 import { match } from 'ts-pattern'
 
-import { defaultConfigPath, type GeneratorConfig, loadConfig, messageOf } from './config'
-import { generateProject, type ProjectResult, provisionWorktree, resolveProject, type RunContext } from './generate'
-import { ChangeKind } from './plan'
-import { shellWord } from './sources'
+import { defaultConfigPath, type GeneratorConfig, loadConfig } from './config'
+import { generateProject, Outcome, type ProjectResult, provisionWorktree, resolveProject, type RunContext } from './generate'
+import { type Change, ScriptChangeKind, SetupChangeKind } from './plan'
+import { messageOf, shellWord } from './util'
 
 const USAGE = `Usage: paseo-run-generator <command> [options]
 
@@ -33,14 +33,6 @@ Options:
   -h, --help           Show this help
 `
 
-interface CliOptions {
-  config?: string
-  all?: boolean
-  'dry-run'?: boolean
-  json?: boolean
-  help?: boolean
-}
-
 export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -52,7 +44,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
       json: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
-  }) as { values: CliOptions; positionals: string[] }
+  })
   const [command, ...targets] = positionals
   if (values.help || command === undefined) {
     process.stdout.write(USAGE)
@@ -120,29 +112,38 @@ function report({ results, json }: ReportInput): number {
   return results.every((attempt) => attempt.ok) ? 0 : 1
 }
 
-const CHANGE_LABELS = {
-  [ChangeKind.Added]: 'added',
-  [ChangeKind.Updated]: 'updated',
-  [ChangeKind.Unchanged]: 'unchanged',
-  [ChangeKind.Removed]: 'removed (no longer in its source)',
-  [ChangeKind.KeptEdited]: 'kept as edited by hand, no longer generated',
-  [ChangeKind.KeptDeleted]: 'stays deleted (removed by hand)',
-  [ChangeKind.KeptSourceFailed]: 'kept (its source could not be read)',
-  [ChangeKind.SetupAdded]: 'worktree setup: provision step added',
-  [ChangeKind.SetupUpdated]: 'worktree setup: provision step updated',
-  [ChangeKind.SetupRemoved]: 'worktree setup: provision step removed',
-  [ChangeKind.SetupKeptDeleted]: 'worktree setup: provision step stays deleted (removed by hand)',
-} as const satisfies Record<ChangeKind, string>
+const SCRIPT_CHANGE_LABELS = {
+  [ScriptChangeKind.Added]: 'added',
+  [ScriptChangeKind.Updated]: 'updated',
+  [ScriptChangeKind.Unchanged]: 'unchanged',
+  [ScriptChangeKind.Removed]: 'removed (no longer in its source)',
+  [ScriptChangeKind.KeptEdited]: 'kept as edited by hand, no longer generated',
+  [ScriptChangeKind.KeptDeleted]: 'stays deleted (removed by hand)',
+  [ScriptChangeKind.KeptSourceFailed]: 'kept (its source could not be read)',
+} as const satisfies Record<ScriptChangeKind, string>
+
+const SETUP_CHANGE_LABELS = {
+  [SetupChangeKind.Added]: 'provision step added',
+  [SetupChangeKind.Updated]: 'provision step updated',
+  [SetupChangeKind.Removed]: 'provision step removed',
+  [SetupChangeKind.KeptDeleted]: 'provision step stays deleted (removed by hand)',
+} as const satisfies Record<SetupChangeKind, string>
+
+function describeChange(change: Change): string {
+  return match(change)
+    .with({ target: 'script' }, ({ kind, key, script }) => `  ${script}${key === script ? '' : ` <- ${key}`}: ${SCRIPT_CHANGE_LABELS[kind]}`)
+    .with({ target: 'setup' }, ({ kind }) => `  worktree setup: ${SETUP_CHANGE_LABELS[kind]}`)
+    .exhaustive()
+}
 
 function describe(result: ProjectResult): string {
-  const lines = [`${result.root}: ${result.outcome}${result.seeded ? ' (seeded from the main checkout)' : ''}`]
-  for (const change of result.changes) {
-    const subject = change.script === undefined ? '' : `  ${change.script}${change.key !== undefined && change.key !== change.script ? ` <- ${change.key}` : ''}: `
-    lines.push(subject === '' ? `  ${CHANGE_LABELS[change.kind]}` : `${subject}${CHANGE_LABELS[change.kind]}`)
-  }
-  if (result.excludeFile !== null) lines.push(`  local git exclude: ${result.excludeFile}`)
-  for (const warning of result.warnings) lines.push(`  warning: ${warning}`)
-  if (result.config !== null && result.outcome === 'dry-run') lines.push(JSON.stringify(result.config, null, 2))
+  const lines = [
+    `${result.root}: ${result.outcome}${result.seeded ? ' (seeded from the main checkout)' : ''}`,
+    ...result.changes.map(describeChange),
+    ...(result.excludeFile === null ? [] : [`  local git exclude: ${result.excludeFile}`]),
+    ...result.warnings.map((warning) => `  warning: ${warning}`),
+    ...(result.outcome === Outcome.DryRun ? [JSON.stringify(result.config, null, 2)] : []),
+  ]
   return `${lines.join('\n')}\n`
 }
 

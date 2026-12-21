@@ -48,6 +48,7 @@ describe('generate', () => {
       dev: { type: 'service', command: 'env PORT="$PASEO_PORT" bun run dev' },
       test: { command: 'bun run test' },
     })
+    expect(readJson(join(dir, 'paseo.json')).worktree).toBeUndefined()
   })
 
   test('mise tasks only, through real mise', () => {
@@ -190,6 +191,26 @@ describe('generate', () => {
     expect(existsSync(join(first, 'paseo.json'))).toBe(true)
   })
 
+  test('a source listed twice is a config error, not doubled candidates', () => {
+    const dir = setup({ files: { 'package.json': PACKAGE_JSON }, project: { sources: ['package', 'mise', 'package'] } })
+    const run = generate(dir)
+
+    expect(run.status).toBe(1)
+    expect(run.stderr).toContain('sources must not repeat a source')
+    expect(existsSync(join(dir, 'paseo.json'))).toBe(false)
+  })
+
+  test('--json reports script and setup changes as tagged shapes', () => {
+    const dir = setup({ files: { 'package.json': JSON.stringify({ scripts: { dev: 'x' } }) } })
+    const run = generate('--json', dir)
+    const [attempt] = JSON.parse(run.stdout) as { result: { changes: unknown[] } }[]
+
+    expect(attempt?.result.changes).toEqual([
+      { target: 'script', kind: 'added', key: 'package:dev', script: 'dev' },
+      { target: 'setup', kind: 'added' },
+    ])
+  })
+
   test('a ~/ project path expands against HOME', () => {
     sandbox = createSandbox()
     const dir = createRepo({ sandbox, name: 'app', files: { 'package.json': PACKAGE_JSON } })
@@ -230,6 +251,117 @@ describe('worktree provisioning', () => {
     writeFileSync(file, JSON.stringify(config, null, 2))
     return dir
   }
+
+  function addWorktree(dir: string, branch: string): string {
+    const worktree = join(sandbox.root, 'work', `app.${branch}`)
+    git({ cwd: dir, env: sandbox.env, args: ['worktree', 'add', '-q', '-b', branch, worktree] })
+    return worktree
+  }
+
+  function provision(...args: string[]) {
+    return runCli({ sandbox, args: ['provision', '--config', sandbox.configPath, ...args] })
+  }
+
+  test('provision --dry-run prints exactly what provision then writes, manual changes and deletions included', () => {
+    const dir = setupWithManualEntry()
+    const file = join(dir, 'paseo.json')
+    const config = readJson(file) as { scripts: Record<string, unknown>; worktree: { setup: string[] } }
+    delete config.scripts.test
+    config.scripts.build = { command: 'npm run build -- --watch' }
+    config.worktree.setup.unshift('bun install')
+    writeFileSync(file, JSON.stringify(config, null, 2))
+    generate(dir)
+    const mainConfig = readFileSync(file, 'utf8')
+    const worktree = addWorktree(dir, 'dry')
+
+    const dry = provision('--dry-run', '--json', worktree)
+    expect(dry.status).toBe(0)
+    expect(existsSync(join(worktree, 'paseo.json'))).toBe(false)
+    const [planned] = JSON.parse(dry.stdout) as { ok: true; result: { seeded: boolean; outcome: string; config: Record<string, unknown> } }[]
+
+    const real = provision('--json', worktree)
+    expect(real.status).toBe(0)
+    const [written] = JSON.parse(real.stdout) as { ok: true; result: { seeded: boolean; outcome: string; changes: unknown[] } }[]
+    expect(planned?.result.seeded).toBe(true)
+    expect(planned?.result.outcome).toBe('dry-run')
+    expect(written?.result.seeded).toBe(true)
+    expect(written?.result.outcome).toBe('written')
+    expect(readJson(join(worktree, 'paseo.json'))).toEqual(planned?.result.config ?? {})
+    expect(readFileSync(join(worktree, 'paseo.json'), 'utf8')).toBe(mainConfig)
+    expect(scriptsOf(worktree)).toEqual({
+      build: { command: 'npm run build -- --watch' },
+      dev: { type: 'service', command: 'env PORT="$PASEO_PORT" npm run dev' },
+      db: { type: 'service', command: 'docker compose up db' },
+    })
+    expect((readJson(join(worktree, 'paseo.json')).worktree as { setup: string[] }).setup[0]).toBe('bun install')
+    expect(written?.result.changes).toEqual([{ target: 'script', kind: 'unchanged', key: 'package:dev', script: 'dev' }])
+    expect((readJson(join(worktree, 'paseo.json'))[STATE_KEY] as { detached: string[] }).detached).toEqual(['package:build', 'package:test'])
+  })
+
+  test('an invalid seed fails before anything is written and the next provision seeds again', () => {
+    const dir = setupWithManualEntry()
+    const valid = readFileSync(join(dir, 'paseo.json'), 'utf8')
+    writeFileSync(join(dir, 'paseo.json'), '{ "scripts": [')
+    const worktree = addWorktree(dir, 'broken')
+
+    const failed = provision(worktree)
+    expect(failed.status).toBe(1)
+    expect(failed.stdout).toContain('is not valid JSON')
+    expect(existsSync(join(worktree, 'paseo.json'))).toBe(false)
+
+    writeFileSync(join(dir, 'paseo.json'), JSON.stringify({ scripts: [] }))
+    const wrongShape = provision(worktree)
+    expect(wrongShape.status).toBe(1)
+    expect(wrongShape.stdout).toContain('paseo.json field "scripts" must be an object')
+    expect(existsSync(join(worktree, 'paseo.json'))).toBe(false)
+
+    writeFileSync(join(dir, 'paseo.json'), valid)
+    const retried = provision(worktree)
+    expect(retried.status).toBe(0)
+    expect(retried.stdout).toContain('(seeded from the main checkout)')
+    expect(Object.keys(scriptsOf(worktree))).toEqual(['build', 'dev', 'test', 'db'])
+  })
+
+  test('a tracked paseo.json of the main checkout is not a seed for a branch without it', () => {
+    const tracked = `${JSON.stringify({ scripts: { team: { command: 'make team' } } })}\n`
+    const dir = setup({ files: { 'package.json': PACKAGE_JSON, 'paseo.json': tracked } })
+    git({ cwd: dir, env: sandbox.env, args: ['checkout', '-q', '-b', 'no-config'] })
+    git({ cwd: dir, env: sandbox.env, args: ['rm', '-q', 'paseo.json'] })
+    git({ cwd: dir, env: sandbox.env, args: ['commit', '-q', '-m', 'drop paseo.json'] })
+    git({ cwd: dir, env: sandbox.env, args: ['checkout', '-q', 'main'] })
+    const worktree = join(sandbox.root, 'work', 'app.no-config')
+    git({ cwd: dir, env: sandbox.env, args: ['worktree', 'add', '-q', worktree, 'no-config'] })
+    const run = provision(worktree)
+
+    expect(run.status).toBe(0)
+    expect(run.stdout).not.toContain('seeded')
+    expect(Object.keys(scriptsOf(worktree))).toEqual(['build', 'dev', 'test'])
+  })
+
+  test('a symlinked seed is refused like a symlinked target and nothing is written', () => {
+    const dir = setupWithManualEntry()
+    const outside = join(sandbox.root, 'outside.json')
+    writeFileSync(outside, readFileSync(join(dir, 'paseo.json'), 'utf8'))
+    Bun.spawnSync(['rm', join(dir, 'paseo.json')])
+    symlinkSync(outside, join(dir, 'paseo.json'))
+    const worktree = addWorktree(dir, 'linked')
+    const run = provision(worktree)
+
+    expect(run.status).toBe(1)
+    expect(run.stdout).toContain(`${join(dir, 'paseo.json')} is a symlink`)
+    expect(existsSync(join(worktree, 'paseo.json'))).toBe(false)
+  })
+
+  test('a dangling paseo.json symlink in the worktree is refused, not seeded over', () => {
+    const dir = setupWithManualEntry()
+    const worktree = addWorktree(dir, 'dangling')
+    symlinkSync(join(sandbox.root, 'missing.json'), join(worktree, 'paseo.json'))
+    const run = provision(worktree)
+
+    expect(run.status).toBe(1)
+    expect(run.stdout).toContain(`${join(worktree, 'paseo.json')} is a symlink`)
+    expect(existsSync(join(sandbox.root, 'missing.json'))).toBe(false)
+  })
 
   test('the generated setup step provisions a git worktree with manual entries and its own scripts', () => {
     const dir = setupWithManualEntry()

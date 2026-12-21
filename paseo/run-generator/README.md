@@ -44,7 +44,8 @@ default path is `$PASEO_RUN_GENERATOR_CONFIG`, else
 
 - `path` is the main checkout, absolute or `~/`. Its linked worktrees are
   trusted with it.
-- `sources` defaults to both. `package` reads the root `package.json` and skips
+- `sources` defaults to both; listing a source twice is a config error.
+  `package` reads the root `package.json` and skips
   npm lifecycle scripts (`install`, `prepare`, `pre<x>`/`post<x>` of an existing
   `<x>`, …). The command is `<pm> run <name>`, with the package manager taken
   from `packageManager`, else the `packageManager` field, else the lockfile, else
@@ -54,8 +55,9 @@ default path is `$PASEO_RUN_GENERATOR_CONFIG`, else
 - A script becomes a Paseo service when its name matches `servicePatterns`
   (default `dev`, `dev:*`, `start`, `serve`, `preview`, `storybook`) or
   `services` sets it to `true` or an object; `false` keeps it a plain script.
-  Keys of `services`, `include` and `exclude` match the bare name or
-  `<source>:<name>`; `*` is a wildcard.
+  Keys of `services`, `include`, `exclude` and `servicePatterns` match the bare
+  name or `<source>:<name>`; `*` is a wildcard. In `services` an exact key
+  wins, otherwise the first matching pattern in config order.
 - Paseo gives every service a port in `PASEO_PORT`. `portEnv` (per project,
   overridable per script) lists the variables that receive it, so the command
   becomes `env PORT="$PASEO_PORT" bun run dev`. An empty list leaves the
@@ -116,9 +118,13 @@ prints machine-readable results. Run through `bun src/cli.ts …` or link the
   bun /path/to/paseo/run-generator/src/cli.ts provision ../repo.feature
   ```
 
-  `provision` copies the main checkout's local `paseo.json` (manual entries
-  included) into a worktree that has none, then regenerates it there. An
-  existing worktree file is merged, not replaced.
+  When the worktree has no `paseo.json`, `provision` starts from the main
+  checkout's untracked one: manual entries, manual setup steps, hand edits and
+  hand deletions carry over. That file gets the same checks as the target (no
+  symlink, valid JSON object), and the result is written once, atomically, so
+  a failure leaves the worktree without a file and the next run starts over.
+  `--dry-run` prints that same plan. An existing worktree file is merged, not
+  replaced.
 
 ## Tests
 
@@ -138,6 +144,8 @@ path). It then:
   `paseo script start`;
 - checks each one over HTTP on the port Paseo allocated and stops it;
 - creates a Paseo worktree and checks that the setup step provisioned it.
+- forces a readiness failure and checks that the daemon's whole process tree
+  is stopped.
 
 It needs `paseo`, `mise`, `wt`, `git` and Google Chrome on the machine. Inside
 a restrictive command sandbox the daemon can fail at startup (`uv_uptime …

@@ -2,8 +2,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { SourceKind } from '../../src/config'
-import { detectPackageManager, readMiseTasks, readPackageScripts, shellWord } from '../../src/sources'
+import { PackageManager, SourceKind } from '../../src/config'
+import { detectPackageManager, readMiseTasks, readPackageScripts } from '../../src/sources'
+import { shellWord } from '../../src/util'
 import { createSandbox, installFakeMise, MISE_TOML, PACKAGE_JSON, type Sandbox, writeFiles } from '../fixtures'
 
 let sandbox: Sandbox | undefined
@@ -50,9 +51,9 @@ describe('package.json scripts', () => {
   test('packageManager field wins over lockfiles, explicit config wins over both', () => {
     const { dir } = project({ 'package.json': JSON.stringify({ packageManager: 'pnpm@9.1.0', scripts: { dev: 'x' } }), 'yarn.lock': '' })
 
-    expect(detectPackageManager({ root: dir, declared: 'pnpm@9.1.0' })).toBe('pnpm')
-    expect(detectPackageManager({ root: dir, declared: undefined })).toBe('yarn')
-    expect(readPackageScripts({ root: dir, packageManager: 'bun' })).toEqual({ ok: true, candidates: [{ source: SourceKind.Package, name: 'dev', command: 'bun run dev' }] })
+    expect(detectPackageManager({ root: dir, declared: 'pnpm@9.1.0' })).toBe(PackageManager.Pnpm)
+    expect(detectPackageManager({ root: dir, declared: undefined })).toBe(PackageManager.Yarn)
+    expect(readPackageScripts({ root: dir, packageManager: PackageManager.Bun })).toEqual({ ok: true, candidates: [{ source: SourceKind.Package, name: 'dev', command: 'bun run dev' }] })
   })
 
   test('no package.json is an empty source, broken JSON is a failed source', () => {

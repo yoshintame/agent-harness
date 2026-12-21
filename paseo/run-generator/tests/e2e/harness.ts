@@ -41,7 +41,18 @@ export function layoutOf(sandbox: Sandbox): PaseoLayout {
   return layout
 }
 
-export async function startIsolatedDaemon(sandbox: Sandbox): Promise<IsolatedDaemon> {
+export interface ReadinessProbe {
+  listen: string
+  pid: number
+  cli(args: string[]): string
+}
+
+interface StartIsolatedDaemonInput {
+  sandbox: Sandbox
+  ready?(probe: ReadinessProbe): Promise<void>
+}
+
+export async function startIsolatedDaemon({ sandbox, ready = waitUntilServing }: StartIsolatedDaemonInput): Promise<IsolatedDaemon> {
   const layout = layoutOf(sandbox)
   const port = await freePort()
   const listen = `127.0.0.1:${port}`
@@ -68,33 +79,47 @@ export async function startIsolatedDaemon(sandbox: Sandbox): Promise<IsolatedDae
     SHELL: '/bin/sh',
   }
   const daemon = spawn('paseo', ['daemon', 'run', '--home', layout.paseoHome], { cwd: sandbox.root, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+  const stop = () => stopProcessTree(daemon)
   const record = (data: Buffer) => appendFileSync(layout.log, data)
   daemon.stdout?.on('data', record)
   daemon.stderr?.on('data', record)
   const exited = new Promise<never>((_, reject) => daemon.once('exit', (code) => reject(new Error(`isolated daemon exited with ${code}:\n${tail(layout.log)}`))))
   exited.catch(() => undefined)
-  try {
-    await Promise.race([exited, waitForPort(port)])
-  } catch (error) {
-    await stopProcess(daemon)
-    throw error
-  }
   const cli = (args: string[]) =>
     execFileSync('paseo', ['--host', listen, ...args], { cwd: sandbox.root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 })
-  const serverId = await waitForServerId(layout.paseoHome)
+
+  try {
+    const pid = daemon.pid
+    if (pid === undefined) throw new Error('paseo daemon run did not start')
+    const serverId = await Promise.race([
+      exited,
+      (async () => {
+        await waitForPort(port)
+        const id = await waitForServerId(layout.paseoHome)
+        await ready({ listen, pid, cli })
+        return id
+      })(),
+    ])
+
+    return {
+      port,
+      layout,
+      env,
+      serverId,
+      cli,
+      cliJson: <T>(args: string[]) => JSON.parse(cli([...args, '--json'])) as T,
+      stop,
+      logTail: () => tail(layout.log),
+    }
+  } catch (error) {
+    await stop()
+    throw error
+  }
+}
+
+async function waitUntilServing({ listen, cli }: ReadinessProbe): Promise<void> {
   await waitFor({ what: 'daemon health', timeoutMs: READY_TIMEOUT_MS, probe: async () => ((await fetch(`http://${listen}/api/health`)).ok ? true : null) })
   await waitFor({ what: 'daemon websocket', timeoutMs: READY_TIMEOUT_MS, probe: () => (cli(['project', 'ls', '--json']) ? true : null) })
-
-  return {
-    port,
-    layout,
-    env,
-    serverId,
-    cli,
-    cliJson: <T>(args: string[]) => JSON.parse(cli([...args, '--json'])) as T,
-    stop: () => stopProcess(daemon),
-    logTail: () => tail(layout.log),
-  }
 }
 
 async function waitForServerId(paseoHome: string): Promise<string> {
@@ -107,8 +132,9 @@ async function waitForServerId(paseoHome: string): Promise<string> {
   throw new Error(`no server-id in ${paseoHome}`)
 }
 
-async function stopProcess(child: ChildProcess): Promise<void> {
+async function stopProcessTree(child: ChildProcess): Promise<void> {
   if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return
+  const tree = processTreeOf(child.pid)
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()))
   signal(-child.pid, 'SIGTERM')
   const stopped = await Promise.race([exited.then(() => true), sleep(STOP_TIMEOUT_MS).then(() => false)])
@@ -116,6 +142,40 @@ async function stopProcess(child: ChildProcess): Promise<void> {
     signal(-child.pid, 'SIGKILL')
     await exited
   }
+  const deadline = Date.now() + STOP_TIMEOUT_MS
+  while (stillRunning(tree).length > 0 && Date.now() < deadline) await sleep(100)
+  for (const { pid } of stillRunning(tree)) signal(pid, 'SIGKILL')
+}
+
+export interface ProcessEntry {
+  pid: number
+  ppid: number
+  started: string
+}
+
+export function processTreeOf(root: number): ProcessEntry[] {
+  const table = processTable()
+  const tree = table.filter(({ pid }) => pid === root)
+  for (let frontier = [root]; frontier.length > 0; ) {
+    const children = table.filter(({ ppid }) => frontier.includes(ppid))
+    tree.push(...children)
+    frontier = children.map(({ pid }) => pid)
+  }
+  return tree
+}
+
+export function stillRunning(tree: ProcessEntry[]): ProcessEntry[] {
+  const startedByPid = new Map(processTable().map(({ pid, started }) => [pid, started]))
+  return tree.filter(({ pid, started }) => startedByPid.get(pid) === started)
+}
+
+function processTable(): ProcessEntry[] {
+  return execFileSync('ps', ['-axo', 'pid=,ppid=,lstart='], { encoding: 'utf8' })
+    .split('\n')
+    .flatMap((line) => {
+      const [pid, ppid, ...started] = line.trim().split(/\s+/)
+      return pid === undefined || ppid === undefined || started.length === 0 ? [] : [{ pid: Number(pid), ppid: Number(ppid), started: started.join(' ') }]
+    })
 }
 
 function signal(pid: number, name: NodeJS.Signals): void {

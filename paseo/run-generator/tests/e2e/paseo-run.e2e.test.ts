@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { type Browser, chromium, type Page } from 'playwright'
 
 import { createRepo, createSandbox, git, readJson, runCli, type Sandbox, writeConfig, writeFiles } from '../fixtures'
-import { canConnect, E2E_ENABLED, type IsolatedDaemon, startIsolatedDaemon, waitFor } from './harness'
+import { canConnect, E2E_ENABLED, type IsolatedDaemon, type ProcessEntry, processTreeOf, startIsolatedDaemon, stillRunning, waitFor } from './harness'
 
 const SERVER = `const variable = process.argv[2] ?? 'PORT'
 const label = process.argv[3] ?? 'app'
@@ -43,7 +43,7 @@ describe.skipIf(!E2E_ENABLED)('generated paseo.json in an isolated Paseo daemon'
     writeConfig({ sandbox, config: { projects: [{ path: repo, services: { web: { portEnv: ['WEB_PORT'] } } }] } })
     const generated = runCli({ sandbox, args: ['generate', '--config', sandbox.configPath, repo] })
     if (generated.status !== 0) throw new Error(`generate failed: ${generated.stdout}${generated.stderr}`)
-    daemon = await startIsolatedDaemon(sandbox)
+    daemon = await startIsolatedDaemon({ sandbox })
     daemon.cli(['project', 'create', repo])
     daemon.cli(['workspace', 'create', '--isolation', 'local', '--path', repo])
     browser = await chromium.launch({ channel: 'chrome', timeout: 30_000 })
@@ -146,5 +146,31 @@ describe.skipIf(!E2E_ENABLED)('generated paseo.json in an isolated Paseo daemon'
     expect(await served(worktree, 'preview', port)).toBe(`preview:PORT:${port}`)
     daemon.cli(['script', 'stop', 'preview', '--cwd', worktree])
     await stopped(worktree, 'preview', port)
+  })
+})
+
+describe.skipIf(!E2E_ENABLED)('isolated daemon startup failure', () => {
+  test('a daemon that fails its readiness check is stopped with its whole process tree', async () => {
+    const sandbox = createSandbox('prg-e2e-fail-')
+    let tree: ProcessEntry[] = []
+    try {
+      const starting = startIsolatedDaemon({
+        sandbox,
+        ready: async ({ pid }) => {
+          tree = await waitFor({ what: 'daemon worker processes', probe: () => {
+            const entries = processTreeOf(pid)
+            return entries.length > 2 ? entries : null
+          } })
+          throw new Error('forced readiness failure')
+        },
+      })
+
+      await expect(starting).rejects.toThrow('forced readiness failure')
+      expect(tree.length).toBeGreaterThan(2)
+      expect(stillRunning(tree)).toEqual([])
+    } finally {
+      for (const { pid } of stillRunning(tree)) process.kill(pid, 'SIGKILL')
+      sandbox.cleanup()
+    }
   })
 })
