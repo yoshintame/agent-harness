@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { RemoteBranchState } from '../server/directory-recovery'
@@ -114,40 +114,92 @@ describe('nodeGit', () => {
     })
   })
 
-  test('asks an SSH remote with ssh in batch mode, so ssh never waits for a host key or passphrase prompt, and keeps a custom ssh command', async () => {
+  test('asks an SSH remote in batch mode through the ssh program git itself would pick: GIT_SSH_COMMAND, else core.sshCommand as git reads it, else the GIT_SSH executable, else ssh', async () => {
     const bin = join(scratch, 'fake-ssh-bin')
+    const quirky = join(scratch, "fake ssh's dir")
     const log = join(scratch, 'fake-ssh.log')
     mkdirSync(bin)
-    writeFileSync(join(bin, 'ssh'), `#!/bin/sh\necho "ssh $*" >> '${log}'\nexit 255\n`, { mode: 0o755 })
-    writeFileSync(join(bin, 'custom-ssh'), `#!/bin/sh\necho "custom-ssh $*" >> '${log}'\nexit 255\n`, { mode: 0o755 })
+    mkdirSync(quirky)
+    const fakeSsh = (path: string, label: string) => writeFileSync(path, `#!/bin/sh\necho "${label} $*" >> '${log}'\nexit 255\n`, { mode: 0o755 })
+    fakeSsh(join(bin, 'ssh'), 'ssh')
+    fakeSsh(join(bin, 'env-ssh'), 'env-ssh')
+    fakeSsh(join(bin, 'config-ssh'), 'config-ssh')
+    const gitSshProgram = join(quirky, "it's ssh")
+    fakeSsh(gitSshProgram, 'git-ssh-program')
+    const included = join(scratch, 'ssh-included.gitconfig')
+    writeFileSync(included, '[core]\n\tsshCommand = config-ssh -p 2222\n')
     const asking = join(scratch, 'asking-ssh')
     git(scratch, ['clone', '-q', repo, asking])
     git(asking, ['remote', 'set-url', 'origin', 'ssh://git@example.invalid/repo.git'])
     const saved = { PATH: process.env.PATH, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND, GIT_SSH: process.env.GIT_SSH }
-    const ask = async (sshCommand: string | undefined) => {
+    interface Selection {
+      sshCommand?: string
+      gitSsh?: string
+      config?: boolean
+    }
+    const ask = async ({ sshCommand, gitSsh, config = false }: Selection) => {
+      writeFileSync(log, '')
+      if (config) git(asking, ['config', 'include.path', included])
       process.env.PATH = `${bin}:${saved.PATH ?? ''}`
-      delete process.env.GIT_SSH
-      if (sshCommand === undefined) delete process.env.GIT_SSH_COMMAND
-      else process.env.GIT_SSH_COMMAND = sshCommand
+      for (const [key, value] of Object.entries({ GIT_SSH_COMMAND: sshCommand, GIT_SSH: gitSsh })) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
       try {
-        return await nodeGit.remoteBranchStateOf({ repo: asking, remote: 'origin', branch: 'main' })
+        const state = await nodeGit.remoteBranchStateOf({ repo: asking, remote: 'origin', branch: 'main' })
+        const invocations = readFileSync(log, 'utf8').trim().split('\n')
+        return {
+          state,
+          programs: [...new Set(invocations.map((line) => line.slice(0, line.indexOf(' -oBatchMode=yes'))))],
+          everyInBatchMode: invocations.every((line) => line.includes(' -oBatchMode=yes')),
+        }
       } finally {
+        if (config) git(asking, ['config', '--unset', 'include.path'])
         for (const [key, value] of Object.entries(saved)) {
           if (value === undefined) delete process.env[key]
           else process.env[key] = value
         }
       }
     }
+    const unreachableVia = (program: string) => ({ state: RemoteBranchState.Unreachable, programs: [program], everyInBatchMode: true })
 
-    const states = [await ask(undefined), await ask('custom-ssh -i key')]
-    const invocations = readFileSync(log, 'utf8').trim().split('\n')
-    const prefixes = [...new Set(invocations.map((line) => line.slice(0, line.indexOf(' -oBatchMode=yes '))))]
-
-    expect({ states, prefixes, everyInBatchMode: invocations.every((line) => line.includes(' -oBatchMode=yes ')) }).toEqual({
-      states: [RemoteBranchState.Unreachable, RemoteBranchState.Unreachable],
-      prefixes: ['ssh', 'custom-ssh -i key'],
-      everyInBatchMode: true,
+    expect({
+      plain: await ask({}),
+      fromEnv: await ask({ sshCommand: 'env-ssh -i key' }),
+      fromConfig: await ask({ config: true }),
+      envOverConfig: await ask({ sshCommand: 'env-ssh -i key', config: true }),
+      gitSshProgram: await ask({ gitSsh: gitSshProgram }),
+      configOverGitSsh: await ask({ gitSsh: gitSshProgram, config: true }),
+    }).toEqual({
+      plain: unreachableVia('ssh'),
+      fromEnv: unreachableVia('env-ssh -i key'),
+      fromConfig: unreachableVia('config-ssh -p 2222'),
+      envOverConfig: unreachableVia('env-ssh -i key'),
+      gitSshProgram: unreachableVia('git-ssh-program'),
+      configOverGitSsh: unreachableVia('config-ssh -p 2222'),
     })
+  })
+
+  test('choosing the ssh program for a lookup runs none of it, and a remote that needs no ssh is asked without one', async () => {
+    const bin = join(scratch, 'fake-ssh-bin-unused')
+    const log = join(scratch, 'fake-ssh-unused.log')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'config-ssh'), `#!/bin/sh\necho "config-ssh $*" >> '${log}'\nexit 255\n`, { mode: 0o755 })
+    const origin = join(scratch, 'plain-origin.git')
+    const local = join(scratch, 'asking-plain')
+    git(scratch, ['init', '-q', '--bare', origin])
+    git(scratch, ['clone', '-q', repo, local])
+    git(local, ['remote', 'set-url', 'origin', origin])
+    git(local, ['push', '-q', 'origin', 'main'])
+    git(local, ['config', 'core.sshCommand', 'config-ssh'])
+    const savedPath = process.env.PATH
+    process.env.PATH = `${bin}:${savedPath ?? ''}`
+
+    try {
+      expect({ state: await nodeGit.remoteBranchStateOf({ repo: local, remote: 'origin', branch: 'main' }), ran: existsSync(log) }).toEqual({ state: RemoteBranchState.Present, ran: false })
+    } finally {
+      process.env.PATH = savedPath
+    }
   })
 
   test('gives up on a remote that does not answer in time and calls it unreachable', async () => {

@@ -71,9 +71,8 @@ export interface WebUi {
 }
 
 export class DaemonProcesses {
-  private readonly running = new Set<ChildProcess>()
+  private readonly spawned: ChildProcess[] = []
   private readonly stops = new Map<ChildProcess, Promise<void>>()
-  private readonly spawned: number[] = []
   private stopping: Promise<void> | null = null
 
   get closed(): boolean {
@@ -81,19 +80,17 @@ export class DaemonProcesses {
   }
 
   pids(): number[] {
-    return [...this.running].flatMap(({ pid }) => (pid === undefined ? [] : [pid]))
+    return pidsOf(this.spawned.filter((daemon) => daemon.exitCode === null && daemon.signalCode === null))
   }
 
   launched(): number[] {
-    return [...this.spawned]
+    return pidsOf(this.spawned)
   }
 
   spawn(spawnDaemon: () => ChildProcess): ChildProcess {
     if (this.closed) throw new DaemonsStoppedError()
     const daemon = spawnDaemon()
-    if (daemon.pid !== undefined) this.spawned.push(daemon.pid)
-    this.running.add(daemon)
-    daemon.once('exit', () => this.running.delete(daemon))
+    this.spawned.push(daemon)
 
     return daemon
   }
@@ -108,10 +105,14 @@ export class DaemonProcesses {
   }
 
   stopAll(): Promise<void> {
-    this.stopping ??= Promise.all([...new Set([...this.running, ...this.stops.keys()])].map((daemon) => this.stop(daemon))).then(() => undefined)
+    this.stopping ??= Promise.all(this.spawned.map((daemon) => this.stop(daemon))).then(() => undefined)
 
     return this.stopping
   }
+}
+
+function pidsOf(processes: ChildProcess[]): number[] {
+  return processes.flatMap(({ pid }) => (pid === undefined ? [] : [pid]))
 }
 
 export class DaemonsStoppedError extends Error {

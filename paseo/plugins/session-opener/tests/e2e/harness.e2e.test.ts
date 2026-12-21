@@ -107,7 +107,9 @@ describe.skipIf(!E2E_ENABLED)('e2e harness: stopping a daemon whose descendants 
     const daemon = daemons.spawn(() => spawn('perl', ['-e', LAUNCHER_WITH_LINGERING_CHILD], { detached: true, stdio: 'ignore' }))
     const tree = await spawnedTree({ daemons })
     leftover = tree
+    const pid = daemon.pid ?? Number.NaN
 
+    const runningBeforeStop = daemons.pids()
     const restartStop = daemons.stop(daemon)
     await once(daemon, 'exit')
     const runningWhenInterrupted = daemons.pids()
@@ -116,7 +118,13 @@ describe.skipIf(!E2E_ENABLED)('e2e harness: stopping a daemon whose descendants 
     const leftAfterStopAll = leftAfterStop(tree)
     await restartStop
 
-    expect({ runningWhenInterrupted, childAliveWhenInterrupted, leftAfterStopAll }).toEqual({ runningWhenInterrupted: [], childAliveWhenInterrupted: true, leftAfterStopAll: [] })
+    expect({ runningBeforeStop, runningWhenInterrupted, launched: daemons.launched(), childAliveWhenInterrupted, leftAfterStopAll }).toEqual({
+      runningBeforeStop: [pid],
+      runningWhenInterrupted: [],
+      launched: [pid],
+      childAliveWhenInterrupted: true,
+      leftAfterStopAll: [],
+    })
   })
 
   test('stopping one daemon twice stops it once and both callers wait for the same stop', async () => {
