@@ -402,8 +402,8 @@ test('a manual Paseo agent name without a status emoji set while the model answe
 
   expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({
     status: 'named',
-    agent: 'changed-meanwhile',
-    workspace: 'changed-meanwhile',
+    agent: 'kept-manual',
+    workspace: 'kept-manual',
   })
   expect(claudeTitles()).toEqual(['🔴 fix-login-redirect'])
   expect(paseoArgs()).toEqual([])
@@ -584,12 +584,9 @@ test('a Paseo agent that already holds a status name keeps it and lends it to th
   runHook(claudeInput(), paseoEnv)
   const result = await waitForResult('claude', 'sess-1')
 
-  expect(result).toMatchObject({ status: 'named', name: '🔴 planned-task-name', source: 'paseo-agent' })
+  expect(result).toMatchObject({ status: 'named', name: '🔴 planned-task-name', source: 'paseo-agent', agent: 'unchanged' })
   expect(apiRequests).toEqual([])
-  expect(paseoArgs()).toEqual([
-    ['agent', 'update', 'agent-1', '--name', '🔴 planned-task-name'],
-    ['workspace', 'rename', 'wks_example', 'planned-task-name'],
-  ])
+  expect(paseoArgs()).toEqual([['workspace', 'rename', 'wks_example', 'planned-task-name']])
 })
 
 test('a paused session is reactivated on the next prompt and keeps its continuation number', () => {
@@ -606,4 +603,82 @@ test('a done legacy-named session is reactivated without losing its old name', (
   runHook(claudeInput('ещё правка'))
 
   expect(claudeTitles()).toEqual(['🟢 impl/old-style-name', '🔴 impl/old-style-name'])
+})
+
+function writeV2Workspaces(records: Array<Record<string, unknown>>): void {
+  mkdirSync(join(home, '.paseo', 'projects'), { recursive: true })
+  writeFileSync(join(home, '.paseo', 'projects', 'workspaces.v2.json'), JSON.stringify(records))
+}
+
+test('workspaces.v2.json is authoritative over a stale workspaces.json', async () => {
+  writeTranscript([])
+  writePaseo(null, 'Stale manual title')
+  writeV2Workspaces([{ title: null, workspaceId: 'wks_example' }])
+
+  runHook(claudeInput(), paseoEnv)
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ status: 'named', workspace: 'renamed' })
+  expect(paseoArgs()).toContainEqual(['workspace', 'rename', 'wks_example', 'fix-login-redirect'])
+})
+
+test('a manual title in workspaces.v2.json is kept even when workspaces.json is blank', async () => {
+  writeTranscript([])
+  writePaseo(null, null)
+  writeV2Workspaces([{ title: 'Release planning', workspaceId: 'wks_example' }])
+
+  runHook(claudeInput(), paseoEnv)
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ status: 'named', workspace: 'kept-manual' })
+  expect((paseoArgs() as string[][]).filter((args) => args[0] === 'workspace')).toEqual([])
+})
+
+test('an archived workspace in workspaces.v2.json is never renamed', async () => {
+  writeTranscript([])
+  writePaseo(null, null)
+  writeV2Workspaces([{ archivedAt: '2026-12-01T00:00:00.000Z', title: null, workspaceId: 'wks_example' }])
+
+  runHook(claudeInput(), paseoEnv)
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ status: 'named', workspace: 'workspace not found' })
+  expect((paseoArgs() as string[][]).filter((args) => args[0] === 'workspace')).toEqual([])
+})
+
+test('a handoff another session already picked up is not named without force', () => {
+  const handoff = writeHandoff('taken-elsewhere.md', [
+    'successor_name: "🔴 test-task #2"',
+    'consumed_by: [claude:other-session]',
+    'consumed_at: [2026-12-01T00:00:00.000Z]',
+  ])
+  writeTranscript([])
+
+  expect(prepare(claudeInput(`/handoff-pickup ${handoff}`))).toBe('')
+  expect(existsSync(jobDir('claude', 'sess-1'))).toBe(false)
+  expect(apiRequests).toEqual([])
+})
+
+test('a forced pickup of a taken handoff is named from it without a model', async () => {
+  const handoff = writeHandoff('taken-forced.md', ['successor_name: "🔴 test-task #2"', 'consumed_by: [other-session]'])
+  writeTranscript([])
+
+  runHook(claudeInput(`/handoff-pickup ${handoff} force`))
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ status: 'named', name: '🔴 test-task #2', source: 'handoff' })
+  expect(apiRequests).toEqual([])
+})
+
+test('a missing paseo binary still finishes the job and removes the prompt', async () => {
+  rmSync(join(bin, 'paseo'))
+  writeTranscript([])
+  writePaseo()
+
+  runHook(claudeInput(), paseoEnv)
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ status: 'named', agent: 'failed', workspace: 'failed' })
+  expect(claudeTitles()).toEqual(['🔴 fix-login-redirect'])
+  expect(existsSync(join(jobDir('claude', 'sess-1'), 'job.json'))).toBe(false)
 })

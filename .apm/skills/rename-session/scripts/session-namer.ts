@@ -5,28 +5,28 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 
 import {
-  appendClaudeTitle,
-  claudeConfigDir,
+  applyPaseoTitle,
   FEATURE_REGEX,
-  findClaudeTranscript,
-  findPaseoAgent,
   formatSessionName,
   isRecord,
   isStatusName,
   MAX_VISIBLE_LEN,
+  nonEmpty,
   parseSessionName,
   promptDerivedTitle,
   type ProviderKind,
-  type ProviderSession,
+  type ProviderTarget,
+  providerTarget,
   readJsonLines,
-  readPaseoAgentById,
+  readPaseoAgent,
   readProviderTitle,
   readString,
   readWorkspaceTitle,
-  renameCodexThread,
+  resolvePaseoAgent,
   runPaseo,
   SessionStatus,
   SLUG_REGEX,
+  writeProviderTitle,
 } from './lib/session-name'
 
 type Plan =
@@ -36,16 +36,12 @@ type Plan =
 
 interface Job {
   createdAt: number
-  cwd: string
-  paseo: { agentId?: string; agentTitle?: string; workspaceId?: string; workspaceTitle?: string | null }
+  paseo: { agentId?: string; workspaceId?: string }
   plan: Plan
   prompt: string
   promptTitle?: string
-  provider: ProviderSession
-  transcriptPath?: string
+  target: ProviderTarget
 }
-
-type TitleDecision = 'replace' | 'kept-manual' | 'changed-meanwhile'
 
 interface NamerConfig {
   fallbackModel: string
@@ -69,7 +65,7 @@ const OP_TIMEOUT_MS = 90_000
 const API_TIMEOUT_MS = 30_000
 const FALLBACK_TIMEOUT_MS = 120_000
 const PROMPT_LIMIT = 6000
-const PICKUP_REGEX = /^\s*[/$](?:dev-)?handoff-pickup\s+("[^"]+"|'[^']+'|\S+)/
+const PICKUP_REGEX = /^\s*[/$](?:dev-)?handoff-pickup\s+("[^"]+"|'[^']+'|\S+)(.*)$/
 const NOTIFICATION_TITLE = 'Session naming'
 const SYSTEM_PROMPT = [
   'You name coding-agent sessions from the first user prompt.',
@@ -102,20 +98,18 @@ export function prepare(rawInput: string): string | undefined {
   const sessionId = readString(input.session_id)
   if (sessionId === undefined || sessionId.length === 0) return
   const kind: ProviderKind = 'turn_id' in input ? 'codex' : 'claude'
-  const provider: ProviderSession = { id: sessionId, kind }
   const cwd = readString(input.cwd) ?? process.cwd()
   const prompt = readString(input.prompt) ?? ''
-  const transcriptPath = resolveTranscript(provider, cwd, readString(input.transcript_path))
+  const target = providerTarget({ id: sessionId, kind }, cwd, readString(input.transcript_path))
 
-  if (readProviderTitle(provider, transcriptPath) !== undefined) return
-  if (!isFirstPrompt(kind, transcriptPath)) return
+  if (readProviderTitle(target) !== undefined) return
+  if (!isFirstPrompt(kind, target.kind === 'claude' ? target.transcriptPath : readString(input.transcript_path))) return
 
-  const agentId = nonEmpty(process.env.PASEO_AGENT_ID) ?? findPaseoAgent(sessionId)?.id
-  const agent = agentId === undefined ? undefined : readPaseoAgentById(agentId)
+  const agent = resolvePaseoAgent(sessionId)
   if (agent?.child === true) return
-  const workspaceId = nonEmpty(process.env.PASEO_WORKSPACE_ID) ?? agent?.workspaceId
   const promptTitle = promptDerivedTitle(prompt)
-  const plan = planName(prompt, agent?.title, promptTitle)
+  const plan = planName(prompt, agent?.title, promptTitle, `${kind}:${sessionId}`)
+  if (plan === undefined) return
 
   const root = stateRoot()
   mkdirSync(root, { recursive: true })
@@ -129,18 +123,11 @@ export function prepare(rawInput: string): string | undefined {
 
   const job: Job = {
     createdAt: Date.now(),
-    cwd,
-    paseo: {
-      agentId,
-      agentTitle: agent?.title,
-      workspaceId,
-      workspaceTitle: workspaceId === undefined ? undefined : readWorkspaceTitle(workspaceId),
-    },
+    paseo: { agentId: agent?.id, workspaceId: agent?.workspaceId ?? nonEmpty(process.env.PASEO_WORKSPACE_ID) },
     plan,
     prompt: prompt.slice(0, PROMPT_LIMIT),
     promptTitle,
-    provider,
-    transcriptPath,
+    target,
   }
   writeFileSync(join(jobDir, 'job.json'), JSON.stringify(job))
   return jobDir
@@ -159,18 +146,27 @@ function startDetached(jobDir: string): void {
   }
 }
 
-export function planName(prompt: string, agentTitle: string | undefined, promptTitle: string | undefined): Plan {
-  const pickup = PICKUP_REGEX.exec(prompt)?.[1]
-  if (pickup !== undefined) return handoffPlan(unquote(pickup), promptTitle)
+export function planName(
+  prompt: string,
+  agentTitle: string | undefined,
+  promptTitle: string | undefined,
+  sessionRef: string,
+): Plan | undefined {
+  const pickup = PICKUP_REGEX.exec(prompt.trimStart().split('\n')[0] ?? '')
+  if (pickup !== null) {
+    const force = (pickup[2] ?? '').split(/\s+/).some((token) => token === 'force' || token === '--force')
+    return handoffPlan(unquote(pickup[1] ?? ''), promptTitle, sessionRef, force)
+  }
   if (agentTitle !== undefined && agentTitle !== promptTitle && isStatusName(agentTitle)) {
     return { kind: 'adopt', name: agentTitle }
   }
   return { kind: 'model' }
 }
 
-function handoffPlan(rawPath: string, promptTitle: string | undefined): Plan {
+function handoffPlan(rawPath: string, promptTitle: string | undefined, sessionRef: string, force: boolean): Plan | undefined {
   const path = rawPath.startsWith('~/') ? join(homedir(), rawPath.slice(2)) : rawPath
-  const fields = readHandoffFields(path)
+  const { consumedBy, fields } = readHandoffFields(path)
+  if (!force && consumedBy.some((ref) => (ref.includes(':') ? ref : `claude:${ref}`) !== sessionRef)) return undefined
   const successor = fields.successor_name === undefined ? undefined : parseSessionName(fields.successor_name)
   const slug = distinctSlug(successor?.slug ?? slugFromFilename(path), promptTitle)
   const name = formatSessionName(SessionStatus.Active, slug, successor?.number)
@@ -187,44 +183,30 @@ export function distinctSlug(slug: string, promptTitle: string | undefined): str
   return [...words.slice(0, 4), suffix].join('-')
 }
 
-export function decideTitle(
-  current: string | null | undefined,
-  snapshot: string | null | undefined,
-  promptTitle: string | undefined,
-): TitleDecision {
-  if (isReplaceableTitle(current, promptTitle)) return 'replace'
-  if ((current ?? null) !== (snapshot ?? null)) return 'changed-meanwhile'
-  return 'kept-manual'
-}
-
-function isReplaceableTitle(title: string | null | undefined, promptTitle: string | undefined): boolean {
-  if (title === undefined || title === null || title.trim().length === 0) return true
-  return promptTitle !== undefined && title.trim() === promptTitle
-}
-
 function sameText(value: string, promptTitle: string | undefined): boolean {
   return promptTitle !== undefined && value.trim().toLowerCase() === promptTitle.trim().toLowerCase()
 }
 
-export function readHandoffFields(path: string): Record<string, string> {
+export function readHandoffFields(path: string): { consumedBy: string[]; fields: Record<string, string> } {
   let content: string
   try {
     content = readFileSync(path, 'utf8')
   } catch {
-    return {}
+    return { consumedBy: [], fields: {} }
   }
-  const frontmatter = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(content)?.[1]
-  if (frontmatter === undefined) return {}
-
+  const frontmatter = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(content)?.[1] ?? ''
   const fields: Record<string, string> = {}
+  let consumedBy: string[] = []
   for (const line of frontmatter.split('\n')) {
+    const consumed = /^consumed_by:[ \t]*\[(.*)\][ \t]*$/.exec(line)
+    if (consumed !== null) consumedBy = (consumed[1] ?? '').split(',').map((ref) => ref.trim()).filter((ref) => ref.length > 0)
     const match = /^(successor_name|workspace_title):[ \t]*(".*")[ \t]*$/.exec(line)
     if (match === null) continue
     const [, key = '', raw = ''] = match
     const value = parseJsonValue(raw)
     if (typeof value === 'string' && value.length > 0) fields[key] = value
   }
-  return fields
+  return { consumedBy, fields }
 }
 
 export function slugFromFilename(path: string): string {
@@ -263,31 +245,37 @@ export function normalizeSlug(raw: string): string | undefined {
 export async function run(jobDir: string): Promise<void> {
   const jobPath = join(jobDir, 'job.json')
   if (!existsSync(jobPath)) return
-  const job = parseJob(readFileSync(jobPath, 'utf8'))
-  if (job === undefined) return finish(jobDir, { status: 'failed', reason: 'invalid job file' })
-  if (Date.now() - job.createdAt > JOB_MAX_AGE_MS) return finish(jobDir, { status: 'skipped', reason: 'stale job' })
+  try {
+    finish(jobDir, await nameJob(readFileSync(jobPath, 'utf8')))
+  } catch (error) {
+    finish(jobDir, { status: 'failed', reason: `unexpected error: ${errorMessage(error)}` })
+  }
+}
+
+async function nameJob(raw: string): Promise<Record<string, unknown>> {
+  const job = parseJob(raw)
+  if (job === undefined) return { status: 'failed', reason: 'invalid job file' }
+  if (Date.now() - job.createdAt > JOB_MAX_AGE_MS) return { status: 'skipped', reason: 'stale job' }
 
   const resolved = await resolveName(job)
-  if (resolved === undefined) return finish(jobDir, { status: 'failed', reason: 'no name from the API or the fallback' })
-  if (Date.now() - job.createdAt > JOB_MAX_AGE_MS) return finish(jobDir, { status: 'skipped', reason: 'late reply' })
+  if (resolved === undefined) return { status: 'failed', reason: 'no name from the API or the fallback' }
+  if (Date.now() - job.createdAt > JOB_MAX_AGE_MS) return { status: 'skipped', reason: 'late reply' }
 
-  const transcriptReady = await waitForTranscript(job)
-  if (!transcriptReady) return finish(jobDir, { status: 'failed', reason: 'transcript did not appear' })
-  if (readProviderTitle(job.provider, job.transcriptPath) !== undefined) {
-    return finish(jobDir, { status: 'skipped', reason: 'session was named meanwhile', source: resolved.source })
+  if (!(await waitForTranscript(job.target))) return { status: 'failed', reason: 'transcript did not appear' }
+  if (readProviderTitle(job.target) !== undefined) {
+    return { status: 'skipped', reason: 'session was named meanwhile', source: resolved.source }
   }
 
   try {
-    if (job.provider.kind === 'codex') await renameCodexThread(job.provider.id, resolved.name)
-    else if (job.transcriptPath !== undefined) appendClaudeTitle(job.transcriptPath, job.provider.id, resolved.name)
+    await writeProviderTitle(job.target, resolved.name)
   } catch (error) {
     log(`provider rename failed: ${errorMessage(error)}`)
-    return finish(jobDir, { status: 'failed', reason: 'provider rename failed', source: resolved.source })
+    return { status: 'failed', reason: 'provider rename failed', source: resolved.source }
   }
 
   const agent = applyAgentName(job, resolved.name)
   const workspace = applyWorkspaceTitle(job, agent?.workspaceId, resolved.workspaceTitle)
-  finish(jobDir, { status: 'named', name: resolved.name, source: resolved.source, agent: agent?.outcome, workspace })
+  return { status: 'named', name: resolved.name, source: resolved.source, agent: agent?.outcome, workspace }
 }
 
 async function resolveName(
@@ -353,6 +341,8 @@ async function nameWithFallback(prompt: string, config: NamerConfig): Promise<st
       '--model',
       config.fallbackModel,
       '--no-session-persistence',
+      '--settings',
+      '{"agent":""}',
       '--strict-mcp-config',
       '--tools',
       '',
@@ -441,49 +431,38 @@ async function callApi(rawRequest: string): Promise<void> {
   process.stdout.write(`${JSON.stringify({ title })}\n`)
 }
 
-function applyAgentName(job: Job, name: string): { outcome: string; workspaceId?: string } | undefined {
-  const agentId = job.paseo.agentId ?? findPaseoAgent(job.provider.id)?.id
-  if (agentId === undefined) return undefined
-  const agent = readPaseoAgentById(agentId)
-  if (agent === undefined) return { outcome: 'agent not found' }
-  const current = agent.title
-  const decision = current === name ? 'replace' : decideTitle(current, job.paseo.agentTitle, job.promptTitle)
-  if (decision !== 'replace') return { outcome: decision, workspaceId: agent.workspaceId }
-  const updated = runPaseo(['agent', 'update', agentId, '--name', name])
-  return { outcome: updated ? 'renamed' : 'paseo agent update failed', workspaceId: agent.workspaceId }
+function applyAgentName(job: Job, name: string): { outcome: string; workspaceId: string } | undefined {
+  const agent = job.paseo.agentId === undefined ? resolvePaseoAgent(job.target.id) : readPaseoAgent(job.paseo.agentId)
+  if (agent === undefined) return job.paseo.agentId === undefined ? undefined : { outcome: 'agent not found', workspaceId: '' }
+  const outcome = applyPaseoTitle(agent.title, name, (title) => isPromptTitle(title, job), () =>
+    runPaseo(['agent', 'update', agent.id, '--name', name]),
+  )
+  return { outcome, workspaceId: agent.workspaceId }
 }
 
 function applyWorkspaceTitle(job: Job, agentWorkspaceId: string | undefined, title: string | undefined): string {
-  const workspaceId = job.paseo.workspaceId ?? agentWorkspaceId
+  const workspaceId = job.paseo.workspaceId ?? nonEmpty(agentWorkspaceId)
   if (workspaceId === undefined) return 'no workspace'
   if (title === undefined || !isWorkspaceTitle(title)) return 'no title'
   const current = readWorkspaceTitle(workspaceId)
   if (current === undefined) return 'workspace not found'
-  if (current === title) return 'already named'
-  const decision = decideTitle(current, job.paseo.workspaceTitle, job.promptTitle)
-  if (decision !== 'replace') return decision
-  return runPaseo(['workspace', 'rename', workspaceId, title]) ? 'renamed' : 'paseo workspace rename failed'
+  return applyPaseoTitle(current, title, (existing) => isPromptTitle(existing, job), () =>
+    runPaseo(['workspace', 'rename', workspaceId, title]),
+  )
 }
 
-async function waitForTranscript(job: Job): Promise<boolean> {
-  if (job.provider.kind !== 'claude') return true
-  const path = job.transcriptPath
-  if (path === undefined) return false
+function isPromptTitle(title: string, job: Job): boolean {
+  return job.promptTitle !== undefined && title.trim() === job.promptTitle
+}
+
+async function waitForTranscript(target: ProviderTarget): Promise<boolean> {
+  if (target.kind !== 'claude') return true
   const deadline = Date.now() + transcriptWaitMs()
-  while (!existsSync(path)) {
+  while (!existsSync(target.transcriptPath)) {
     if (Date.now() > deadline) return false
     await Bun.sleep(250)
   }
   return true
-}
-
-function resolveTranscript(provider: ProviderSession, cwd: string, given: string | undefined): string | undefined {
-  if (given !== undefined && given.length > 0) return given
-  if (provider.kind === 'codex') return undefined
-  return (
-    findClaudeTranscript(provider.id, cwd) ??
-    join(claudeConfigDir(), 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${provider.id}.jsonl`)
-  )
 }
 
 export function isFirstPrompt(kind: ProviderKind, transcriptPath: string | undefined): boolean {
@@ -585,7 +564,7 @@ async function runProcess(
 
 function parseJob(raw: string): Job | undefined {
   const value = parseJson(raw)
-  if (value === undefined || !isRecord(value.provider) || !isRecord(value.plan)) return undefined
+  if (value === undefined || !isRecord(value.target) || !isRecord(value.plan)) return undefined
   return value as unknown as Job
 }
 
@@ -625,10 +604,6 @@ function lastLine(text: string): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-function nonEmpty(value: string | undefined): string | undefined {
-  return value === undefined || value.length === 0 ? undefined : value
 }
 
 function log(message: string): void {

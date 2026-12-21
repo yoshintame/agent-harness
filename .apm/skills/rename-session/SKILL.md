@@ -15,7 +15,7 @@ Let the bundled script validate and write the name. Never edit Claude JSONL or C
 
 ## Rename
 
-The first prompt of a session is named in the background by the `UserPromptSubmit` hook, so a status change is the usual call. It keeps the current slug and `#N`, legacy `type/slug` names included:
+A hook names the first prompt in the background, so a status change is the usual call. It keeps the current slug and `#N`, legacy `type/slug` names included:
 
 ```bash
 bun <skill-dir>/scripts/append-custom-title.ts --status <active|paused|done>
@@ -33,17 +33,7 @@ Echo the script's stdout. If it exits non-zero, surface stderr verbatim and do n
 
 `--status done` first runs the uncommitted gate (`session-status.ts --uncommitted`) and refuses with its `Blocking` list while a change this session made stays uncommitted or a commit it made is on no remote. Pass `--leave <abs-path>=<reason>` (repeatable; `stash:<hash>=<reason>` for a stash, `commit:<hash>=<reason>` for an unpushed commit) only for items `/done` already decided to leave; each is echoed as `left uncommitted:`. On refusal, go back to the gate step of `/done` — never add `--leave` just to get past it.
 
-## Background naming
-
-`scripts/session-namer.ts` runs from the hook on the first prompt of a top-level session. It skips `AGENT_HARNESS_CHILD` sessions, Paseo child agents (label `paseo.parent-agent-id` or `internal`), resumed sessions and later prompts, and calls no model for them.
-
-- The provider name is written only while the session is still unnamed.
-- A Paseo agent or workspace title is replaced only when it is empty or equals the title Paseo derives from the first prompt (its first non-empty line, whitespace collapsed, at most 60 characters), checked again when the name arrives. Any other title counts as manual and is kept, with or without a status emoji. An agent that already holds a status name lends it to the session.
-- A name or workspace title equal to that first line gets a `-task` suffix (`-work` after `task`), so Paseo does not take it for its own derived title.
-- `/handoff-pickup <path>` or `$handoff-pickup <path>`: no model. The name comes from the handoff's `successor_name`, the workspace title from `workspace_title`; a handoff without them is named from its filename.
-- Any other prompt: one Anthropic API call with the key from `op run`. The `op://` reference comes from `SESSION_NAMING_OP_REF` or `opReference` in `~/.config/agent-harness/session-naming.json` (also `opAccount`, `model`, `fallbackModel`). Without a reference, or when the call fails, it falls back to `claude -p --model haiku` and posts a macOS notification.
-
-Jobs and logs live in `~/.local/state/agent-harness/session-naming/<provider>-<session-id>/` (`log`, `result.json`).
+Why a name did or did not appear: [references/background-naming.md](references/background-naming.md).
 
 ## Boundaries
 

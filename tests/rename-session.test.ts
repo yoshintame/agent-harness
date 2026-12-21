@@ -739,3 +739,76 @@ function paseoCalls(): string[][] {
 function hashCwd(value: string): string {
   return value.replace(/[^a-zA-Z0-9]/g, '-')
 }
+
+function writeV2Workspaces(workspaces: Array<{ title: string | null; workspaceId: string }>): void {
+  const projectsDir = join(home, '.paseo', 'projects')
+  mkdirSync(projectsDir, { recursive: true })
+  writeFileSync(join(projectsDir, 'workspaces.v2.json'), JSON.stringify(workspaces))
+}
+
+test('--feature seeds a workspace that is blank in workspaces.v2.json despite a stale workspaces.json', () => {
+  writeCodexStub()
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'codex-thread-1', workspaceId: 'wks-1' })
+  writePaseoWorkspaces([{ title: 'stale-title', workspaceId: 'wks-1' }])
+  writeV2Workspaces([{ title: null, workspaceId: 'wks-1' }])
+
+  const result = run(['--feature', 'fresh-feature', 'test-task'], { CODEX_THREAD_ID: 'codex-thread-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([
+    ['agent', 'update', 'agent-1', '--name', '🔴 test-task'],
+    ['workspace', 'rename', 'wks-1', 'fresh-feature'],
+  ])
+})
+
+test('--feature keeps a manual title from workspaces.v2.json', () => {
+  writeCodexStub()
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'codex-thread-1', workspaceId: 'wks-1' })
+  writePaseoWorkspaces([{ title: null, workspaceId: 'wks-1' }])
+  writeV2Workspaces([{ title: 'manual-feature', workspaceId: 'wks-1' }])
+
+  const result = run(['--feature', 'fresh-feature', 'test-task'], { CODEX_THREAD_ID: 'codex-thread-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🔴 test-task']])
+})
+
+test('PASEO_AGENT_ID wins over another agent recorded with the same provider session', () => {
+  writeCodexStub()
+  writePaseoStub()
+  writePaseoAgent({ agentId: 'agent-env', nativeHandle: 'codex-thread-1', workspaceId: 'wks-1' })
+  writePaseoAgent({ agentId: 'agent-other', workspaceId: 'wks-2' })
+
+  const result = run(['test-task'], { CODEX_THREAD_ID: 'codex-thread-1', PASEO_AGENT_ID: 'agent-env' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-env', '--name', '🔴 test-task']])
+})
+
+test('PASEO_AGENT_ID of an agent bound to another session falls back to the provider session match', () => {
+  writeCodexStub()
+  writePaseoStub()
+  writePaseoAgent({ agentId: 'agent-foreign', nativeHandle: 'codex-thread-9', workspaceId: 'wks-1' })
+  writePaseoAgent({ agentId: 'agent-own', nativeHandle: 'codex-thread-1', workspaceId: 'wks-2' })
+
+  const result = run(['test-task'], { CODEX_THREAD_ID: 'codex-thread-1', PASEO_AGENT_ID: 'agent-foreign' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-own', '--name', '🔴 test-task']])
+})
+
+test('rename-workspace keeps the feature from workspaces.v2.json', () => {
+  writePaseoStub()
+  writeCliClientId()
+  writePaseoAgent({ nativeHandle: 'codex-thread-1', workspaceId: 'wks-1' })
+  writePaseoWorkspaces([{ title: 'stale-feature', workspaceId: 'wks-1' }])
+  writeV2Workspaces([{ title: 'current-feature', workspaceId: 'wks-1' }])
+
+  const result = runWorkspace(['--status', 'paused'], { CODEX_THREAD_ID: 'codex-thread-1', ...fakeSocketEnv() })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe('current-feature [paused]\n')
+  expect(paseoCalls()).toEqual([['workspace', 'rename', 'wks-1', 'current-feature']])
+})

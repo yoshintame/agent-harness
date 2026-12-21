@@ -150,7 +150,9 @@ function walkJsonFiles(root: string): string[] {
 }
 
 function readCurrentFeature(workspaceId: string): string | undefined {
-  const path = join(paseoHome(), 'projects', 'workspaces.json')
+  const projects = join(paseoHome(), 'projects')
+  const current = join(projects, 'workspaces.v2.json')
+  const path = existsSync(current) ? current : join(projects, 'workspaces.json')
   if (!existsSync(path)) return undefined
 
   const value: unknown = JSON.parse(readFileSync(path, 'utf8'))

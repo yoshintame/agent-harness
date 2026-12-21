@@ -3,24 +3,22 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import {
-  appendClaudeTitle,
+  applyPaseoTitle,
   FEATURE_REGEX,
-  findClaudeTranscript,
-  findPaseoAgent,
   formatSessionName,
   MAX_VISIBLE_LEN,
-  type ProviderSession,
-  readClaudeTitle,
-  readCodexTitle,
-  readPaseoAgentById,
+  type ProviderTarget,
+  providerTarget,
+  readProviderTitle,
   readWorkspaceTitle,
-  renameCodexThread,
+  resolvePaseoAgent,
   resolveProviderSession,
   runPaseo,
   SessionStatus,
   SLUG_REGEX,
   STATUS_EMOJI,
   stripStatus,
+  writeProviderTitle,
 } from './lib/session-name'
 
 interface ParsedArgs {
@@ -41,25 +39,17 @@ async function main(): Promise<void> {
   const { feature, leaves, name, status } = parseArgs(process.argv.slice(2))
   if (feature !== undefined) validateFeature(feature)
   if (leaves.length > 0 && status !== SessionStatus.Done) die('--leave only applies with --status done')
-  const provider = attempt(() => resolveProviderSession(process.env))
-
-  const transcript = provider.kind === 'claude' ? findClaudeTranscript(provider.id, process.cwd()) : undefined
-  if (provider.kind === 'claude' && transcript === undefined) {
-    die(`CLAUDE_CODE_SESSION_ID=${provider.id} set, but ${provider.id}.jsonl not found under the Claude projects root`)
+  const target = providerTarget(attempt(() => resolveProviderSession(process.env)), process.cwd())
+  if (target.kind === 'claude' && !existsSync(target.transcriptPath)) {
+    die(`CLAUDE_CODE_SESSION_ID=${target.id} set, but ${target.id}.jsonl not found under the Claude projects root`)
   }
-  const previousTitle = transcript === undefined ? readCodexTitle(provider.id) : readClaudeTitle(transcript)
+  const previousTitle = readProviderTitle(target)
   const customTitle = composeName(status, name, previousTitle)
-  if (status === SessionStatus.Done) runUncommittedGate(provider, leaves)
+  if (status === SessionStatus.Done) runUncommittedGate(target, leaves)
 
-  if (transcript === undefined) {
-    await renameCodexThread(provider.id, customTitle).catch((error: unknown) =>
-      die(error instanceof Error ? error.message : String(error)),
-    )
-  } else {
-    appendClaudeTitle(transcript, provider.id, customTitle)
-  }
+  await writeProviderTitle(target, customTitle).catch((error: unknown) => die(error instanceof Error ? error.message : String(error)))
 
-  updatePaseo(provider.id, customTitle, feature)
+  updatePaseo(target.id, customTitle, feature)
   process.stdout.write(`${previousTitle ?? '(unnamed)'} → ${customTitle}\n`)
   for (const leave of leaves) process.stdout.write(`left uncommitted: ${leave}\n`)
 }
@@ -82,7 +72,7 @@ function composeName(
   return composed
 }
 
-function runUncommittedGate(provider: ProviderSession, leaves: readonly string[]): void {
+function runUncommittedGate(provider: ProviderTarget, leaves: readonly string[]): void {
   if (provider.kind === 'codex') {
     process.stderr.write('rename-session: uncommitted gate reads Claude transcripts only; skipped for Codex\n')
     return
@@ -178,14 +168,12 @@ function validateFeature(value: string): void {
 
 function updatePaseo(providerId: string, sessionName: string, feature: string | undefined): void {
   try {
-    const hintId = process.env.PASEO_AGENT_ID
-    const agent = findPaseoAgent(providerId) ?? (hintId === undefined ? undefined : readPaseoAgentById(hintId))
+    const agent = resolvePaseoAgent(providerId)
     if (agent === undefined) return
-
-    runPaseo(['agent', 'update', agent.id, '--name', sessionName])
-    if (feature === undefined) return
-    if (readWorkspaceTitle(agent.workspaceId) !== null) return
-    runPaseo(['workspace', 'rename', agent.workspaceId, feature])
+    if (agent.title !== sessionName) runPaseo(['agent', 'update', agent.id, '--name', sessionName])
+    const workspaceTitle = feature === undefined ? undefined : readWorkspaceTitle(agent.workspaceId)
+    if (feature === undefined || workspaceTitle === undefined) return
+    applyPaseoTitle(workspaceTitle, feature, () => false, () => runPaseo(['workspace', 'rename', agent.workspaceId, feature]))
   } catch {
     return
   }

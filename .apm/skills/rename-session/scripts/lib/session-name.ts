@@ -17,6 +17,8 @@ export interface ProviderSession {
   kind: ProviderKind
 }
 
+export type ProviderTarget = { id: string; kind: 'claude'; transcriptPath: string } | { id: string; kind: 'codex' }
+
 export interface ParsedSessionName {
   number?: number
   slug: string
@@ -26,9 +28,12 @@ export interface ParsedSessionName {
 export interface PaseoAgent {
   child: boolean
   id: string
-  title?: string
+  providerId?: string
+  title: string
   workspaceId: string
 }
+
+export type TitleOutcome = 'unchanged' | 'kept-manual' | 'renamed' | 'failed'
 
 export const STATUS_EMOJI = {
   [SessionStatus.Active]: '🔴',
@@ -109,34 +114,24 @@ export function resolveProviderSession(env: NodeJS.ProcessEnv): ProviderSession 
   throw new Error('neither CODEX_THREAD_ID nor CLAUDE_CODE_SESSION_ID is set')
 }
 
-export function findClaudeTranscript(sessionId: string, cwd: string): string | undefined {
-  const projectsRoot = join(claudeConfigDir(), 'projects')
-  if (!existsSync(projectsRoot)) return undefined
-
-  const direct = join(projectsRoot, cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${sessionId}.jsonl`)
-  if (existsSync(direct)) return direct
-
-  for (const project of readdirSync(projectsRoot)) {
-    const candidate = join(projectsRoot, project, `${sessionId}.jsonl`)
-    if (existsSync(candidate)) return candidate
-  }
-  return undefined
+export function claudeTranscriptPath(sessionId: string, cwd: string): string {
+  return join(claudeConfigDir(), 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${sessionId}.jsonl`)
 }
 
-export function readClaudeTitle(transcriptPath: string): string | undefined {
-  if (!existsSync(transcriptPath)) return undefined
-  let title: string | undefined
-  for (const record of readJsonLines(transcriptPath)) {
-    if (record.type === 'custom-title' && typeof record.customTitle === 'string') {
-      title = record.customTitle
-    }
-  }
-  return title
+export function providerTarget(session: ProviderSession, cwd: string, transcriptPath?: string): ProviderTarget {
+  if (session.kind === 'codex') return { id: session.id, kind: 'codex' }
+  if (transcriptPath !== undefined && transcriptPath.length > 0) return { id: session.id, kind: 'claude', transcriptPath }
+  return { id: session.id, kind: 'claude', transcriptPath: findClaudeTranscript(session.id, cwd) ?? claudeTranscriptPath(session.id, cwd) }
 }
 
-export function appendClaudeTitle(transcriptPath: string, sessionId: string, title: string): void {
-  const line = `${JSON.stringify({ type: 'custom-title', sessionId, customTitle: title })}\n`
-  const file = openSync(transcriptPath, 'a')
+export function readProviderTitle(target: ProviderTarget): string | undefined {
+  return target.kind === 'codex' ? readCodexTitle(target.id) : readClaudeTitle(target.transcriptPath)
+}
+
+export async function writeProviderTitle(target: ProviderTarget, title: string): Promise<void> {
+  if (target.kind === 'codex') return renameCodexThread(target.id, title)
+  const line = `${JSON.stringify({ type: 'custom-title', sessionId: target.id, customTitle: title })}\n`
+  const file = openSync(target.transcriptPath, 'a')
   try {
     writeSync(file, line)
   } finally {
@@ -144,7 +139,28 @@ export function appendClaudeTitle(transcriptPath: string, sessionId: string, tit
   }
 }
 
-export function readCodexTitle(threadId: string): string | undefined {
+function findClaudeTranscript(sessionId: string, cwd: string): string | undefined {
+  const direct = claudeTranscriptPath(sessionId, cwd)
+  if (existsSync(direct)) return direct
+  const projectsRoot = join(claudeConfigDir(), 'projects')
+  if (!existsSync(projectsRoot)) return undefined
+  for (const project of readdirSync(projectsRoot)) {
+    const candidate = join(projectsRoot, project, `${sessionId}.jsonl`)
+    if (existsSync(candidate)) return candidate
+  }
+  return undefined
+}
+
+function readClaudeTitle(transcriptPath: string): string | undefined {
+  if (!existsSync(transcriptPath)) return undefined
+  let title: string | undefined
+  for (const record of readJsonLines(transcriptPath)) {
+    if (record.type === 'custom-title' && typeof record.customTitle === 'string') title = record.customTitle
+  }
+  return title
+}
+
+function readCodexTitle(threadId: string): string | undefined {
   const index = join(codexHome(), 'session_index.jsonl')
   if (!existsSync(index)) return undefined
   let title: string | undefined
@@ -156,22 +172,14 @@ export function readCodexTitle(threadId: string): string | undefined {
   return title
 }
 
-export function readProviderTitle(provider: ProviderSession, transcriptPath?: string): string | undefined {
-  if (provider.kind === 'codex') return readCodexTitle(provider.id)
-  return transcriptPath === undefined ? undefined : readClaudeTitle(transcriptPath)
-}
-
-export function renameCodexThread(threadId: string, name: string): Promise<void> {
+function renameCodexThread(threadId: string, name: string): Promise<void> {
   const child = spawn('codex', ['app-server', '--stdio'], { stdio: ['pipe', 'pipe', 'pipe'] })
   const lines = createInterface({ input: child.stdout })
   let stderr = ''
 
   return new Promise((resolve, reject) => {
     let settled = false
-    const timeout = setTimeout(
-      () => fail('Codex App Server timed out during thread/name/set'),
-      CODEX_RENAME_TIMEOUT_MS,
-    )
+    const timeout = setTimeout(() => fail('Codex App Server timed out during thread/name/set'), CODEX_RENAME_TIMEOUT_MS)
 
     function fail(message: string): void {
       if (settled) return
@@ -195,16 +203,11 @@ export function renameCodexThread(threadId: string, name: string): Promise<void>
     child.once('error', (error) => fail(`Codex App Server failed: ${error.message}`))
     child.once('exit', (code) => {
       const detail = stderr.trim()
-      fail(
-        `Codex App Server exited with ${code ?? 'unknown status'} before thread/name/set completed${detail.length === 0 ? '' : `: ${detail}`}`,
-      )
+      fail(`Codex App Server exited with ${code ?? 'unknown status'} before thread/name/set completed${detail.length === 0 ? '' : `: ${detail}`}`)
     })
     lines.on('line', (line) => {
       const response = parseRecord(line)
-      if (response === undefined) {
-        fail(`Codex App Server returned invalid JSON: ${JSON.stringify(line)}`)
-        return
-      }
+      if (response === undefined) return fail(`Codex App Server returned invalid JSON: ${JSON.stringify(line)}`)
       if (response.id === 1) {
         if ('error' in response) return fail(`Codex App Server initialize failed: ${formatError(response.error)}`)
         if (!('result' in response)) return fail('Codex App Server returned an invalid initialize response')
@@ -221,59 +224,58 @@ export function renameCodexThread(threadId: string, name: string): Promise<void>
       `${JSON.stringify({
         id: 1,
         method: 'initialize',
-        params: {
-          capabilities: { experimentalApi: true },
-          clientInfo: { name: 'rename-session', version: '0.1.0' },
-        },
+        params: { capabilities: { experimentalApi: true }, clientInfo: { name: 'rename-session', version: '0.1.0' } },
       })}\n`,
     )
   })
 }
 
-export function findPaseoAgent(providerId: string): PaseoAgent | undefined {
-  const agentsRoot = join(paseoHome(), 'agents')
+export function resolvePaseoAgent(providerId: string, env: NodeJS.ProcessEnv = process.env): PaseoAgent | undefined {
+  const agentsRoot = join(paseoHome(env), 'agents')
   if (!existsSync(agentsRoot)) return undefined
-
-  const matches = walkJsonFiles(agentsRoot)
-    .map((path) => readPaseoAgentFile(path))
-    .filter((agent): agent is PaseoAgent & { providerId?: string } => agent?.providerId === providerId)
-  if (matches.length !== 1) return undefined
-  const [match] = matches
-  if (match === undefined) return undefined
-  const { providerId: _, ...agent } = match
-  return agent
+  const agents = walkJsonFiles(agentsRoot)
+    .map(readPaseoAgentFile)
+    .filter((agent): agent is PaseoAgent => agent !== undefined)
+  const hinted = agents.find((agent) => agent.id === nonEmpty(env.PASEO_AGENT_ID))
+  if (hinted !== undefined && (hinted.providerId === undefined || hinted.providerId === providerId)) return hinted
+  const matches = agents.filter((agent) => agent.providerId === providerId)
+  return matches.length === 1 ? matches[0] : undefined
 }
 
-export function readPaseoAgentById(agentId: string): PaseoAgent | undefined {
+export function readPaseoAgent(agentId: string): PaseoAgent | undefined {
   const agentsRoot = join(paseoHome(), 'agents')
   if (!existsSync(agentsRoot)) return undefined
-  for (const path of walkJsonFiles(agentsRoot)) {
-    const agent = readPaseoAgentFile(path)
-    if (agent?.id !== agentId) continue
-    const { providerId: _, ...found } = agent
-    return found
-  }
-  return undefined
+  return walkJsonFiles(agentsRoot)
+    .map(readPaseoAgentFile)
+    .find((agent) => agent?.id === agentId)
 }
 
-export function readWorkspaceTitle(workspaceId: string): string | null | undefined {
-  const path = join(paseoHome(), 'projects', 'workspaces.json')
-  if (!existsSync(path)) return undefined
-  try {
-    const value: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (!Array.isArray(value)) return undefined
-    const workspace = value.find((candidate) => isRecord(candidate) && candidate.workspaceId === workspaceId)
-    if (!isRecord(workspace)) return undefined
-    const title = workspace.title
-    if (title === null || title === '') return null
-    return typeof title === 'string' ? title : undefined
-  } catch {
-    return undefined
-  }
+export function readWorkspaceTitle(workspaceId: string): string | undefined {
+  const projects = join(paseoHome(), 'projects')
+  const current = join(projects, 'workspaces.v2.json')
+  const records = readJsonArray(existsSync(current) ? current : join(projects, 'workspaces.json'))
+  const workspace = records?.find((candidate) => isRecord(candidate) && candidate.workspaceId === workspaceId)
+  if (!isRecord(workspace) || (workspace.archivedAt !== undefined && workspace.archivedAt !== null)) return undefined
+  return typeof workspace.title === 'string' ? workspace.title.trim() : ''
+}
+
+export function applyPaseoTitle(
+  current: string,
+  desired: string,
+  replaceable: (title: string) => boolean,
+  write: () => boolean,
+): TitleOutcome {
+  if (current === desired) return 'unchanged'
+  if (current.trim().length > 0 && !replaceable(current)) return 'kept-manual'
+  return write() ? 'renamed' : 'failed'
 }
 
 export function runPaseo(args: string[]): boolean {
-  return Bun.spawnSync(['paseo', ...args], { stdout: 'ignore', stderr: 'ignore' }).success
+  try {
+    return Bun.spawnSync(['paseo', ...args], { stdout: 'ignore', stderr: 'ignore' }).success
+  } catch {
+    return false
+  }
 }
 
 export function readJsonLines(path: string): Record<string, unknown>[] {
@@ -294,20 +296,36 @@ export function readString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
-function readPaseoAgentFile(path: string): (PaseoAgent & { providerId?: string }) | undefined {
+export function nonEmpty(value: string | undefined): string | undefined {
+  return value === undefined || value.length === 0 ? undefined : value
+}
+
+function readPaseoAgentFile(path: string): PaseoAgent | undefined {
   try {
     const value: unknown = JSON.parse(readFileSync(path, 'utf8'))
     if (!isRecord(value)) return undefined
-
     const persistence = isRecord(value.persistence) ? value.persistence : undefined
     const runtimeInfo = isRecord(value.runtimeInfo) ? value.runtimeInfo : undefined
-    const providerId = readString(persistence?.nativeHandle) ?? readString(runtimeInfo?.sessionId)
     const id = readString(value.id)
     const workspaceId = readString(value.workspaceId)
     if (id === undefined || workspaceId === undefined) return undefined
     const labels = isRecord(value.labels) ? value.labels : {}
-    const child = value.internal === true || PASEO_PARENT_LABEL in labels
-    return { child, id, providerId, title: readString(value.title), workspaceId }
+    return {
+      child: value.internal === true || PASEO_PARENT_LABEL in labels,
+      id,
+      providerId: readString(persistence?.nativeHandle) ?? readString(runtimeInfo?.sessionId),
+      title: readString(value.title) ?? '',
+      workspaceId,
+    }
+  } catch {
+    return undefined
+  }
+}
+
+function readJsonArray(path: string): unknown[] | undefined {
+  try {
+    const value: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    return Array.isArray(value) ? value : undefined
   } catch {
     return undefined
   }
@@ -335,8 +353,4 @@ function parseRecord(line: string): Record<string, unknown> | undefined {
 function formatError(value: unknown): string {
   if (isRecord(value) && typeof value.message === 'string') return value.message
   return JSON.stringify(value)
-}
-
-function nonEmpty(value: string | undefined): string | undefined {
-  return value === undefined || value.length === 0 ? undefined : value
 }
