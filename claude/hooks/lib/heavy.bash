@@ -108,6 +108,7 @@ BEGIN {
 
 heavy_add_word() {
   local text="${HEAVY_CMD:$1:${#2}}"
+  x+=("$text")
   text="${text//\'/}"
   text="${text//\"/}"
   text="${text//\\/}"
@@ -122,6 +123,7 @@ heavy_tokenize() {
   w=()
   o=()
   r=()
+  x=()
   while [[ "$rest" =~ ^([[:space:]]*)([^[:space:]]+)(.*)$ ]]; do
     pos=$((pos + ${#BASH_REMATCH[1]}))
     raw+=("${BASH_REMATCH[2]}")
@@ -156,6 +158,18 @@ heavy_has_arg() {
   local from=$1 i flag
   shift
   for ((i = from; i < ${#w[@]}; i++)); do
+    for flag in "$@"; do
+      [[ "${w[i]}" == "$flag" ]] && return 0
+    done
+  done
+  return 1
+}
+
+heavy_has_flag() {
+  local from=$1 i flag
+  shift
+  for ((i = from; i < ${#w[@]}; i++)); do
+    [[ "${w[i]}" != -- ]] || return 1
     for flag in "$@"; do
       [[ "${w[i]}" == "$flag" ]] && return 0
     done
@@ -218,6 +232,34 @@ heavy_pytest_targeted() {
   return 1
 }
 
+heavy_bun_test() {
+  local i doubt=0
+  heavy_has_flag "$1" --watch --help -h --version && return 0
+  for ((i = $1; i < ${#w[@]}; i++)); do
+    case "${w[i]}" in
+      -t | -t* | --test-name-pattern | --test-name-pattern=*)
+        class=checks
+        return 0
+        ;;
+      --timeout | --rerun-each | --retry | --preload | -r | --require | --import | --coverage-reporter | --coverage-dir | --reporter | --reporter-outfile | --seed | --max-concurrency | --path-ignore-patterns | --cwd | --config | -c | --env-file | --tsconfig-override | --conditions | --define | -d | --loader | -l | --main-fields | --jsx-factory | --jsx-fragment | --jsx-import-source | --jsx-runtime)
+        i=$((i + 1))
+        doubt=0
+        ;;
+      --bail) doubt=1 ;;
+      --only | --todo | --update-snapshots | -u | --coverage | --concurrent | --randomize | --pass-with-no-tests | --only-failures | --dots | --silent | --smol | --no-install | --*=*) doubt=0 ;;
+      -*) doubt=1 ;;
+      *)
+        if ((doubt == 0)) || heavy_selector "${r[i]}" 1; then
+          class=checks
+          return 0
+        fi
+        doubt=0
+        ;;
+    esac
+  done
+  class=full
+}
+
 heavy_tool_class() {
   local k=$1 tool="${w[$1]##*/}"
   [[ "$tool" == @* ]] || tool="${tool%%@*}"
@@ -272,14 +314,121 @@ heavy_script_or_tool() {
   [[ -n "$class" ]] || heavy_tool_class "$1"
 }
 
-heavy_skip_flags() {
+heavy_docker_run() {
+  local i=$1 a c j long short det=0
+  if [[ $2 == compose ]]; then
+    long=' --cap-add --cap-drop --entrypoint --env --env-from-file --label --name --publish --pull --user --volume --workdir '
+    short=elpuvw
+  else
+    long=' --add-host --annotation --attach --blkio-weight --blkio-weight-device --cap-add --cap-drop --cgroup-parent --cgroupns --cidfile --cpu-count --cpu-percent --cpu-period --cpu-quota --cpu-rt-period --cpu-rt-runtime --cpu-shares --cpus --cpuset-cpus --cpuset-mems --detach-keys --device --device-cgroup-rule --device-read-bps --device-read-iops --device-write-bps --device-write-iops --dns --dns-opt --dns-option --dns-search --domainname --entrypoint --env --env-file --expose --gpus --group-add --health-cmd --health-interval --health-retries --health-start-interval --health-start-period --health-timeout --hostname --ip --ip6 --ipc --isolation --kernel-memory --label --label-file --link --link-local-ip --log-driver --log-opt --mac-address --memory --memory-reservation --memory-swap --memory-swappiness --mount --name --network --net --network-alias --net-alias --oom-score-adj --pid --pids-limit --platform --publish --pull --restart --runtime --security-opt --shm-size --stop-signal --stop-timeout --storage-opt --sysctl --tmpfs --ulimit --user --userns --uts --volume --volume-driver --volumes-from --workdir '
+    short=acehlmpuvw
+  fi
+  for ((; i < ${#w[@]}; i++)); do
+    a="${w[i]}"
+    case "$a" in
+      --help) return 0 ;;
+      --detach) det=1 ;;
+      --detach=*)
+        case "${a#--detach=}" in
+          1 | t | T | true | True | TRUE) det=1 ;;
+          *) det=0 ;;
+        esac
+        ;;
+      --) break ;;
+      --*=*) ;;
+      --*) [[ "$long" == *" $a "* ]] && i=$((i + 1)) ;;
+      -?*)
+        for ((j = 1; j < ${#a}; j++)); do
+          c="${a:j:1}"
+          [[ "$c" == = ]] && break
+          if [[ "$c" == d ]]; then
+            if [[ "${a:j+1:1}" != = ]]; then
+              det=1
+              continue
+            fi
+            case "${a:j+2}" in
+              1 | t | T | true | True | TRUE) det=1 ;;
+              *) det=0 ;;
+            esac
+            break
+          fi
+          if [[ "$short" == *"$c"* ]]; then
+            ((j + 1 < ${#a})) || i=$((i + 1))
+            break
+          fi
+        done
+        ;;
+      *) break ;;
+    esac
+  done
+  ((det == 0 && i < ${#w[@]})) && class=full
+  return 0
+}
+
+heavy_compose_class() {
   local k=$1
+  k=$(heavy_skip_flags "$k" -f --file -p --project-name --profile --env-file --project-directory --ansi --progress --parallel)
+  case "${w[k]:-}" in
+    run) heavy_docker_run $((k + 1)) compose ;;
+    build) heavy_has_flag $((k + 1)) --help -h || class=full ;;
+  esac
+  return 0
+}
+
+heavy_docker_class() {
+  local k=$1
+  k=$(heavy_skip_flags "$k" --config -c --context -H --host -l --log-level --tlscacert --tlscert --tlskey)
+  case "${w[k]:-}" in
+    run) heavy_docker_run $((k + 1)) docker ;;
+    container) [[ "${w[k + 1]:-}" == run ]] && heavy_docker_run $((k + 2)) docker ;;
+    build) heavy_has_flag $((k + 1)) --help -h || class=full ;;
+    image | builder | buildx) [[ "${w[k + 1]:-}" == build ]] && ! heavy_has_flag $((k + 2)) --help -h && class=full ;;
+    compose) heavy_compose_class $((k + 1)) ;;
+  esac
+  return 0
+}
+
+heavy_build_class() {
+  local k=$1 tool="${w[$1]##*/}"
+  k=$((k + 1))
+  case "$tool" in
+    nix)
+      k=$(heavy_skip_flags "$k" --extra-experimental-features --experimental-features --option:2 --log-format --store --max-jobs -j --cores --arg:2 --argstr:2 --override-input:2 --override-flake:2 -I --include --builders)
+      case "${w[k]:-}" in
+        build) heavy_has_flag $((k + 1)) --help --dry-run || class=full ;;
+        flake) [[ "${w[k + 1]:-}" == check ]] && ! heavy_has_flag $((k + 2)) --help --no-build && class=full ;;
+      esac
+      ;;
+    nix-build) heavy_has_flag "$k" --help --version --dry-run || class=full ;;
+    darwin-rebuild)
+      k=$(heavy_skip_flags "$k" --max-jobs -j --cores -I --arg:2 --argstr:2 --option:2 --flake --update-input --override-input:2 --switch-generation -G --profile-name -p --substituters --log-format)
+      case "${w[k]:-}" in
+        build | switch | check) heavy_has_flag $((k + 1)) --help -h || class=full ;;
+      esac
+      ;;
+    cargo)
+      [[ "${w[k]:-}" == +* ]] && k=$((k + 1))
+      k=$(heavy_skip_flags "$k" -C --config -Z --color --explain --manifest-path)
+      case "${w[k]:-}" in
+        build | b | test | t | check | c | clippy) heavy_has_flag $((k + 1)) --help -h --version -V || class=full ;;
+      esac
+      ;;
+    docker) heavy_docker_class "$k" ;;
+    docker-compose) heavy_compose_class "$k" ;;
+  esac
+  return 0
+}
+
+heavy_skip_flags() {
+  local k=$1 flag valued n
   shift
   while ((k < ${#w[@]})) && [[ "${w[k]}" == -* ]]; do
-    local flag="${w[k]}" valued
+    flag="${w[k]}"
     k=$((k + 1))
     for valued in "$@"; do
-      [[ "$flag" == "$valued" ]] && k=$((k + 1)) && break
+      n=1
+      [[ "$valued" == *:[0-9] ]] && n=${valued##*:} && valued=${valued%:*}
+      [[ "$flag" == "$valued" ]] && k=$((k + n)) && break
     done
   done
   echo "$k"
@@ -305,7 +454,8 @@ heavy_resolve() {
           k=$(heavy_skip_flags $((k + 1)) -p --package)
           ((k < ${#w[@]})) && heavy_tool_class "$k"
           ;;
-        "" | test | build | install | i | add | a | remove | rm | create | c | upgrade | pm | link | unlink | init | repl | exec | publish | outdated | update | audit | info | patch | why | -*) ;;
+        test) heavy_bun_test $((k + 1)) ;;
+        "" | build | install | i | add | a | remove | rm | create | c | upgrade | pm | link | unlink | init | repl | exec | publish | outdated | update | audit | info | patch | why | -*) ;;
         *) heavy_script_or_tool "$k" ;;
       esac
       ;;
@@ -370,6 +520,7 @@ heavy_resolve() {
     python | python3 | python3.*)
       [[ "${w[k + 1]:-}" == -m && "${w[k + 2]:-}" == pytest ]] && heavy_tool_class $((k + 2))
       ;;
+    nix | nix-build | darwin-rebuild | cargo | docker | docker-compose) heavy_build_class "$k" ;;
     *) heavy_tool_class "$k" ;;
   esac
   return 0
@@ -377,13 +528,18 @@ heavy_resolve() {
 
 heavy_rewrite() {
   HEAVY_CMD="$1"
-  local heavy="$2" dir="$3" line seg_off k ins slots at pool i hq dq
+  local heavy="$2" dir="$3" line seg_off k ins slots at pool i hq dq sudo_re='(^|[[:space:]/;&|(])sudo([[:space:];&|)]|$)'
   local -a inserts=()
   [[ "$HEAVY_CMD" != *HEAVY_HELD* ]] || return 1
   heavy_scan "$HEAVY_CMD" || return 1
   while IFS= read -r line; do
     seg_off="${line%%:*}"
     heavy_tokenize "$seg_off" "${line#*:}"
+    if [[ -n "${HEAVY_NO_SUDO:-}" ]]; then
+      for ((i = 0; i < ${#r[@]}; i++)); do
+        [[ "${r[i]}" =~ $sudo_re ]] && return 1
+      done
+    fi
     ((${#w[@]} > 0)) || continue
     k=0
     ins=-1
@@ -394,6 +550,10 @@ heavy_rewrite() {
         timeout | gtimeout)
           ((ins >= 0)) || ins=$k
           k=$(heavy_skip_flags $((k + 1)) -s -k --signal --kill-after)
+          ;;
+        sudo | */sudo)
+          ((ins >= 0)) || ins=$k
+          k=$(($(heavy_skip_flags $((k + 1)) -u -g -h -p -C -D -r -t -T -U --user --group --host --prompt --close-from --chdir --role --type --command-timeout --other-user) - 1))
           ;;
         *) break ;;
       esac
@@ -433,8 +593,7 @@ heavy_dir_ready() {
   [[ "$d" == /* && "$d" != */ && "$d" != *//* && "$d" != */./* && "$d" != */../* && -n "$p" ]] || return 1
   [[ -d "$p" && ! -L "$p" && -O "$p" ]] || return 1
   heavy_mode "$p" && (((8#$HEAVY_MODE & 8#022) == 0)) || return 1
-  if [[ ! -e "$d" && ! -L "$d" ]]; then
-    mkdir -m 700 "$d" 2>/dev/null || return 1
+  if [[ ! -e "$d" && ! -L "$d" ]] && mkdir -m 700 "$d" 2>/dev/null; then
     [[ -d "$d" && ! -L "$d" && -O "$d" ]]
     return
   fi

@@ -54,7 +54,9 @@ while [[ "$rest" == *' && eval '* ]]; do
 done
 [[ -n "$word" ]] || exec "$shell" -c "$s"
 
-[[ "$word" =~ (test|tsc|tsgo|lint|vite|storybook|hk|build|check|type) ]] || exec "$shell" -c "$s"
+# shellcheck source=lib/heavy-prefilter.bash
+. "${BASH_SOURCE[0]%/*}/lib/heavy-prefilter.bash" 2>/dev/null || exec "$shell" -c "$s"
+heavy_prefilter "$word" || exec "$shell" -c "$s"
 
 heavy=$(command -v heavy 2>/dev/null)
 [[ "$heavy" == /* && -x "$heavy" ]] || exec "$shell" -c "$s"

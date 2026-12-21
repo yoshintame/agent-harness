@@ -90,3 +90,19 @@ test('the shell prefix wrapper target and its library exist in the repo layout a
     expect({ file, code: result.exitCode, err: result.stderr.toString() }).toEqual({ file, code: 0, err: '' })
   }
 })
+
+test('Codex shells share the heavy queue settings of Claude Code', () => {
+  const { env } = JSON.parse(readFileSync(join(root, 'claude/settings.json'), 'utf8')) as { env: Record<string, string> }
+  const config = Bun.TOML.parse(readFileSync(join(root, 'codex/config.toml'), 'utf8')) as {
+    shell_environment_policy: { set: Record<string, string> }
+  }
+  const names = ['HEAVY_DIR', 'HEAVY_LOG', 'HEAVY_TIMEOUT', 'HEAVY_ON_TIMEOUT']
+  const pick = (vars: Record<string, string>) => Object.fromEntries(names.map((name) => [name, vars[name]]))
+  expect(pick(env)).toEqual({
+    HEAVY_DIR: expect.any(String),
+    HEAVY_LOG: expect.any(String),
+    HEAVY_TIMEOUT: '1800',
+    HEAVY_ON_TIMEOUT: 'fail',
+  })
+  expect(pick(config.shell_environment_policy.set)).toEqual(pick(env))
+})
