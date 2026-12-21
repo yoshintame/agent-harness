@@ -682,3 +682,12 @@ test('a missing paseo binary still finishes the job and removes the prompt', asy
   expect(claudeTitles()).toEqual(['🔴 fix-login-redirect'])
   expect(existsSync(join(jobDir('claude', 'sess-1'), 'job.json'))).toBe(false)
 })
+
+test('planName keeps its three-argument form for callers without a session', async () => {
+  const { planName } = await import('../.apm/skills/rename-session/scripts/session-namer')
+  const open = writeHandoff('open-three-args.md', ['successor_name: "🔴 test-task #2"', 'workspace_title: "test-task"'])
+  const taken = writeHandoff('taken-three-args.md', ['successor_name: "🔴 test-task #2"', 'consumed_by: [claude:someone]'])
+
+  expect(planName(`/handoff-pickup ${open}`, undefined, undefined)).toEqual({ kind: 'handoff', name: '🔴 test-task #2', workspaceTitle: 'test-task' })
+  expect(planName(`/handoff-pickup ${taken}`, undefined, undefined)).toBeUndefined()
+})

@@ -150,7 +150,7 @@ export function planName(
   prompt: string,
   agentTitle: string | undefined,
   promptTitle: string | undefined,
-  sessionRef: string,
+  sessionRef = '',
 ): Plan | undefined {
   const pickup = PICKUP_REGEX.exec(prompt.trimStart().split('\n')[0] ?? '')
   if (pickup !== null) {
