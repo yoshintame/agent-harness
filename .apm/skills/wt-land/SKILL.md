@@ -10,12 +10,17 @@ Run this only when the user explicitly asked to merge or land a branch — never
 - **No argument (default)** → land, then remove the branch's worktree and delete the now-merged branch.
 - **`keep`** (`/wt-land keep`) → land only; leave the worktree and branch in place. This is the old behaviour.
 
-## Squash fixups before landing
+## Land the branch as reviewed
 
-- Fold every fixup into the commit it fixes: one-line tweaks, review follow-ups, intermediate attempts that amend or replace code an earlier commit of the same branch introduced. Each remaining commit is one self-contained change. Rewriting pushed commits needs a force-push: get the user's approval first.
-- This is not the squash or rebase Land forbids: never collapse the whole branch into one commit, and keep the branch on its own base.
-- Rebuild in the branch's worktree: `git switch --detach <base>`, per group `git cherry-pick -n <sha>…` and one `git commit`, then `git branch -f <branch> HEAD && git switch <branch>`. The final tree must equal the old tip's. A group that is a contiguous run of old commits must also match its last commit (`HEAD^{tree}` = `<last-sha>^{tree}`); a fixup folded across an unrelated commit breaks that match by design, so check those groups only by the final tree.
-- Already landed: `git reset --keep <merge>^1` in the primary, rebuild, land again; if the default branch is pushed, that is a force-push too and needs approval.
+- Keep every commit, fixups and review follow-ups included. No squash, autosquash, rebase, reorder, amend or reword for presentation, before or after landing.
+- Confirm the target: the branch tip must equal the reviewed SHA you reported or the SHA the user named, and its worktree must be clean:
+
+  ```
+  git -C <primary> rev-parse --verify '<branch>^{commit}'
+  git -C <worktree> --no-optional-locks status --porcelain
+  ```
+
+  Another SHA or uncommitted work: stop and ask.
 
 ## Check the default branch before landing
 
@@ -28,6 +33,7 @@ git -C <primary> log --format='%h %an %ad %s' --date=short @{u}..<default>
 
 - Empty and the default branch is behind its upstream: `git -C <primary> merge --ff-only @{u}` first, so the land sits on the current remote tip.
 - Non-empty: these commits are not from the branch you are landing. List them to the user and ask whether they ship with this land, wait in a separate branch, or get dropped. Land only after the answer.
+- No upstream (`git -C <primary> rev-parse --abbrev-ref '<default>@{u}'` fails, as in a repo without a remote): skip the fetch and this check.
 
 ## Land
 
@@ -36,7 +42,7 @@ git -C <primary> log --format='%h %an %ad %s' --date=short @{u}..<default>
 - Use `wt land`, not `wt merge`: worktrunk's `wt merge` default is squash + rebase + ff, which flattens the branch into the default branch.
 - Resolve conflicts **in the primary worktree, inside that merge**. Run the project's typecheck + tests on the merged tree, then commit. If it doesn't build: `git merge --abort` — the default branch never lands broken.
 - Do NOT pre-merge the default branch into the feature branch first, and don't reach for `git rerere` or a temp worktree. Those only look necessary when the default branch isn't parked in the primary — fix the layout (below) instead.
-- Don't `git push` — leave the push to the user.
+- Don't push, open or merge a PR, or tag: landing is local, publishing is a separate ask. If a push of the default branch deploys, recap the merge SHA and its `^{tree}` as the candidate for the user to confirm.
 
 ## Clean up after landing (default)
 
@@ -62,4 +68,4 @@ Git allows a branch in one worktree only, so the default branch exists in exactl
 
 Symptom: the default branch is checked out nowhere, or the primary sits on a feature branch — `wt switch <default>` refuses (`there's a worktree at the expected path …`), `git worktree list` confirms. While it's homeless, `wt land` and `git worktree add <tmp> <default>` both misfire — the trap that tempts the back-merge / temp-worktree workarounds.
 
-Fix: park the primary back on the default branch — commit or stash the stray work, move that branch into its own worktree, `git switch <default>` in the primary. Only then land. worktrunk resolves the default branch from `git config worktrunk.default-branch`.
+Fix: park the primary back on the default branch. Uncommitted work there is not yours to commit or stash: list it (`git -C <primary> --no-optional-locks status --porcelain`) and ask the user how to move it. Then move that branch into its own worktree and `git switch <default>` in the primary. Only then land. worktrunk resolves the default branch from `git config worktrunk.default-branch`.
