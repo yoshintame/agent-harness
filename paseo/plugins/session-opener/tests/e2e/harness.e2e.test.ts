@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 
 import { checkPreconditions, createLayout, DaemonProcesses, E2E_ENABLED, type PaseoLayout, type ProcessEntry, processTreeOf, removeLayout, sleep, startIsolatedPaseo, stillRunning } from './harness'
 import { type ResponsesStub, startResponsesStub } from './responses-stub'
 
 const HARNESS_TIMEOUT_MS = 120_000
 const SPAWN_WAIT_MS = 30_000
+const LINGERING_CHILD_MS = 1_500
+const LAUNCHER_WITH_LINGERING_CHILD = `
+my $pid = fork();
+if ($pid == 0) { setpgrp(0, 0); $SIG{TERM} = 'IGNORE'; select(undef, undef, undef, ${LINGERING_CHILD_MS / 1000}); exit 0 }
+sleep 60;
+`
 
 describe.skipIf(!E2E_ENABLED)('e2e harness: stopping the isolated daemons', () => {
   let stub: ResponsesStub | null = null
@@ -84,6 +92,53 @@ describe.skipIf(!E2E_ENABLED)('e2e harness: stopping the isolated daemons', () =
     },
     HARNESS_TIMEOUT_MS,
   )
+})
+
+describe.skipIf(!E2E_ENABLED)('e2e harness: stopping a daemon whose descendants outlive it', () => {
+  let leftover: ProcessEntry[] = []
+
+  afterEach(() => {
+    for (const { pid } of stillRunning(leftover)) process.kill(pid, 'SIGKILL')
+    leftover = []
+  })
+
+  test('stopping all daemons after a restart already stopped the old one returns only once the descendants of that daemon are gone, even though the daemon itself has exited', async () => {
+    const daemons = new DaemonProcesses()
+    const daemon = daemons.spawn(() => spawn('perl', ['-e', LAUNCHER_WITH_LINGERING_CHILD], { detached: true, stdio: 'ignore' }))
+    const tree = await spawnedTree({ daemons })
+    leftover = tree
+    const pid = daemon.pid ?? Number.NaN
+
+    const runningBeforeStop = daemons.pids()
+    const restartStop = daemons.stop(daemon)
+    await once(daemon, 'exit')
+    const runningWhenInterrupted = daemons.pids()
+    const childAliveWhenInterrupted = stillRunning(tree).length > 0
+    await daemons.stopAll()
+    const leftAfterStopAll = leftAfterStop(tree)
+    await restartStop
+
+    expect({ runningBeforeStop, runningWhenInterrupted, launched: daemons.launched(), childAliveWhenInterrupted, leftAfterStopAll }).toEqual({
+      runningBeforeStop: [pid],
+      runningWhenInterrupted: [],
+      launched: [pid],
+      childAliveWhenInterrupted: true,
+      leftAfterStopAll: [],
+    })
+  })
+
+  test('stopping one daemon twice stops it once and both callers wait for the same stop', async () => {
+    const daemons = new DaemonProcesses()
+    const daemon = daemons.spawn(() => spawn('perl', ['-e', LAUNCHER_WITH_LINGERING_CHILD], { detached: true, stdio: 'ignore' }))
+    const tree = await spawnedTree({ daemons })
+    leftover = tree
+
+    const first = daemons.stop(daemon)
+    const second = daemons.stop(daemon)
+    await second
+
+    expect({ same: first === second, left: leftAfterStop(tree) }).toEqual({ same: true, left: [] })
+  })
 })
 
 interface SpawnedTreeInput {

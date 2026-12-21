@@ -166,7 +166,7 @@ export async function paseoBranchRestoreOf({ repo, branch, git }: PaseoBranchRes
   if (await git.branchExists({ repo, branch })) return PaseoBranchRestore.Restorable
 
   const tracking = await git.remotesWithBranch({ repo, branch })
-  if (tracking.length === 1 || tracking.includes(PASEO_FETCH_REMOTE)) return PaseoBranchRestore.Restorable
+  if (tracking.length === 1) return PaseoBranchRestore.Restorable
   if (!(await git.remotesOf(repo)).includes(PASEO_FETCH_REMOTE)) return PaseoBranchRestore.Refused
 
   return match(await git.remoteBranchStateOf({ repo, remote: PASEO_FETCH_REMOTE, branch }))

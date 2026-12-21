@@ -7,6 +7,7 @@ const GIT_TIMEOUT_MS = 30_000
 const REMOTE_TIMEOUT_MS = 10_000
 const LS_REMOTE_NO_MATCH_EXIT_CODE = 2
 const PULL_REQUEST_REMOTE_PREFIX = 'paseo-pr-'
+const SSH_BATCH_MODE = '-oBatchMode=yes'
 
 export const nodeGit: GitPort = {
   worktreesOf: async (repo) => {
@@ -49,7 +50,8 @@ export interface RemoteBranchStateInput extends RemoteBranchRequest {
 
 export async function remoteBranchStateOf({ repo, remote, branch, timeoutMs }: RemoteBranchStateInput): Promise<RemoteBranchState> {
   const ref = `refs/heads/${branch}`
-  const listed = await runGit(['-C', repo, 'ls-remote', '--exit-code', '--heads', remote, ref], { timeoutMs }).catch((error: unknown) => (exitCodeOf(error) === LS_REMOTE_NO_MATCH_EXIT_CODE ? '' : null))
+  const sshCommand = await batchSshCommandOf(repo)
+  const listed = await runGit(['-C', repo, 'ls-remote', '--exit-code', '--heads', remote, ref], { timeoutMs, env: { GIT_SSH_COMMAND: sshCommand } }).catch((error: unknown) => (exitCodeOf(error) === LS_REMOTE_NO_MATCH_EXIT_CODE ? '' : null))
   if (listed === null) return RemoteBranchState.Unreachable
 
   return listed.split('\n').some((line) => line.split('\t')[1] === ref) ? RemoteBranchState.Present : RemoteBranchState.Absent
@@ -80,15 +82,37 @@ function valueOf(lines: string[], prefix: string): string | null {
   return lines.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? null
 }
 
-interface RunGitOptions {
-  timeoutMs?: number
+async function batchSshCommandOf(repo: string): Promise<string> {
+  return `${await selectedSshCommandOf(repo)} ${SSH_BATCH_MODE}`
 }
 
-function runGit(args: string[], { timeoutMs = GIT_TIMEOUT_MS }: RunGitOptions = {}): Promise<string> {
+async function selectedSshCommandOf(repo: string): Promise<string> {
+  const fromEnv = process.env.GIT_SSH_COMMAND
+  if (fromEnv) return fromEnv
+  const fromConfig = await runGit(['-C', repo, 'config', '--get', 'core.sshCommand']).then(
+    (value) => value.trim() || null,
+    () => null,
+  )
+  if (fromConfig !== null) return fromConfig
+  const program = process.env.GIT_SSH
+
+  return program ? shellQuoted(program) : 'ssh'
+}
+
+function shellQuoted(value: string): string {
+  return `'${value.replaceAll("'", `'\\''`)}'`
+}
+
+interface RunGitOptions {
+  timeoutMs?: number
+  env?: NodeJS.ProcessEnv
+}
+
+function runGit(args: string[], { timeoutMs = GIT_TIMEOUT_MS, env = {} }: RunGitOptions = {}): Promise<string> {
   const command = `git ${args.slice(2).join(' ')}`
 
   return new Promise((resolve, reject) => {
-    const child = execFile('git', args, { encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (error, stdout, stderr) => {
+    const child = execFile('git', args, { encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env } }, (error, stdout, stderr) => {
       clearTimeout(timer)
       if (error) reject(new Error(`${command} failed: ${stderr.trim() || error.message}`, { cause: error }))
       else resolve(stdout)

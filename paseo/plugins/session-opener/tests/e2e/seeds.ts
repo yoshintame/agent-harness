@@ -312,6 +312,7 @@ export async function seedArchivedPaseoWorktree({ paseo, tag, deleteBranch }: Ar
 
 export enum OriginBranch {
   Deleted = 'deleted',
+  DeletedButTrackedWithUpstream = 'deleted-but-tracked-with-upstream',
   Unreachable = 'unreachable',
 }
 
@@ -336,6 +337,13 @@ export async function seedArchivedPaseoWorktreeOfPushedBranch({ paseo, tag, orig
   git(paseo.layout.work, ['init', '-q', '--bare', bare])
   git(repo, ['remote', 'add', 'origin', bare])
   git(repo, ['push', '-q', 'origin', branch])
+  if (origin === OriginBranch.DeletedButTrackedWithUpstream) {
+    const upstream = join(paseo.layout.work, `${tag}-upstream.git`)
+    git(paseo.layout.work, ['init', '-q', '--bare', upstream])
+    git(repo, ['remote', 'add', 'upstream', upstream])
+    git(repo, ['push', '-q', 'upstream', branch])
+    git(repo, ['fetch', '-q', 'upstream'])
+  }
   const sessionId = newSessionId()
   writeClaudeSession(paseo.layout, { sessionId, cwd: worktree, title: `${tag} pushed paseo worktree` })
   const { agentId } = await importSession({ paseo, provider: Provider.Claude, sessionId, placement: { kind: PlacementChoiceKind.Workspace, workspaceId } })
@@ -343,6 +351,7 @@ export async function seedArchivedPaseoWorktreeOfPushedBranch({ paseo, tag, orig
   git(repo, ['branch', '-D', '-q', branch])
   match(origin)
     .with(OriginBranch.Deleted, () => git(repo, ['push', '-q', 'origin', '--delete', branch]))
+    .with(OriginBranch.DeletedButTrackedWithUpstream, () => git(bare, ['update-ref', '-d', `refs/heads/${branch}`]))
     .with(OriginBranch.Unreachable, () => {
       git(repo, ['update-ref', '-d', `refs/remotes/origin/${branch}`])
       rmSync(bare, { recursive: true, force: true })

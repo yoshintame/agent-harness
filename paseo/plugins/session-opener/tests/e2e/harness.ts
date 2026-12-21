@@ -12,7 +12,7 @@ import { localCredentialOf } from '../../server/daemon-import'
 
 export const E2E_ENABLED = process.env.SESSION_OPENER_E2E === '1'
 export const PLUGIN_ID = 'session-opener-e2e'
-const PASEO_VERSIONS = ['0.21.1', '0.21.5']
+const PASEO_VERSIONS = ['0.21.1', '0.21.5', '0.22.1']
 
 const PLUGIN_DIR = resolve(import.meta.dir, '../..')
 const RESERVED_PORTS = { first: 20_000, count: 12_000 }
@@ -71,8 +71,8 @@ export interface WebUi {
 }
 
 export class DaemonProcesses {
-  private readonly running = new Set<ChildProcess>()
-  private readonly spawned: number[] = []
+  private readonly spawned: ChildProcess[] = []
+  private readonly stops = new Map<ChildProcess, Promise<void>>()
   private stopping: Promise<void> | null = null
 
   get closed(): boolean {
@@ -80,28 +80,39 @@ export class DaemonProcesses {
   }
 
   pids(): number[] {
-    return [...this.running].flatMap(({ pid }) => (pid === undefined ? [] : [pid]))
+    return pidsOf(this.spawned.filter((daemon) => daemon.exitCode === null && daemon.signalCode === null))
   }
 
   launched(): number[] {
-    return [...this.spawned]
+    return pidsOf(this.spawned)
   }
 
   spawn(spawnDaemon: () => ChildProcess): ChildProcess {
     if (this.closed) throw new DaemonsStoppedError()
     const daemon = spawnDaemon()
-    if (daemon.pid !== undefined) this.spawned.push(daemon.pid)
-    this.running.add(daemon)
-    daemon.once('exit', () => this.running.delete(daemon))
+    this.spawned.push(daemon)
 
     return daemon
   }
 
+  stop(daemon: ChildProcess): Promise<void> {
+    const pending = this.stops.get(daemon)
+    if (pending !== undefined) return pending
+    const stopping = stopDaemon(daemon)
+    this.stops.set(daemon, stopping)
+
+    return stopping
+  }
+
   stopAll(): Promise<void> {
-    this.stopping ??= Promise.all([...this.running].map((daemon) => stopDaemon(daemon))).then(() => undefined)
+    this.stopping ??= Promise.all(this.spawned.map((daemon) => this.stop(daemon))).then(() => undefined)
 
     return this.stopping
   }
+}
+
+function pidsOf(processes: ChildProcess[]): number[] {
+  return processes.flatMap(({ pid }) => (pid === undefined ? [] : [pid]))
 }
 
 export class DaemonsStoppedError extends Error {
@@ -124,7 +135,7 @@ export async function startIsolatedPaseo({ layout = createLayout(), stubUrl, plu
   const { port } = launched
   let { daemon } = launched
   let client = await connectClient({ layout, port, daemons }).catch(async (error: unknown) => {
-    await stopDaemon(daemon)
+    await daemons.stop(daemon)
     throw error
   })
 
@@ -134,13 +145,13 @@ export async function startIsolatedPaseo({ layout = createLayout(), stubUrl, plu
     if (installed.status !== 'running') throw new Error(`plugin ${pluginId} did not start: ${JSON.stringify(installed)}`)
   } catch (error) {
     await client.close().catch(() => undefined)
-    await stopDaemon(daemon)
+    await daemons.stop(daemon)
     throw error
   }
 
   async function stop() {
     await client.close().catch(() => undefined)
-    await stopDaemon(daemon)
+    await daemons.stop(daemon)
   }
 
   return {
@@ -226,7 +237,7 @@ async function launchDaemon({ layout, port, stubUrl, webUi, daemons }: LaunchDae
   try {
     await Promise.race([exited, waitForPort({ port, deadline })])
   } catch (error) {
-    await stopDaemon(daemon)
+    await daemons.stop(daemon)
     throw error
   }
   exited.catch(() => undefined)
