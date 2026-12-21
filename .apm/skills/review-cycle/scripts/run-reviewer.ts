@@ -1,24 +1,23 @@
 #!/usr/bin/env bun
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import {
-  createPaseoApi,
-  type PaseoAgentHandle,
-  type PaseoAgentRunResult,
-  type PaseoApi,
-  type PaseoProviderSnapshotResult,
-} from '@getpaseo/client@0.21.1'
-import { DaemonClient } from '@getpaseo/client@0.21.1/internal/daemon-client'
+import type { PaseoAgentHandle, PaseoAgentRunResult, PaseoApi, PaseoProviderSnapshotResult } from '@getpaseo/client@0.21.1'
+import type { DaemonClient } from '@getpaseo/client@0.21.1/internal/daemon-client'
 import { match } from 'ts-pattern@5.9.0'
 
+import { AgentRole, textsOf } from './agent-role.ts'
+import { readBrief, readCaller, withPaseo } from './paseo-session.ts'
+import { type AgentPlacement, PlacementTimeUp, withPaseoWorkspace } from './paseo-workspace.ts'
 import { openReviewPool, parseMaxParallel, withReviewSlot } from './review-slot.ts'
-import { REVIEW_TIME_UP, type ReviewPlacement, ReviewTimeUp, withReviewWorkspace } from './review-workspace.ts'
 import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
 
 export { ExitCode, ReviewerExit }
+
+export const REVIEW_TIME_UP = textsOf(AgentRole.Reviewer).timeUp
+const CLIENT_NAME = 'run-reviewer'
 
 export enum Provider {
   Codex = 'codex',
@@ -32,9 +31,6 @@ export const PROVIDER_ORDER = [
   Provider.Claude,
 ] as const satisfies readonly Provider[]
 
-const PASEO_SDK_VERSION = '0.21.1'
-const DEFAULT_DAEMON_LISTEN = '127.0.0.1:6767'
-const CONNECT_TIMEOUT_MS = 5000
 const DEFAULT_TIMEOUT_MIN = 20
 const PROVIDER_READY_TIMEOUT_MS = 60_000
 const STATUS_PREFIX = 'СТАТУС:'
@@ -48,13 +44,7 @@ const ATTEMPT_REASON_MAX = 300
 const MODEL_WINDOW_PREFIX = 'weekly_model_'
 const DENIED_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 const PERMISSION_DENY_MESSAGE = 'read-only reviewer'
-const STDIN_BRIEF = '-'
-const PROTOCOL_REJECTED_REASON = 'Incompatible protocol version'
-const SEMVER =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/
 const EMPTY_MCP_CONFIG = JSON.stringify({ mcpServers: {} })
-const PIN_HINT =
-  'update the @getpaseo/client pin in agent-harness to the daemon version (the versioned imports in run-reviewer.ts and review-workspace.ts, PASEO_SDK_VERSION in run-reviewer.ts, the dependency in package.json, then bun install for bun.lock) and cut a release'
 
 const DEFAULT_MODELS = {
   [Provider.Codex]: { model: 'gpt-6.2-sol', thinking: 'high' },
@@ -146,6 +136,7 @@ type CliArgs =
       worktree: string
       brief: string
       title: string | null
+      projectId: string | null
       timeoutMin: number
       maxParallel: number
     }
@@ -169,11 +160,6 @@ export type ReviewResult = (
   | { kind: 'no-provider'; message: string }
 ) & { attempts: FailedAttempt[] }
 
-export type DaemonVersionCheck =
-  | { kind: 'ok' }
-  | { kind: 'warn'; message: string }
-  | { kind: 'setup-error'; message: string }
-
 if (import.meta.main) await main()
 
 async function main(): Promise<void> {
@@ -192,7 +178,7 @@ async function main(): Promise<void> {
 
 async function run(argv: string[]): Promise<ExitCode> {
   const args = parseCliArgs(argv)
-  if (args.dryRun) return withPaseo((session) => dryRun({ session, executor: args.executor, worktree: args.worktree ?? '' }))
+  if (args.dryRun) return withPaseo(CLIENT_NAME, (session) => dryRun({ session, executor: args.executor, worktree: args.worktree ?? '' }))
 
   const prompt = await readBrief(args.brief)
   const before = readCleanTree(args.worktree)
@@ -200,18 +186,19 @@ async function run(argv: string[]): Promise<ExitCode> {
   const slotInput = { dir: openReviewPool({ env: process.env, uid: userInfo().uid }), slots: args.maxParallel, timeoutMs }
 
   return withReviewSlot(slotInput, () =>
-    withPaseo(async (session) => {
+    withPaseo(CLIENT_NAME, async (session) => {
       const assess = await loadAssessor({ session, executor: args.executor, worktree: args.worktree })
       const deadline = Date.now() + timeoutMs
       const workspaceInput = {
         session,
         worktree: args.worktree,
-        ownWorkspaceId: process.env.PASEO_WORKSPACE_ID || null,
-        callerAgentId: process.env.PASEO_AGENT_ID || null,
+        projectId: args.projectId,
+        ...(await readCaller({ daemon: session.daemon, env: process.env })),
         lockDir: slotInput.dir,
         deadline,
+        role: AgentRole.Reviewer,
       }
-      const result = await withReviewWorkspace(workspaceInput, (placement) =>
+      const result = await withPaseoWorkspace(workspaceInput, (placement) =>
         reviewWithFallback({
           session,
           placement,
@@ -230,51 +217,6 @@ async function run(argv: string[]): Promise<ExitCode> {
       return reportResult({ result, executor: args.executor })
     }),
   )
-}
-
-async function withPaseo<T>(use: (session: { api: PaseoApi; daemon: DaemonClient }) => Promise<T>): Promise<T> {
-  const url = `ws://${process.env.PASEO_LISTEN || DEFAULT_DAEMON_LISTEN}/ws`
-  const protocolRejected = Promise.withResolvers<never>()
-  protocolRejected.promise.catch(() => undefined)
-  const rejectProtocol = () => protocolRejected.reject(new ReviewerExit(ExitCode.SetupError, formatProtocolRejected()))
-  const daemon = new DaemonClient({
-    url,
-    clientId: `run-reviewer-${process.pid}`,
-    clientType: 'cli',
-    trace: {
-      isEnabled: () => true,
-      beginSection: (name, args) => {
-        if (name === 'paseo.connection.rejected' && args?.reason === 'incompatible_protocol') rejectProtocol()
-      },
-      endSection: () => undefined,
-    },
-  })
-  const unsubscribe = daemon.subscribeConnectionStatus((state) => {
-    if (state.status === 'disconnected' && state.reason === PROTOCOL_REJECTED_REASON) rejectProtocol()
-  })
-  await Promise.race([daemon.connect(), protocolRejected.promise, rejectAfter(CONNECT_TIMEOUT_MS)]).catch(async (error: unknown) => {
-    unsubscribe()
-    await daemon.close().catch(() => undefined)
-    if (error instanceof ReviewerExit) throw error
-    throw new ReviewerExit(ExitCode.ReviewFailed, `Paseo daemon unreachable at ${url}: ${String(error)}`)
-  })
-  const api = createPaseoApi(daemon)
-
-  try {
-    assertDaemonVersion(daemon.getLastServerInfoMessage()?.version ?? null)
-
-    return await Promise.race([use({ api, daemon }), protocolRejected.promise])
-  } finally {
-    unsubscribe()
-    await api.dispose().catch(() => undefined)
-    await daemon.close().catch(() => undefined)
-  }
-}
-
-function rejectAfter(ms: number): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(`no response within ${ms} ms`)), ms).unref()
-  })
 }
 
 interface DryRunInput {
@@ -610,7 +552,7 @@ function formatLaunch({ provider, model, thinking }: ReviewerLaunch): string {
 
 interface ReviewWithFallbackInput {
   session: PaseoSession
-  placement: ReviewPlacement
+  placement: AgentPlacement
   assess: (launchFailures: Map<Provider, LaunchFailure>) => ProviderAssessment[]
   executor: Provider
   worktree: string
@@ -648,7 +590,7 @@ export async function reviewWithFallback({
 
     assertTreeUnchanged({ worktree, before })
     const attempt = await runReviewer({ session, placement, launch, title, prompt, deadline }).catch((error: unknown) => {
-      if (error instanceof ReviewTimeUp) return null
+      if (error instanceof PlacementTimeUp) return null
       throw error
     })
     if (attempt === null) return { kind: 'failed', message: REVIEW_TIME_UP, attempts }
@@ -671,7 +613,7 @@ export async function reviewWithFallback({
 
 interface RunReviewerInput {
   session: PaseoSession
-  placement: ReviewPlacement
+  placement: AgentPlacement
   launch: ReviewerLaunch
   title: string
   prompt: string
@@ -824,55 +766,6 @@ function writeReport(text: string): string {
   return path
 }
 
-function assertDaemonVersion(version: string | null): void {
-  const check = checkDaemonVersion({ daemon: version, sdk: PASEO_SDK_VERSION })
-  if (check.kind === 'setup-error') throw new ReviewerExit(ExitCode.SetupError, check.message)
-  if (check.kind === 'warn') process.stderr.write(`${check.message}\n`)
-}
-
-interface CheckDaemonVersionInput {
-  daemon: string | null
-  sdk: string
-}
-
-export function checkDaemonVersion({ daemon, sdk }: CheckDaemonVersionInput): DaemonVersionCheck {
-  const daemonParts = parseVersion(daemon)
-  const sdkParts = parseVersion(sdk)
-  if (daemon === null || daemonParts === null || sdkParts === null) {
-    return {
-      kind: 'setup-error',
-      message: `Paseo daemon version ${daemon ?? 'unknown'} not recognized (SDK ${sdk} in run-reviewer.ts): update Paseo or ${PIN_HINT}`,
-    }
-  }
-
-  const [daemonMajor, daemonMinor] = daemonParts
-  const [sdkMajor, sdkMinor] = sdkParts
-  if (daemonMajor !== sdkMajor) {
-    return { kind: 'setup-error', message: `Paseo daemon major version ${daemon} does not match SDK ${sdk} in run-reviewer.ts: ${PIN_HINT}` }
-  }
-  if (Bun.semver.order(daemon, sdk) < 0) {
-    return {
-      kind: 'setup-error',
-      message: `Paseo daemon ${daemon} is older than SDK ${sdk} in run-reviewer.ts: update Paseo to ${sdk} or newer`,
-    }
-  }
-  if (daemonMinor !== sdkMinor) {
-    return { kind: 'warn', message: `warning: Paseo daemon ${daemon} is newer than SDK ${sdk} in run-reviewer.ts, continuing; ${PIN_HINT}` }
-  }
-
-  return { kind: 'ok' }
-}
-
-function parseVersion(version: string | null): [number, number] | null {
-  const parts = version?.match(SEMVER)
-
-  return parts ? [Number(parts[1]), Number(parts[2])] : null
-}
-
-function formatProtocolRejected(): string {
-  return `Paseo daemon rejected the protocol of SDK ${PASEO_SDK_VERSION} in run-reviewer.ts (incompatible_protocol): ${PIN_HINT}`
-}
-
 function readCleanTree(worktree: string): TreeState {
   const state = readTree(worktree)
   if (state.status !== '') {
@@ -918,20 +811,6 @@ function git(args: string[]): string | null {
   return result.exitCode === 0 ? result.stdout.toString() : null
 }
 
-async function readBrief(path: string): Promise<string> {
-  if (path === STDIN_BRIEF) {
-    const text = await Bun.stdin.text()
-    if (text.trim() === '') throw new ReviewerExit(ExitCode.BadInput, 'brief on stdin is empty')
-
-    return text
-  }
-
-  const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
-  if (text.trim() === '') throw new ReviewerExit(ExitCode.BadInput, `brief file not found or empty: ${path}`)
-
-  return text
-}
-
 function parseCliArgs(argv: string[]): CliArgs {
   const { values } = (() => {
     try {
@@ -942,6 +821,7 @@ function parseCliArgs(argv: string[]): CliArgs {
           brief: { type: 'string' },
           executor: { type: 'string' },
           title: { type: 'string' },
+          project: { type: 'string' },
           'timeout-min': { type: 'string' },
           'dry-run': { type: 'boolean' },
         },
@@ -973,6 +853,7 @@ function parseCliArgs(argv: string[]): CliArgs {
     worktree,
     brief: values.brief,
     title: values.title ?? null,
+    projectId: values.project ?? null,
     timeoutMin,
     maxParallel: parseMaxParallel(process.env.REVIEW_MAX_PARALLEL),
   }
@@ -980,7 +861,7 @@ function parseCliArgs(argv: string[]): CliArgs {
 
 function getUsageText(): string {
   return [
-    'usage: run-reviewer.ts --worktree <abs> --brief <file|-> --executor <claude|codex|antigravity> [--title <s>] [--timeout-min <n>]',
+    'usage: run-reviewer.ts --worktree <abs> --brief <file|-> --executor <claude|codex|antigravity> [--title <s>] [--project <paseo-project-id>] [--timeout-min <n>]',
     '       run-reviewer.ts --dry-run --executor <provider> [--worktree <abs>]',
     'env: REVIEW_<PROVIDER>_MODEL, REVIEW_<PROVIDER>_THINKING (PROVIDER = CODEX | CLAUDE), REVIEW_MAX_PARALLEL (default 3)',
   ].join('\n')
