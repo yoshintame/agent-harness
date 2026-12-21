@@ -277,6 +277,23 @@ describeE2e('e2e: missing directory', ({ scenario }) => {
     })
   })
 
+  scenario('14k. an agent of an archived Paseo worktree whose branch was deleted locally and on origin, while stale tracking refs of origin and a second remote remain, is planned into an empty folder after asking origin, and Paseo is never asked to fetch it', async (paseo) => {
+    const { repo, worktree, workspaceId, agentId } = await seedArchivedPaseoWorktreeOfPushedBranch({ paseo, tag: 'sc14k', origin: OriginBranch.DeletedButTrackedWithUpstream })
+    const trackingRefs = git(repo, ['for-each-ref', '--format=%(refname)', 'refs/remotes/*/sc14k-feature']).split('\n')
+
+    const plan = await paseo.rpc(unarchivePlanRpc, { agentId })
+    const result = await paseo.rpc(unarchiveRpc, { agentId })
+
+    expect({ trackingRefs, plan, result, directory: directoryFactsOf(worktree), agent: await agentStateOf(paseo, agentId), workspace: await workspaceStateOf(paseo, workspaceId) }).toEqual({
+      trackingRefs: ['refs/remotes/origin/sc14k-feature', 'refs/remotes/upstream/sc14k-feature'],
+      plan: { agentId, directory: worktree, workspaceArchived: true, recovery: { kind: RecoveryKind.EmptyFolder } },
+      result: { agentId, unarchived: true, restoredWorkspace: true, recovered: RecoveryKind.EmptyFolder, paseoRestoreError: null },
+      directory: { exists: true, entries: [], branch: null },
+      agent: { archived: false, title: 'sc14k pushed paseo worktree', workspaceId, cwd: worktree },
+      workspace: WorkspaceState.Active,
+    })
+  })
+
   scenario('14j. when origin cannot be reached to check a branch missing locally, the plan says Paseo will only try to fetch it, and its refusal ends in an empty folder with the reason', async (paseo) => {
     const { worktree, workspaceId, agentId } = await seedArchivedPaseoWorktreeOfPushedBranch({ paseo, tag: 'sc14j', origin: OriginBranch.Unreachable })
 

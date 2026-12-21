@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { RemoteBranchState } from '../server/directory-recovery'
@@ -111,6 +111,42 @@ describe('nodeGit', () => {
       prefix: RemoteBranchState.Absent,
       unreachable: RemoteBranchState.Unreachable,
       unknownRemote: RemoteBranchState.Unreachable,
+    })
+  })
+
+  test('asks an SSH remote with ssh in batch mode, so ssh never waits for a host key or passphrase prompt, and keeps a custom ssh command', async () => {
+    const bin = join(scratch, 'fake-ssh-bin')
+    const log = join(scratch, 'fake-ssh.log')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'ssh'), `#!/bin/sh\necho "ssh $*" >> '${log}'\nexit 255\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'custom-ssh'), `#!/bin/sh\necho "custom-ssh $*" >> '${log}'\nexit 255\n`, { mode: 0o755 })
+    const asking = join(scratch, 'asking-ssh')
+    git(scratch, ['clone', '-q', repo, asking])
+    git(asking, ['remote', 'set-url', 'origin', 'ssh://git@example.invalid/repo.git'])
+    const saved = { PATH: process.env.PATH, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND, GIT_SSH: process.env.GIT_SSH }
+    const ask = async (sshCommand: string | undefined) => {
+      process.env.PATH = `${bin}:${saved.PATH ?? ''}`
+      delete process.env.GIT_SSH
+      if (sshCommand === undefined) delete process.env.GIT_SSH_COMMAND
+      else process.env.GIT_SSH_COMMAND = sshCommand
+      try {
+        return await nodeGit.remoteBranchStateOf({ repo: asking, remote: 'origin', branch: 'main' })
+      } finally {
+        for (const [key, value] of Object.entries(saved)) {
+          if (value === undefined) delete process.env[key]
+          else process.env[key] = value
+        }
+      }
+    }
+
+    const states = [await ask(undefined), await ask('custom-ssh -i key')]
+    const invocations = readFileSync(log, 'utf8').trim().split('\n')
+    const prefixes = [...new Set(invocations.map((line) => line.slice(0, line.indexOf(' -oBatchMode=yes '))))]
+
+    expect({ states, prefixes, everyInBatchMode: invocations.every((line) => line.includes(' -oBatchMode=yes ')) }).toEqual({
+      states: [RemoteBranchState.Unreachable, RemoteBranchState.Unreachable],
+      prefixes: ['ssh', 'custom-ssh -i key'],
+      everyInBatchMode: true,
     })
   })
 

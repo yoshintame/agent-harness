@@ -184,6 +184,13 @@ const scenarios: Scenario[] = [
     seed: (paseo) => seedArchivedPaseoWorktreeOfPushedBranch({ paseo, tag: 'paseo-merged', origin: OriginBranch.Deleted }),
   },
   {
+    query: 'paseo-stale',
+    covers: 'archived Paseo worktree whose branch was deleted locally and on origin, with stale tracking refs of origin and upstream left behind',
+    expectedRows: ['[archived, directory missing, workspace archived] paseo-stale pushed paseo worktree'],
+    action: '"Unarchive and open": the dialog says an empty folder will be created (origin was asked and no longer has the branch); then the agent opens live',
+    seed: (paseo) => seedArchivedPaseoWorktreeOfPushedBranch({ paseo, tag: 'paseo-stale', origin: OriginBranch.DeletedButTrackedWithUpstream }),
+  },
+  {
     query: 'paseo-offline',
     covers: 'archived Paseo worktree whose branch is gone locally and whose origin cannot be reached',
     expectedRows: ['[archived, directory missing, workspace archived] paseo-offline pushed paseo worktree'],

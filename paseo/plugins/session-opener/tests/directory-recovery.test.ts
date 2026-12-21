@@ -302,14 +302,14 @@ describe('paseoBranchRestoreOf', () => {
     })
   })
 
-  test('with an origin remote a branch missing locally is left to Paseo only when origin has it, by its tracking ref or by asking origin; a branch merged and deleted there is refused, and an origin that cannot be reached is reported as such', async () => {
+  test('with an origin remote a branch missing locally is left to Paseo only when origin has it, by its only tracking ref or by asking origin; a branch merged and deleted there is refused even while stale tracking refs of origin and another remote remain, and an origin that cannot be reached is reported as such', async () => {
     const offline = join(scratch, 'offline-repo')
     const calls: string[] = []
     const git = fakeGit({
       worktreesByRepo: { [repo]: [registration(repo, 'main', false), registration(join(scratch, 'live-tree'), 'taken', false)], [offline]: [registration(offline, 'main', false)] },
       branchesByRepo: { [repo]: ['main', 'taken'], [offline]: ['main'] },
-      remoteBranchesByRepo: { [repo]: { origin: ['on-origin', 'everywhere'], upstream: ['everywhere', 'upstream-only', 'merged-elsewhere'], fork: ['merged-elsewhere'] }, [offline]: { origin: [], upstream: ['upstream-only'] } },
-      originHeadsByRepo: { [repo]: ['pushed-not-fetched', 'taken'], [offline]: null },
+      remoteBranchesByRepo: { [repo]: { origin: ['on-origin', 'everywhere', 'stale-on-origin'], upstream: ['everywhere', 'upstream-only', 'merged-elsewhere', 'stale-on-origin'], fork: ['merged-elsewhere'] }, [offline]: { origin: [], upstream: ['upstream-only'] } },
+      originHeadsByRepo: { [repo]: ['pushed-not-fetched', 'taken', 'everywhere'], [offline]: null },
       calls,
     })
     const restoreOf = (branch: string, at = repo) => paseoBranchRestoreOf({ repo: at, branch, git })
@@ -317,6 +317,7 @@ describe('paseoBranchRestoreOf', () => {
     expect({
       onOrigin: await restoreOf('on-origin'),
       onOriginAndUpstream: await restoreOf('everywhere'),
+      staleOnOriginAndUpstream: await restoreOf('stale-on-origin'),
       upstreamOnly: await restoreOf('upstream-only'),
       pushedNotFetched: await restoreOf('pushed-not-fetched'),
       mergedAndDeleted: await restoreOf('merged'),
@@ -328,6 +329,7 @@ describe('paseoBranchRestoreOf', () => {
     }).toEqual({
       onOrigin: PaseoBranchRestore.Restorable,
       onOriginAndUpstream: PaseoBranchRestore.Restorable,
+      staleOnOriginAndUpstream: PaseoBranchRestore.Refused,
       upstreamOnly: PaseoBranchRestore.Restorable,
       pushedNotFetched: PaseoBranchRestore.Restorable,
       mergedAndDeleted: PaseoBranchRestore.Refused,
@@ -335,7 +337,14 @@ describe('paseoBranchRestoreOf', () => {
       checkedOut: PaseoBranchRestore.Refused,
       originUnreachable: PaseoBranchRestore.OriginUnreachable,
       originUnreachableButOneRemote: PaseoBranchRestore.Restorable,
-      askedOrigin: ['remoteBranchStateOf origin pushed-not-fetched', 'remoteBranchStateOf origin merged', 'remoteBranchStateOf origin merged-elsewhere', 'remoteBranchStateOf origin feature'],
+      askedOrigin: [
+        'remoteBranchStateOf origin everywhere',
+        'remoteBranchStateOf origin stale-on-origin',
+        'remoteBranchStateOf origin pushed-not-fetched',
+        'remoteBranchStateOf origin merged',
+        'remoteBranchStateOf origin merged-elsewhere',
+        'remoteBranchStateOf origin feature',
+      ],
     })
   })
 })

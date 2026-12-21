@@ -7,6 +7,7 @@ const GIT_TIMEOUT_MS = 30_000
 const REMOTE_TIMEOUT_MS = 10_000
 const LS_REMOTE_NO_MATCH_EXIT_CODE = 2
 const PULL_REQUEST_REMOTE_PREFIX = 'paseo-pr-'
+const SSH_BATCH_MODE = '-oBatchMode=yes'
 
 export const nodeGit: GitPort = {
   worktreesOf: async (repo) => {
@@ -88,7 +89,7 @@ function runGit(args: string[], { timeoutMs = GIT_TIMEOUT_MS }: RunGitOptions = 
   const command = `git ${args.slice(2).join(' ')}`
 
   return new Promise((resolve, reject) => {
-    const child = execFile('git', args, { encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (error, stdout, stderr) => {
+    const child = execFile('git', args, { encoding: 'utf8', env: gitEnvOf(process.env) }, (error, stdout, stderr) => {
       clearTimeout(timer)
       if (error) reject(new Error(`${command} failed: ${stderr.trim() || error.message}`, { cause: error }))
       else resolve(stdout)
@@ -98,6 +99,10 @@ function runGit(args: string[], { timeoutMs = GIT_TIMEOUT_MS }: RunGitOptions = 
       reject(new Error(`${command} timed out after ${timeoutMs} ms`))
     }, timeoutMs)
   })
+}
+
+function gitEnvOf(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: `${env.GIT_SSH_COMMAND?.trim() || 'ssh'} ${SSH_BATCH_MODE}` }
 }
 
 function exitCodeOf(error: unknown): number | null {

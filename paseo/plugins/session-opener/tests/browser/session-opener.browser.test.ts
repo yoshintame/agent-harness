@@ -11,6 +11,7 @@ import { startResponsesStub } from '../e2e/responses-stub'
 import { type DeletedWorktreeSeed, seedArchivedAgent, seedArchivedPaseoWorktree, seedCodexSessionBelowProject, seedLiveAgentInDeletedWorktree, seedLiveAgents } from '../e2e/seeds'
 import { git } from '../e2e/session-fixtures'
 import { agentStateOf, directoryFactsOf, WorkspaceState, workspaceStateOf } from '../e2e/suite'
+import { confineHttpTo, testEndpointCheckOf } from './sandbox'
 
 const BROWSER_ENABLED = process.env.SESSION_OPENER_BROWSER === '1'
 const WAIT_MS = 15_000
@@ -86,11 +87,8 @@ function scenario(name: string, run: (fixture: BrowserRun) => Promise<void>): vo
       const browser = await launchingBrowser
       cancellation.signal.throwIfAborted()
       const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 1000 } })
-      const isTestEndpoint = (endpoint: URL) => endpoint.port === url.port && (endpoint.hostname === url.hostname || endpoint.hostname === 'localhost')
-      await context.route('**/*', (route) => {
-        const endpoint = new URL(route.request().url())
-        return endpoint.protocol === 'http:' && isTestEndpoint(endpoint) ? route.continue() : route.abort()
-      })
+      const isTestEndpoint = testEndpointCheckOf(url)
+      await confineHttpTo(context, isTestEndpoint)
       let userMessagesSent = 0
       await context.routeWebSocket('**/*', (socket) => {
         const endpoint = new URL(socket.url())
