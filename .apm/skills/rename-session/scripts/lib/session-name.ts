@@ -231,15 +231,25 @@ function renameCodexThread(threadId: string, name: string): Promise<void> {
 }
 
 export function resolvePaseoAgent(providerId: string, env: NodeJS.ProcessEnv = process.env): PaseoAgent | undefined {
+  return inspectPaseoAgent(providerId, env).agent
+}
+
+export function inspectPaseoAgent(
+  providerId: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { agent?: PaseoAgent; missingAgentId?: string } {
+  const hintId = nonEmpty(env.PASEO_AGENT_ID)
   const agentsRoot = join(paseoHome(env), 'agents')
-  if (!existsSync(agentsRoot)) return undefined
-  const agents = walkJsonFiles(agentsRoot)
-    .map(readPaseoAgentFile)
-    .filter((agent): agent is PaseoAgent => agent !== undefined)
-  const hinted = agents.find((agent) => agent.id === nonEmpty(env.PASEO_AGENT_ID))
-  if (hinted !== undefined && (hinted.providerId === undefined || hinted.providerId === providerId)) return hinted
+  const agents = existsSync(agentsRoot)
+    ? walkJsonFiles(agentsRoot)
+        .map(readPaseoAgentFile)
+        .filter((agent): agent is PaseoAgent => agent !== undefined)
+    : []
+  const hinted = agents.find((agent) => agent.id === hintId)
+  const missingAgentId = hintId !== undefined && hinted === undefined ? hintId : undefined
+  if (hinted !== undefined && (hinted.providerId === undefined || hinted.providerId === providerId)) return { agent: hinted }
   const matches = agents.filter((agent) => agent.providerId === providerId)
-  return matches.length === 1 ? matches[0] : undefined
+  return { agent: matches.length === 1 ? matches[0] : undefined, missingAgentId }
 }
 
 export function readPaseoAgent(agentId: string): PaseoAgent | undefined {

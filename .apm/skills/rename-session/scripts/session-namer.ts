@@ -14,10 +14,12 @@ import {
   nonEmpty,
   parseSessionName,
   promptDerivedTitle,
+  type PaseoAgent,
   type ProviderKind,
   type ProviderTarget,
   providerTarget,
   readJsonLines,
+  inspectPaseoAgent,
   readPaseoAgent,
   readProviderTitle,
   readString,
@@ -36,7 +38,7 @@ type Plan =
 
 interface Job {
   createdAt: number
-  paseo: { agentId?: string; workspaceId?: string }
+  paseo: { agentId?: string; awaitAgentId?: string; workspaceId?: string }
   plan: Plan
   prompt: string
   promptTitle?: string
@@ -61,6 +63,7 @@ const ANTHROPIC_VERSION = '2026-10-21'
 const JOB_MAX_AGE_MS = 15 * 60_000
 const JOB_RETENTION_MS = 14 * 24 * 60 * 60_000
 const TRANSCRIPT_WAIT_MS = 30_000
+const AGENT_RECORD_WAIT_MS = 10_000
 const OP_TIMEOUT_MS = 90_000
 const API_TIMEOUT_MS = 30_000
 const FALLBACK_TIMEOUT_MS = 120_000
@@ -105,8 +108,11 @@ export function prepare(rawInput: string): string | undefined {
   if (readProviderTitle(target) !== undefined) return
   if (!isFirstPrompt(kind, target.kind === 'claude' ? target.transcriptPath : readString(input.transcript_path))) return
 
-  const agent = resolvePaseoAgent(sessionId)
+  const { agent, missingAgentId } = inspectPaseoAgent(sessionId)
   if (agent?.child === true) return
+  const workspaceId = agent?.workspaceId ?? nonEmpty(process.env.PASEO_WORKSPACE_ID)
+  const awaitAgentId = agent === undefined ? missingAgentId : undefined
+  if (awaitAgentId !== undefined && workspaceId === undefined) return
   const promptTitle = promptDerivedTitle(prompt)
   const plan = planName(prompt, agent?.title, promptTitle, `${kind}:${sessionId}`)
   if (plan === undefined) return
@@ -123,7 +129,7 @@ export function prepare(rawInput: string): string | undefined {
 
   const job: Job = {
     createdAt: Date.now(),
-    paseo: { agentId: agent?.id, workspaceId: agent?.workspaceId ?? nonEmpty(process.env.PASEO_WORKSPACE_ID) },
+    paseo: { agentId: agent?.id, awaitAgentId, workspaceId },
     plan,
     prompt: prompt.slice(0, PROMPT_LIMIT),
     promptTitle,
@@ -256,6 +262,13 @@ async function nameJob(raw: string): Promise<Record<string, unknown>> {
   const job = parseJob(raw)
   if (job === undefined) return { status: 'failed', reason: 'invalid job file' }
   if (Date.now() - job.createdAt > JOB_MAX_AGE_MS) return { status: 'skipped', reason: 'stale job' }
+  if (job.paseo.awaitAgentId !== undefined) {
+    const agent = await waitForAgentRecord(job.paseo.awaitAgentId)
+    if (agent === undefined) return { status: 'skipped', reason: 'paseo agent record missing' }
+    if (agent.child) return { status: 'skipped', reason: 'paseo child agent' }
+    job.paseo.agentId = agent.id
+    job.paseo.workspaceId ??= nonEmpty(agent.workspaceId)
+  }
 
   const resolved = await resolveName(job)
   if (resolved === undefined) return { status: 'failed', reason: 'no name from the API or the fallback' }
@@ -455,9 +468,18 @@ function isPromptTitle(title: string, job: Job): boolean {
   return job.promptTitle !== undefined && title.trim() === job.promptTitle
 }
 
+async function waitForAgentRecord(agentId: string): Promise<PaseoAgent | undefined> {
+  const deadline = Date.now() + waitMs(process.env.SESSION_NAMING_AGENT_WAIT_MS, AGENT_RECORD_WAIT_MS)
+  for (;;) {
+    const agent = readPaseoAgent(agentId)
+    if (agent !== undefined || Date.now() > deadline) return agent
+    await Bun.sleep(250)
+  }
+}
+
 async function waitForTranscript(target: ProviderTarget): Promise<boolean> {
   if (target.kind !== 'claude') return true
-  const deadline = Date.now() + transcriptWaitMs()
+  const deadline = Date.now() + waitMs(process.env.SESSION_NAMING_TRANSCRIPT_WAIT_MS, TRANSCRIPT_WAIT_MS)
   while (!existsSync(target.transcriptPath)) {
     if (Date.now() > deadline) return false
     await Bun.sleep(250)
@@ -576,9 +598,9 @@ function isWorkspaceTitle(value: string): boolean {
   return FEATURE_REGEX.test(value) && [...value].length <= MAX_VISIBLE_LEN
 }
 
-function transcriptWaitMs(): number {
-  const override = Number(process.env.SESSION_NAMING_TRANSCRIPT_WAIT_MS)
-  return Number.isFinite(override) && override > 0 ? override : TRANSCRIPT_WAIT_MS
+function waitMs(raw: string | undefined, fallback: number): number {
+  const override = Number(raw)
+  return Number.isFinite(override) && override > 0 ? override : fallback
 }
 
 function unquote(value: string): string {

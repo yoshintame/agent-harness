@@ -691,3 +691,64 @@ test('planName keeps its three-argument form for callers without a session', asy
   expect(planName(`/handoff-pickup ${open}`, undefined, undefined)).toEqual({ kind: 'handoff', name: '🔴 test-task #2', workspaceTitle: 'test-task' })
   expect(planName(`/handoff-pickup ${taken}`, undefined, undefined)).toBeUndefined()
 })
+
+function sideEffectCalls(): string[] {
+  return readCalls()
+    .map((call) => call.command)
+    .filter((command) => ['op', 'claude', 'osascript', 'paseo', 'codex'].includes(command))
+}
+
+test('an internal Paseo agent with PASEO_AGENT_ID, no workspace and no record starts no job', () => {
+  writeTranscript([])
+  const internalEnv = { PASEO_AGENT_ID: 'internal-agent' }
+
+  expect(runHook(claudeInput(), internalEnv)).toBe('')
+  expect(runHook(codexInput('Write a concise git commit message for the changes below.'), internalEnv)).toBe('')
+  expect(prepare(codexInput(), internalEnv)).toBe('')
+
+  expect(existsSync(join(home, '.local', 'state', 'agent-harness'))).toBe(false)
+  expect(apiRequests).toEqual([])
+  expect(sideEffectCalls()).toEqual([])
+})
+
+test('a missing agent record that never appears skips the job before any model call', async () => {
+  writeTranscript([])
+  writePaseoWorkspaceTitle(null)
+
+  runHook(claudeInput(), { ...paseoEnv, SESSION_NAMING_AGENT_WAIT_MS: '600' })
+  const result = await waitForResult('claude', 'sess-1')
+
+  expect(result).toMatchObject({ status: 'skipped', reason: 'paseo agent record missing' })
+  expect(claudeTitles()).toEqual([])
+  expect(apiRequests).toEqual([])
+  expect(sideEffectCalls()).toEqual([])
+})
+
+test('a delayed agent record is waited for and then named normally', async () => {
+  writeTranscript([])
+  const job = prepare(claudeInput(), paseoEnv)
+  expect(job).toBe(jobDir('claude', 'sess-1'))
+
+  const running = runJob(job, { ...paseoEnv, SESSION_NAMING_AGENT_WAIT_MS: '5000' })
+  await Bun.sleep(700)
+  writePaseo()
+  await running
+
+  expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({ status: 'named', name: '🔴 fix-login-redirect', agent: 'renamed' })
+  expect(apiRequests).toHaveLength(1)
+})
+
+test('a delayed agent record that turns out to be a child is never named', async () => {
+  writeTranscript([])
+  const job = prepare(claudeInput(), paseoEnv)
+
+  const running = runJob(job, { ...paseoEnv, SESSION_NAMING_AGENT_WAIT_MS: '5000' })
+  await Bun.sleep(700)
+  writePaseo(null, null, { 'paseo.parent-agent-id': 'parent-agent' })
+  await running
+
+  expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({ status: 'skipped', reason: 'paseo child agent' })
+  expect(claudeTitles()).toEqual([])
+  expect(apiRequests).toEqual([])
+  expect(sideEffectCalls()).toEqual([])
+})

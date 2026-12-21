@@ -1,6 +1,6 @@
 # Background naming
 
-`scripts/session-namer.ts` runs from the hook on the first prompt of a top-level session. It skips `AGENT_HARNESS_CHILD` sessions, Paseo child agents (label `paseo.parent-agent-id` or `internal`), resumed sessions and later prompts, and calls no model for them.
+`scripts/session-namer.ts` runs from the hook on the first prompt of a top-level session. It skips `AGENT_HARNESS_CHILD` sessions, Paseo child agents (label `paseo.parent-agent-id` or `internal`), Paseo-internal agents (`PASEO_AGENT_ID` without an agent record or `PASEO_WORKSPACE_ID`), resumed sessions and later prompts, and calls no model for them. A missing agent record with a workspace is awaited for 10 seconds before any model call; the job is skipped if it never appears or belongs to a child.
 
 - The provider name is written only while the session is still unnamed.
 - A Paseo agent or workspace title is replaced only when it is empty or equals the title Paseo derives from the first prompt (its first non-empty line, whitespace collapsed, at most 60 characters), checked again when the name arrives. Any other title counts as manual and is kept, with or without a status emoji. An agent that already holds a status name lends it to the session.
