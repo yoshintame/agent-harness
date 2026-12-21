@@ -785,6 +785,20 @@ dependencies:
   resolved_ref: v1.11.1
   version: 1.11.1
   package_type: marketplace_plugin
+  content_hash: sha256:7c42b989c1d4f0ee41a7e76d38a0ee0846795c878159e3ce1c8d1ce36196b0f8
+  constraint: ^1.1.0
+  resolved_tag: v1.11.1
+  resolved_at: '2026-11-30T03:28:30+00:00'
+  declared_license: UNLICENSED
+- repo_url: senate-exchange/ai-skills
+  name: ai-skills
+  host: github.com
+  resolved_commit: 6c81e5a337f0334df7f0f5d7a60aa164ff931441
+  resolved_ref: v1.13.1
+  version: 1.13.1
+  virtual_path: skills
+  is_virtual: true
+  package_type: skill_bundle
   deployed_files:
   - .agents/skills/senate-backlog-outline
   - .agents/skills/senate-backlog-outline/SKILL.md
@@ -806,6 +820,8 @@ dependencies:
   - .agents/skills/senate-frontend-ui/references/focus-and-fields.md
   - .agents/skills/senate-frontend-ui/references/permissions.md
   - .agents/skills/senate-frontend-ui/references/ui-layers.md
+  - .agents/skills/senate-github-tasks
+  - .agents/skills/senate-github-tasks/SKILL.md
   - .agents/skills/senate-grafana
   - .agents/skills/senate-grafana/SKILL.md
   - .agents/skills/senate-grafana/scripts/discover.ts
@@ -839,6 +855,8 @@ dependencies:
   - .agents/skills/senate-update-docs-from-changes
   - .agents/skills/senate-update-docs-from-changes/SKILL.md
   - .agents/skills/senate-vault
+  - .agents/skills/senate-vault-migration
+  - .agents/skills/senate-vault-migration/SKILL.md
   - .agents/skills/senate-vault/SKILL.md
   - .claude/skills/senate-backlog-outline
   - .claude/skills/senate-backlog-outline/SKILL.md
@@ -860,6 +878,8 @@ dependencies:
   - .claude/skills/senate-frontend-ui/references/focus-and-fields.md
   - .claude/skills/senate-frontend-ui/references/permissions.md
   - .claude/skills/senate-frontend-ui/references/ui-layers.md
+  - .claude/skills/senate-github-tasks
+  - .claude/skills/senate-github-tasks/SKILL.md
   - .claude/skills/senate-grafana
   - .claude/skills/senate-grafana/SKILL.md
   - .claude/skills/senate-grafana/scripts/discover.ts
@@ -893,10 +913,12 @@ dependencies:
   - .claude/skills/senate-update-docs-from-changes
   - .claude/skills/senate-update-docs-from-changes/SKILL.md
   - .claude/skills/senate-vault
+  - .claude/skills/senate-vault-migration
+  - .claude/skills/senate-vault-migration/SKILL.md
   - .claude/skills/senate-vault/SKILL.md
   deployed_file_hashes:
     .agents/skills/senate-backlog-outline/SKILL.md: sha256:0c0b537fc32480e19cde973a14a386a704c1307a53ce739543feff8cbef47547
-    .agents/skills/senate-business-docs/SKILL.md: sha256:d31067d02a4116581a185b8c6eafd4ec574137aa720abb2d224bdf98a86b16a1
+    .agents/skills/senate-business-docs/SKILL.md: sha256:af078cf6feb152c3fc8b91056dd10cc1cf2a80d725e13f55d01f2ef76c61a7eb
     .agents/skills/senate-dev-db-refresh/SKILL.md: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
     .agents/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh: sha256:60838f0d754ea1a334111de7c8e1d1e4df8b84dfc00b004da7a9166d2411a1fb
     .agents/skills/senate-dev-db-refresh/scripts/prod-db-config.sh: sha256:cf92416cfa52738fcd15b7c63a5a2b49854b8e917bca9a3d2e1c2af20c848a18
@@ -908,6 +930,7 @@ dependencies:
     .agents/skills/senate-frontend-ui/references/focus-and-fields.md: sha256:03c4e29e2b350774558a1134b5edc8358a37b68acdeb2a5a3d4de6d57c2f5599
     .agents/skills/senate-frontend-ui/references/permissions.md: sha256:25505494cc03357b9371a4a8a8c499a74ce5a9f377b4749662833b27320b51e6
     .agents/skills/senate-frontend-ui/references/ui-layers.md: sha256:81d205d3f9a6cad60b0986cf1b4e4e4af8b21533f8e5580af4068b37e171b6be
+    .agents/skills/senate-github-tasks/SKILL.md: sha256:61585f451cf710fca0adb317dcc5af2d69f2591176cc5bbfbad03d43940da4bb
     .agents/skills/senate-grafana/SKILL.md: sha256:1e2739aba630890500c9af095a215490731d7d8686b49b00d02f29d83015f5b0
     .agents/skills/senate-grafana/scripts/discover.ts: sha256:93ba85c84cd71be049c1cc3b9428839936575908e0e74755365de256d90f97d3
     .agents/skills/senate-i18n/SKILL.md: sha256:1906297acb74420e5f483c67ed93c6cf1d0eeb3b7862bae4423edc4f09a4feb7
@@ -918,20 +941,21 @@ dependencies:
     .agents/skills/senate-inline-docs/SKILL.md: sha256:139c63eb5ce3e7a9dd7872cef3ade8bbf632139ab0ce334ca2110351f0db721c
     .agents/skills/senate-jira/JIRA_MEDIA.md: sha256:5e105f02cbf07804bbabe58b94d4ea5a9e9738e983a0f11c09f91ec0c8cb120f
     .agents/skills/senate-jira/SKILL.md: sha256:0759b07e6e0a92118ba5adcdf87044f3c101b8478a079efb5492722876023e28
-    .agents/skills/senate-mobx-keystone/SKILL.md: sha256:5907b9ec2897ff849bf962cdb68e6404df80c3888f1bf0ee98be53949ba5bd64
+    .agents/skills/senate-mobx-keystone/SKILL.md: sha256:1c131f65b504d4df834a1ca8b74fe374cf717634f6a3dbf8b9ddd402f784d9cc
     .agents/skills/senate-prod-db-ops/SKILL.md: sha256:dc843fb8d01a01c697837abe206d4be7b792c80cec9ae1220dbc3a809dc8e4d8
     .agents/skills/senate-prod-db-ops/scripts/delete-test-client.sql: sha256:b7716c5301fe26525fa5a4e4abe090082920a0a1ab4af4831f0c493c1975cf48
     .agents/skills/senate-prod-db-ops/scripts/diag-client-partner.sql: sha256:ed5cf372fe732dcae5cc7e5e0a04edb5fd63400563e8b346192353a184fcbf6a
     .agents/skills/senate-prod-db-ops/scripts/fk-explore.sql: sha256:80c6abde7a02b2231b7bf3c398b15b2dab1be8c0ef9447e2480cd554e4e28ad2
     .agents/skills/senate-release-note/SKILL.md: sha256:3fb871be2c1cfbd3600370de2c6d933050cdf456cd9777cab86000503474b7ee
-    .agents/skills/senate-tanstack-react-router/SKILL.md: sha256:c41540f86a26ca938beb7ae2731dcb2d5d6f0f3c9d8ca80473c50ce5bb8ccbb3
+    .agents/skills/senate-tanstack-react-router/SKILL.md: sha256:bae4270c9857e321c0721bfab2bc44f5fba03feb0af7e3e41e04808ce2509f9a
     .agents/skills/senate-ts-react-style/SKILL.md: sha256:455ec9cc22681d3de3182f8b32ed9273ad83c92fa135a24b8b803349ac892d1f
     .agents/skills/senate-ts-react-style/references/react.md: sha256:d47909c2e16f757e0e1f6c350d6011198aee11818dcb6814ed1327cca69022b0
     .agents/skills/senate-ts-react-style/references/typescript.md: sha256:4c624040b42b2c23ffc669515dbc55ba9e5fa6cd4bcf3d58989f360a0b2c517a
     .agents/skills/senate-update-docs-from-changes/SKILL.md: sha256:9680c572f2472c3b1d86e9e091f850a20a38aa8731a5093ea6774e945f8936b7
-    .agents/skills/senate-vault/SKILL.md: sha256:b43f6645d82836eed0c81c8d8613ef6f9219c55bab764c26982a62d20c409fd3
+    .agents/skills/senate-vault-migration/SKILL.md: sha256:d670c46ec669165e6ff58bc95478bb95b6f348b8ea8b9d7160c0f8abe3142cfd
+    .agents/skills/senate-vault/SKILL.md: sha256:a458c5a630e47688c11f2e4240c387046dcbda180219965f79bbc4429edc30c3
     .claude/skills/senate-backlog-outline/SKILL.md: sha256:0c0b537fc32480e19cde973a14a386a704c1307a53ce739543feff8cbef47547
-    .claude/skills/senate-business-docs/SKILL.md: sha256:d31067d02a4116581a185b8c6eafd4ec574137aa720abb2d224bdf98a86b16a1
+    .claude/skills/senate-business-docs/SKILL.md: sha256:af078cf6feb152c3fc8b91056dd10cc1cf2a80d725e13f55d01f2ef76c61a7eb
     .claude/skills/senate-dev-db-refresh/SKILL.md: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
     .claude/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh: sha256:60838f0d754ea1a334111de7c8e1d1e4df8b84dfc00b004da7a9166d2411a1fb
     .claude/skills/senate-dev-db-refresh/scripts/prod-db-config.sh: sha256:cf92416cfa52738fcd15b7c63a5a2b49854b8e917bca9a3d2e1c2af20c848a18
@@ -943,6 +967,7 @@ dependencies:
     .claude/skills/senate-frontend-ui/references/focus-and-fields.md: sha256:03c4e29e2b350774558a1134b5edc8358a37b68acdeb2a5a3d4de6d57c2f5599
     .claude/skills/senate-frontend-ui/references/permissions.md: sha256:25505494cc03357b9371a4a8a8c499a74ce5a9f377b4749662833b27320b51e6
     .claude/skills/senate-frontend-ui/references/ui-layers.md: sha256:81d205d3f9a6cad60b0986cf1b4e4e4af8b21533f8e5580af4068b37e171b6be
+    .claude/skills/senate-github-tasks/SKILL.md: sha256:61585f451cf710fca0adb317dcc5af2d69f2591176cc5bbfbad03d43940da4bb
     .claude/skills/senate-grafana/SKILL.md: sha256:1e2739aba630890500c9af095a215490731d7d8686b49b00d02f29d83015f5b0
     .claude/skills/senate-grafana/scripts/discover.ts: sha256:93ba85c84cd71be049c1cc3b9428839936575908e0e74755365de256d90f97d3
     .claude/skills/senate-i18n/SKILL.md: sha256:1906297acb74420e5f483c67ed93c6cf1d0eeb3b7862bae4423edc4f09a4feb7
@@ -953,23 +978,45 @@ dependencies:
     .claude/skills/senate-inline-docs/SKILL.md: sha256:139c63eb5ce3e7a9dd7872cef3ade8bbf632139ab0ce334ca2110351f0db721c
     .claude/skills/senate-jira/JIRA_MEDIA.md: sha256:5e105f02cbf07804bbabe58b94d4ea5a9e9738e983a0f11c09f91ec0c8cb120f
     .claude/skills/senate-jira/SKILL.md: sha256:0759b07e6e0a92118ba5adcdf87044f3c101b8478a079efb5492722876023e28
-    .claude/skills/senate-mobx-keystone/SKILL.md: sha256:5907b9ec2897ff849bf962cdb68e6404df80c3888f1bf0ee98be53949ba5bd64
+    .claude/skills/senate-mobx-keystone/SKILL.md: sha256:1c131f65b504d4df834a1ca8b74fe374cf717634f6a3dbf8b9ddd402f784d9cc
     .claude/skills/senate-prod-db-ops/SKILL.md: sha256:dc843fb8d01a01c697837abe206d4be7b792c80cec9ae1220dbc3a809dc8e4d8
     .claude/skills/senate-prod-db-ops/scripts/delete-test-client.sql: sha256:b7716c5301fe26525fa5a4e4abe090082920a0a1ab4af4831f0c493c1975cf48
     .claude/skills/senate-prod-db-ops/scripts/diag-client-partner.sql: sha256:ed5cf372fe732dcae5cc7e5e0a04edb5fd63400563e8b346192353a184fcbf6a
     .claude/skills/senate-prod-db-ops/scripts/fk-explore.sql: sha256:80c6abde7a02b2231b7bf3c398b15b2dab1be8c0ef9447e2480cd554e4e28ad2
     .claude/skills/senate-release-note/SKILL.md: sha256:3fb871be2c1cfbd3600370de2c6d933050cdf456cd9777cab86000503474b7ee
-    .claude/skills/senate-tanstack-react-router/SKILL.md: sha256:c41540f86a26ca938beb7ae2731dcb2d5d6f0f3c9d8ca80473c50ce5bb8ccbb3
+    .claude/skills/senate-tanstack-react-router/SKILL.md: sha256:bae4270c9857e321c0721bfab2bc44f5fba03feb0af7e3e41e04808ce2509f9a
     .claude/skills/senate-ts-react-style/SKILL.md: sha256:455ec9cc22681d3de3182f8b32ed9273ad83c92fa135a24b8b803349ac892d1f
     .claude/skills/senate-ts-react-style/references/react.md: sha256:d47909c2e16f757e0e1f6c350d6011198aee11818dcb6814ed1327cca69022b0
     .claude/skills/senate-ts-react-style/references/typescript.md: sha256:4c624040b42b2c23ffc669515dbc55ba9e5fa6cd4bcf3d58989f360a0b2c517a
     .claude/skills/senate-update-docs-from-changes/SKILL.md: sha256:9680c572f2472c3b1d86e9e091f850a20a38aa8731a5093ea6774e945f8936b7
-    .claude/skills/senate-vault/SKILL.md: sha256:b43f6645d82836eed0c81c8d8613ef6f9219c55bab764c26982a62d20c409fd3
-  content_hash: sha256:7c42b989c1d4f0ee41a7e76d38a0ee0846795c878159e3ce1c8d1ce36196b0f8
+    .claude/skills/senate-vault-migration/SKILL.md: sha256:d670c46ec669165e6ff58bc95478bb95b6f348b8ea8b9d7160c0f8abe3142cfd
+    .claude/skills/senate-vault/SKILL.md: sha256:a458c5a630e47688c11f2e4240c387046dcbda180219965f79bbc4429edc30c3
+  content_hash: sha256:d52534c0dc7639d296200bca44708fc4ed7b3f579542afd006b2721f834f1141
+  skill_paths:
+    senate-backlog-outline: senate-backlog-outline
+    senate-business-docs: senate-business-docs
+    senate-dev-db-refresh: senate-dev-db-refresh
+    senate-docs-audit: senate-docs-audit
+    senate-frontend-api: senate-frontend-api
+    senate-frontend-review: senate-frontend-review
+    senate-frontend-ui: senate-frontend-ui
+    senate-github-tasks: senate-github-tasks
+    senate-grafana: senate-grafana
+    senate-i18n: senate-i18n
+    senate-infra: senate-infra
+    senate-inline-docs: senate-inline-docs
+    senate-jira: senate-jira
+    senate-mobx-keystone: senate-mobx-keystone
+    senate-prod-db-ops: senate-prod-db-ops
+    senate-release-note: senate-release-note
+    senate-tanstack-react-router: senate-tanstack-react-router
+    senate-ts-react-style: senate-ts-react-style
+    senate-update-docs-from-changes: senate-update-docs-from-changes
+    senate-vault: senate-vault
+    senate-vault-migration: senate-vault-migration
   constraint: ^1.1.0
-  resolved_tag: v1.11.1
-  resolved_at: '2026-11-30T03:28:30+00:00'
-  declared_license: UNLICENSED
+  resolved_tag: v1.13.1
+  resolved_at: '2026-12-21T07:23:32+00:00'
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
@@ -4984,8 +5031,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -4993,8 +5040,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:0c0b537fc32480e19cde973a14a386a704c1307a53ce739543feff8cbef47547
 - kind: project-relative
   target: claude
@@ -5002,8 +5049,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5011,17 +5058,17 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:d31067d02a4116581a185b8c6eafd4ec574137aa720abb2d224bdf98a86b16a1
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:af078cf6feb152c3fc8b91056dd10cc1cf2a80d725e13f55d01f2ef76c61a7eb
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-dev-db-refresh
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5029,8 +5076,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
 - kind: project-relative
   target: claude
@@ -5038,8 +5085,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:60838f0d754ea1a334111de7c8e1d1e4df8b84dfc00b004da7a9166d2411a1fb
 - kind: project-relative
   target: claude
@@ -5047,8 +5094,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:cf92416cfa52738fcd15b7c63a5a2b49854b8e917bca9a3d2e1c2af20c848a18
 - kind: project-relative
   target: claude
@@ -5056,8 +5103,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5065,8 +5112,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:c97ab6ba82214831fd1f283469f4aafc18c6658f7995440ebd7392ad1996c427
 - kind: project-relative
   target: claude
@@ -5074,8 +5121,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:dd7d9f6a6d26ecf83ce6f4b44277b97fa56896f7834172514d8723a991cd26c5
 - kind: project-relative
   target: claude
@@ -5083,8 +5130,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5092,8 +5139,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:84ac336a766b11c6e344e4150c54bce9c551959e46915030d2a24d0ada555579
 - kind: project-relative
   target: claude
@@ -5101,8 +5148,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5110,8 +5157,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:3f6f71189db86e3a02170769691124469ddb92a69392a560441d3a64a7494560
 - kind: project-relative
   target: claude
@@ -5119,8 +5166,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5128,8 +5175,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:07385425d90f8d1d7b0dd4775889aebebd725b9a36ef8c8b6a4c27d22faf5fcd
 - kind: project-relative
   target: claude
@@ -5137,8 +5184,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:03c4e29e2b350774558a1134b5edc8358a37b68acdeb2a5a3d4de6d57c2f5599
 - kind: project-relative
   target: claude
@@ -5146,8 +5193,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:25505494cc03357b9371a4a8a8c499a74ce5a9f377b4749662833b27320b51e6
 - kind: project-relative
   target: claude
@@ -5155,17 +5202,35 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:81d205d3f9a6cad60b0986cf1b4e4e4af8b21533f8e5580af4068b37e171b6be
+- kind: project-relative
+  target: claude
+  value: .claude/skills/senate-github-tasks
+  runtime: null
+  scope: user
+  owners:
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/senate-github-tasks/SKILL.md
+  runtime: null
+  scope: user
+  owners:
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:61585f451cf710fca0adb317dcc5af2d69f2591176cc5bbfbad03d43940da4bb
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-grafana
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5173,8 +5238,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:1e2739aba630890500c9af095a215490731d7d8686b49b00d02f29d83015f5b0
 - kind: project-relative
   target: claude
@@ -5182,8 +5247,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:93ba85c84cd71be049c1cc3b9428839936575908e0e74755365de256d90f97d3
 - kind: project-relative
   target: claude
@@ -5191,8 +5256,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5200,8 +5265,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:1906297acb74420e5f483c67ed93c6cf1d0eeb3b7862bae4423edc4f09a4feb7
 - kind: project-relative
   target: claude
@@ -5209,8 +5274,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5218,8 +5283,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:c24e6aa0fb492d5529398414bbd5f75e965e5cb8fbe6fcfa169ff48de3e7b348
 - kind: project-relative
   target: claude
@@ -5227,8 +5292,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:e60b5eedb402a850dcdff8fb5d0c5560a84911f73c84c51de70e937e077548d9
 - kind: project-relative
   target: claude
@@ -5236,8 +5301,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:a08f7c58610c5c0099af1994bf69c2c4da7258b5ba2383714a5e277ad22dc1d7
 - kind: project-relative
   target: claude
@@ -5245,8 +5310,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:4112383d720d2412388ec77c650d2b6eea4205cd703f493935438378c7600e2e
 - kind: project-relative
   target: claude
@@ -5254,8 +5319,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5263,8 +5328,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:139c63eb5ce3e7a9dd7872cef3ade8bbf632139ab0ce334ca2110351f0db721c
 - kind: project-relative
   target: claude
@@ -5272,8 +5337,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5281,8 +5346,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:5e105f02cbf07804bbabe58b94d4ea5a9e9738e983a0f11c09f91ec0c8cb120f
 - kind: project-relative
   target: claude
@@ -5290,8 +5355,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:0759b07e6e0a92118ba5adcdf87044f3c101b8478a079efb5492722876023e28
 - kind: project-relative
   target: claude
@@ -5299,8 +5364,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5308,17 +5373,17 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:5907b9ec2897ff849bf962cdb68e6404df80c3888f1bf0ee98be53949ba5bd64
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:1c131f65b504d4df834a1ca8b74fe374cf717634f6a3dbf8b9ddd402f784d9cc
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-prod-db-ops
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5326,8 +5391,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:dc843fb8d01a01c697837abe206d4be7b792c80cec9ae1220dbc3a809dc8e4d8
 - kind: project-relative
   target: claude
@@ -5335,8 +5400,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:b7716c5301fe26525fa5a4e4abe090082920a0a1ab4af4831f0c493c1975cf48
 - kind: project-relative
   target: claude
@@ -5344,8 +5409,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:ed5cf372fe732dcae5cc7e5e0a04edb5fd63400563e8b346192353a184fcbf6a
 - kind: project-relative
   target: claude
@@ -5353,8 +5418,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:80c6abde7a02b2231b7bf3c398b15b2dab1be8c0ef9447e2480cd554e4e28ad2
 - kind: project-relative
   target: claude
@@ -5362,8 +5427,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5371,8 +5436,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:3fb871be2c1cfbd3600370de2c6d933050cdf456cd9777cab86000503474b7ee
 - kind: project-relative
   target: claude
@@ -5380,8 +5445,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5389,17 +5454,17 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:c41540f86a26ca938beb7ae2731dcb2d5d6f0f3c9d8ca80473c50ce5bb8ccbb3
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:bae4270c9857e321c0721bfab2bc44f5fba03feb0af7e3e41e04808ce2509f9a
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-ts-react-style
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5407,8 +5472,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:455ec9cc22681d3de3182f8b32ed9273ad83c92fa135a24b8b803349ac892d1f
 - kind: project-relative
   target: claude
@@ -5416,8 +5481,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:d47909c2e16f757e0e1f6c350d6011198aee11818dcb6814ed1327cca69022b0
 - kind: project-relative
   target: claude
@@ -5425,8 +5490,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:4c624040b42b2c23ffc669515dbc55ba9e5fa6cd4bcf3d58989f360a0b2c517a
 - kind: project-relative
   target: claude
@@ -5434,8 +5499,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: claude
@@ -5443,8 +5508,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:9680c572f2472c3b1d86e9e091f850a20a38aa8731a5093ea6774e945f8936b7
 - kind: project-relative
   target: claude
@@ -5452,18 +5517,36 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/senate-vault-migration
+  runtime: null
+  scope: user
+  owners:
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/senate-vault-migration/SKILL.md
+  runtime: null
+  scope: user
+  owners:
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:d670c46ec669165e6ff58bc95478bb95b6f348b8ea8b9d7160c0f8abe3142cfd
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-vault/SKILL.md
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:b43f6645d82836eed0c81c8d8613ef6f9219c55bab764c26982a62d20c409fd3
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:a458c5a630e47688c11f2e4240c387046dcbda180219965f79bbc4429edc30c3
 - kind: project-relative
   target: claude
   value: .claude/skills/session-link
@@ -9394,8 +9477,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9403,8 +9486,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:0c0b537fc32480e19cde973a14a386a704c1307a53ce739543feff8cbef47547
 - kind: project-relative
   target: codex
@@ -9412,8 +9495,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9421,17 +9504,17 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:d31067d02a4116581a185b8c6eafd4ec574137aa720abb2d224bdf98a86b16a1
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:af078cf6feb152c3fc8b91056dd10cc1cf2a80d725e13f55d01f2ef76c61a7eb
 - kind: project-relative
   target: codex
   value: .agents/skills/senate-dev-db-refresh
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9439,8 +9522,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
 - kind: project-relative
   target: codex
@@ -9448,8 +9531,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:60838f0d754ea1a334111de7c8e1d1e4df8b84dfc00b004da7a9166d2411a1fb
 - kind: project-relative
   target: codex
@@ -9457,8 +9540,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:cf92416cfa52738fcd15b7c63a5a2b49854b8e917bca9a3d2e1c2af20c848a18
 - kind: project-relative
   target: codex
@@ -9466,8 +9549,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9475,8 +9558,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:c97ab6ba82214831fd1f283469f4aafc18c6658f7995440ebd7392ad1996c427
 - kind: project-relative
   target: codex
@@ -9484,8 +9567,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:dd7d9f6a6d26ecf83ce6f4b44277b97fa56896f7834172514d8723a991cd26c5
 - kind: project-relative
   target: codex
@@ -9493,8 +9576,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9502,8 +9585,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:84ac336a766b11c6e344e4150c54bce9c551959e46915030d2a24d0ada555579
 - kind: project-relative
   target: codex
@@ -9511,8 +9594,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9520,8 +9603,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:3f6f71189db86e3a02170769691124469ddb92a69392a560441d3a64a7494560
 - kind: project-relative
   target: codex
@@ -9529,8 +9612,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9538,8 +9621,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:07385425d90f8d1d7b0dd4775889aebebd725b9a36ef8c8b6a4c27d22faf5fcd
 - kind: project-relative
   target: codex
@@ -9547,8 +9630,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:03c4e29e2b350774558a1134b5edc8358a37b68acdeb2a5a3d4de6d57c2f5599
 - kind: project-relative
   target: codex
@@ -9556,8 +9639,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:25505494cc03357b9371a4a8a8c499a74ce5a9f377b4749662833b27320b51e6
 - kind: project-relative
   target: codex
@@ -9565,17 +9648,35 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:81d205d3f9a6cad60b0986cf1b4e4e4af8b21533f8e5580af4068b37e171b6be
+- kind: project-relative
+  target: codex
+  value: .agents/skills/senate-github-tasks
+  runtime: null
+  scope: user
+  owners:
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/senate-github-tasks/SKILL.md
+  runtime: null
+  scope: user
+  owners:
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:61585f451cf710fca0adb317dcc5af2d69f2591176cc5bbfbad03d43940da4bb
 - kind: project-relative
   target: codex
   value: .agents/skills/senate-grafana
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9583,8 +9684,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:1e2739aba630890500c9af095a215490731d7d8686b49b00d02f29d83015f5b0
 - kind: project-relative
   target: codex
@@ -9592,8 +9693,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:93ba85c84cd71be049c1cc3b9428839936575908e0e74755365de256d90f97d3
 - kind: project-relative
   target: codex
@@ -9601,8 +9702,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9610,8 +9711,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:1906297acb74420e5f483c67ed93c6cf1d0eeb3b7862bae4423edc4f09a4feb7
 - kind: project-relative
   target: codex
@@ -9619,8 +9720,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9628,8 +9729,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:c24e6aa0fb492d5529398414bbd5f75e965e5cb8fbe6fcfa169ff48de3e7b348
 - kind: project-relative
   target: codex
@@ -9637,8 +9738,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:e60b5eedb402a850dcdff8fb5d0c5560a84911f73c84c51de70e937e077548d9
 - kind: project-relative
   target: codex
@@ -9646,8 +9747,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:a08f7c58610c5c0099af1994bf69c2c4da7258b5ba2383714a5e277ad22dc1d7
 - kind: project-relative
   target: codex
@@ -9655,8 +9756,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:4112383d720d2412388ec77c650d2b6eea4205cd703f493935438378c7600e2e
 - kind: project-relative
   target: codex
@@ -9664,8 +9765,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9673,8 +9774,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:139c63eb5ce3e7a9dd7872cef3ade8bbf632139ab0ce334ca2110351f0db721c
 - kind: project-relative
   target: codex
@@ -9682,8 +9783,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9691,8 +9792,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:5e105f02cbf07804bbabe58b94d4ea5a9e9738e983a0f11c09f91ec0c8cb120f
 - kind: project-relative
   target: codex
@@ -9700,8 +9801,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:0759b07e6e0a92118ba5adcdf87044f3c101b8478a079efb5492722876023e28
 - kind: project-relative
   target: codex
@@ -9709,8 +9810,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9718,17 +9819,17 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:5907b9ec2897ff849bf962cdb68e6404df80c3888f1bf0ee98be53949ba5bd64
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:1c131f65b504d4df834a1ca8b74fe374cf717634f6a3dbf8b9ddd402f784d9cc
 - kind: project-relative
   target: codex
   value: .agents/skills/senate-prod-db-ops
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9736,8 +9837,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:dc843fb8d01a01c697837abe206d4be7b792c80cec9ae1220dbc3a809dc8e4d8
 - kind: project-relative
   target: codex
@@ -9745,8 +9846,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:b7716c5301fe26525fa5a4e4abe090082920a0a1ab4af4831f0c493c1975cf48
 - kind: project-relative
   target: codex
@@ -9754,8 +9855,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:ed5cf372fe732dcae5cc7e5e0a04edb5fd63400563e8b346192353a184fcbf6a
 - kind: project-relative
   target: codex
@@ -9763,8 +9864,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:80c6abde7a02b2231b7bf3c398b15b2dab1be8c0ef9447e2480cd554e4e28ad2
 - kind: project-relative
   target: codex
@@ -9772,8 +9873,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9781,8 +9882,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:3fb871be2c1cfbd3600370de2c6d933050cdf456cd9777cab86000503474b7ee
 - kind: project-relative
   target: codex
@@ -9790,8 +9891,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9799,17 +9900,17 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:c41540f86a26ca938beb7ae2731dcb2d5d6f0f3c9d8ca80473c50ce5bb8ccbb3
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:bae4270c9857e321c0721bfab2bc44f5fba03feb0af7e3e41e04808ce2509f9a
 - kind: project-relative
   target: codex
   value: .agents/skills/senate-ts-react-style
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9817,8 +9918,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:455ec9cc22681d3de3182f8b32ed9273ad83c92fa135a24b8b803349ac892d1f
 - kind: project-relative
   target: codex
@@ -9826,8 +9927,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:d47909c2e16f757e0e1f6c350d6011198aee11818dcb6814ed1327cca69022b0
 - kind: project-relative
   target: codex
@@ -9835,8 +9936,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:4c624040b42b2c23ffc669515dbc55ba9e5fa6cd4bcf3d58989f360a0b2c517a
 - kind: project-relative
   target: codex
@@ -9844,8 +9945,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
 - kind: project-relative
   target: codex
@@ -9853,8 +9954,8 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: sha256:9680c572f2472c3b1d86e9e091f850a20a38aa8731a5093ea6774e945f8936b7
 - kind: project-relative
   target: codex
@@ -9862,18 +9963,36 @@ deployments:
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
   content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/senate-vault-migration
+  runtime: null
+  scope: user
+  owners:
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/senate-vault-migration/SKILL.md
+  runtime: null
+  scope: user
+  owners:
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:d670c46ec669165e6ff58bc95478bb95b6f348b8ea8b9d7160c0f8abe3142cfd
 - kind: project-relative
   target: codex
   value: .agents/skills/senate-vault/SKILL.md
   runtime: null
   scope: user
   owners:
-  - senate-exchange/ai-skills
-  active_owner: senate-exchange/ai-skills
-  content_hash: sha256:b43f6645d82836eed0c81c8d8613ef6f9219c55bab764c26982a62d20c409fd3
+  - senate-exchange/ai-skills/skills
+  active_owner: senate-exchange/ai-skills/skills
+  content_hash: sha256:a458c5a630e47688c11f2e4240c387046dcbda180219965f79bbc4429edc30c3
 - kind: project-relative
   target: codex
   value: .agents/skills/session-link
