@@ -23,7 +23,7 @@ Run this only when the user explicitly asked to merge or land a branch — never
   After an asked-for `git sp` of the branch the tip differs only by signatures. Accept it only if this prints nothing:
 
   ```
-  diff <(git -C <primary> log --reverse --format='%T %s' <base>..<branch>) <(git -C <primary> log --reverse --format='%T %s' <base>..<reviewed-sha>)
+  f='%T %an %ae %ad%n%B'; diff <(git -C <primary> log --topo-order --reverse --format="$f" <base>..<branch>) <(git -C <primary> log --topo-order --reverse --format="$f" <base>..<reviewed-sha>)
   ```
 
   Another SHA, a non-empty diff or uncommitted work: stop and ask.
@@ -31,14 +31,14 @@ Run this only when the user explicitly asked to merge or land a branch — never
 
 ## Does this land deploy
 
-It does when `git -C <primary> rev-parse --git-path hooks/post-merge` names an executable hook that deploys, when the primary is a served or deployed checkout, or when something watches the local default branch. If unsure, assume it deploys. In a deploying primary every fast-forward, merge or `git switch` of the default branch is a deployment: none of them runs before the user confirms the candidate below.
+It does when the primary is a served or deployed checkout, something watches its default branch, or one of its hooks deploys. Check `post-merge`, `post-checkout`, `post-commit` and `reference-transaction` with `git -C <primary> rev-parse --path-format=absolute --git-path hooks/<name>`; run it against the primary, since from a worktree a relative `core.hooksPath` resolves to the worktree's copy. If unsure, assume it deploys. In a deploying primary every change of the default branch or its checkout — fast-forward, merge, commit, switch, reset, revert — is a deployment and needs a confirmed candidate, rollback included.
 
 ## Check the default branch before landing
 
 Agents sometimes commit to the default branch in the primary and never push. Landing on top would carry those commits out with the next push, re-signed and unreviewed. Before `wt land`:
 
 ```
-git -C <primary> fetch
+git -C <primary> fetch <remote>
 git -C <primary> log --format='%h %an %ad %s' --date=short @{u}..<default>
 ```
 
@@ -50,9 +50,11 @@ git -C <primary> log --format='%h %an %ad %s' --date=short @{u}..<default>
 
 ## Candidate for a deploying land
 
-- Name it and get one confirmation before the fast-forward or merge: the ff target SHA with `git -C <primary> log --oneline <default>..<target>` (none without an ff), the branch SHA, and the tree `git -C <primary> merge-tree --write-tree <target> <branch>`. Say that a hook deploys before the merged tree is tested.
+- First the branch's writer stops and hands over (`/wt-workflow`), and nothing else writes in the primary.
+- Name the candidate and get one confirmation before the fast-forward or merge: the default branch SHA now; the target, which is the ff SHA with `git -C <primary> log --oneline <default>..<target>`, or the default branch SHA without an ff; the branch SHA; and the tree from `git -C <primary> merge-tree --write-tree <target> <branch-sha>`. Say that a hook deploys before the merged tree is tested.
 - Do not land there, stop and ask instead, when `merge-tree` exits 1 (conflict: no tree to confirm), `git -C <primary> --no-optional-locks status --porcelain` is not empty, or the build embeds the SHA, a tag or `git describe` (the merge SHA exists only after the deploying merge).
-- Right before each step re-run `rev-parse` of the target, the default branch and the branch, and `merge-tree`. Any value differs from the confirmed one: stop and confirm again.
+- Run by SHA, not by name and not through `wt land`: `git -C <primary> merge --ff-only <target-sha>`, then `git -C <primary> merge --no-ff -m "Merge branch '<branch>'" <branch-sha>`. Right before each, check a clean primary status, the default branch at its expected SHA (before the ff the confirmed one, after it the target), the branch SHA and the `merge-tree` result. Anything else: stop and confirm again.
+- After the merge `<merge>^1`, `<merge>^2` and `<merge>^{tree}` must equal the target, the branch SHA and the confirmed tree; otherwise report it. A failed check after a deploying merge: stop and ask; no reset or revert without the user's approval.
 
 ## Land
 
@@ -67,7 +69,7 @@ git -C <primary> log --format='%h %an %ad %s' --date=short @{u}..<default>
 
 - Skip this entire section if the user passed `keep`. Then just tell them the worktree and branch stay.
 - Only the worktree's owner cleans up: its Paseo workspace, or without Paseo the session that created or took it over. Otherwise act as `keep` and tell the owner or the user.
-- Re-check right before removing: the branch tip still equals the landed `<merge>^2`, `git -C <worktree> --no-optional-locks status --porcelain` is empty, and `git -C <worktree> status --porcelain --ignored` lists only rebuildable artifacts. `-f` deletes ignored files too: anything else there, such as `.env` or local data, stays until the user decides.
+- Re-check right before removing: no active writer is left in the worktree, the branch tip still equals the landed `<merge>^2`, `git -C <worktree> --no-optional-locks status --porcelain` is empty, and `git -C <worktree> --no-optional-locks status --porcelain --ignored` lists only rebuildable artifacts. `-f` deletes ignored files too: anything else there, such as `.env` or local data, stays until the user decides.
 - Only clean up once the merge commit exists and the merged tree passed typecheck + tests. Never remove anything after `git merge --abort`, mid-conflict, or a failed build — the point of landing is a clean default branch, and a half-landed branch's worktree must survive for the retry.
 - From the primary (default-branch) worktree, remove the branch's worktree and its now-merged branch in one step:
   ```
