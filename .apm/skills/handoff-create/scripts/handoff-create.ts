@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+
+import { createHandoffFile, currentProvider, pickupCommand } from "./handoff-meta.ts";
 
 const slug = (process.argv[2] ?? "").trim();
 if (!slug) {
@@ -7,41 +9,19 @@ if (!slug) {
   process.exit(1);
 }
 
-const sessionRef = currentSessionRef();
-const now = new Date().toISOString();
-const dir = `${process.env.HOME}/.agents/handoffs/${process.cwd().replaceAll("/", "-")}`;
-const path = `${dir}/${slug}.md`;
-
-if (existsSync(path)) {
-  console.error(`already exists: ${path}`);
+const session = currentProvider(process.env);
+if ("error" in session) {
+  console.error(`handoff-create: ${session.error}`);
   process.exit(1);
 }
 
-mkdirSync(dir, { recursive: true });
-writeFileSync(
-  path,
-  `---
-status: open
-created_by: ${sessionRef}
-created_at: ${now}
----
-
-<!-- handoff body -->
-`,
-);
+let path: string;
+try {
+  path = createHandoffFile(process.env.HOME ?? homedir(), process.cwd(), slug, session.ref);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
 
 console.log(path);
-console.log(`/handoff-pickup ${path}`);
-
-function currentSessionRef(): string {
-  const refs = [
-    process.env.CODEX_THREAD_ID ? `codex:${process.env.CODEX_THREAD_ID}` : null,
-    process.env.CLAUDE_CODE_SESSION_ID ? `claude:${process.env.CLAUDE_CODE_SESSION_ID}` : null,
-  ].filter((ref): ref is string => ref !== null);
-
-  if (refs.length === 1) return refs[0];
-
-  const reason = refs.length === 0 ? "no session id found" : "multiple session ids found";
-  console.error(`handoff-create: ${reason}`);
-  process.exit(1);
-}
+console.log(pickupCommand(session.provider, path));

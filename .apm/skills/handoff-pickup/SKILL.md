@@ -5,7 +5,7 @@ description: Pick up an open handoff file in a new session — stamps consumed m
 
 ## Input
 
-The absolute path to a handoff `.md` file (as produced by `/handoff-create`). Optional second token `force` to take a handoff other sessions already hold.
+The absolute path to a handoff `.md` file (as produced by `/handoff-create`). Optional second token `force` to take a handoff other sessions already hold. Claude Code invokes this as `/handoff-pickup <path>`, Codex as `$handoff-pickup <path>`; both mean the same.
 
 ## Run the script
 
@@ -16,6 +16,8 @@ bun ~/.agents/skills/handoff-pickup/scripts/handoff-pickup.ts <absolute-path>
 Run the command outside the project sandbox: handoffs under `~/.agents/handoffs` require host write access.
 
 The script appends the current provider-qualified session reference to the file's `consumed_by` / `consumed_at` lists (inline YAML arrays), sets `status: consumed`, and prints the handoff body to stdout. Unqualified session IDs in legacy handoffs are Claude Code IDs. That body is your starting context — follow its must-read first, then carry out the task.
+
+A `warning: this session runs in workspace …` line on stderr means the handoff was meant for another Paseo workspace — tell the user before acting on it.
 
 ## Already picked up (exit 3)
 

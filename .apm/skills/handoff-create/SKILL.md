@@ -20,7 +20,7 @@ Run the command outside the project sandbox: the shared mutable store under `~/.
 The script writes `~/.agents/handoffs/<cwd>/<slug>.md` with the frontmatter (`status: open`, provider-qualified `created_by`, `created_at`) and a `<!-- handoff body -->` placeholder. Stdout is two lines:
 
 - line 1: absolute path to the new file
-- line 2: the pickup command for the next session, with path already substituted
+- line 2: the pickup command for the next session, with path already substituted: `/handoff-pickup <path>` from Claude Code, `$handoff-pickup <path>` from Codex; a path with spaces comes in double quotes
 
 Read the file, then `Edit` to replace `<!-- handoff body -->` with the body content. Do NOT use `Write` and do NOT touch the frontmatter — the script owns it.
 
