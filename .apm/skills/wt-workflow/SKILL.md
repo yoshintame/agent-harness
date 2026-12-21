@@ -7,15 +7,16 @@ description: Worktree-per-change agentic dev workflow with worktrunk.
 
 - Never `git switch` / `git checkout` a branch in the primary repo dir. The primary worktree stays on the default branch, clean — it is the landing point and the merge lock (see `/wt-land`). A raw `git switch` there bypasses worktrunk and is what breaks landing.
 - Start any change — even a one-liner or a throwaway test — in its own worktree.
-- New branch: confirm the start commit first, `git -C <primary> rev-parse --verify '<ref>^{commit}'`, and name that SHA. Then `wt switch --create <branch> --base <sha>`, or with plain git `git -C <primary> worktree add -b <branch> <path> <sha>`. Without `--base`, `wt` starts from the local default branch, which may be stale.
+- New branch from the remote's default branch: check the target is fresh first. `git -C <primary> remote` empty means no remote — the local default branch is the target, nothing to fetch. With a remote, `git -C <primary> fetch <remote>` and take `<remote>/<default>`, even when the local default branch has no upstream (`'<default>@{u}'` fails): no upstream is not no remote. A fetch that fails is a blocker to report, not a reason to fall back to the local branch.
+- Confirm the start commit, `git -C <primary> rev-parse --verify '<ref>^{commit}'`, and name that SHA. Then `wt switch --create <branch> --base <sha>`, or with plain git `git -C <primary> worktree add -b <branch> <path> <sha>`. Without `--base`, `wt` starts from the local default branch, which may be stale.
 - Existing branch: `wt switch <branch>` — it reopens the branch's worktree or creates one for it; plain git `git -C <primary> worktree add <path> <branch>`. No `--create`, no `--base`: the branch keeps its own history.
 - The confirmed start SHA is the task's `base`. Carry it unchanged through every handoff, executor change, pause and reopen. Never re-derive it from the current HEAD or from `merge-base` with a default branch that has moved since.
 
 ## One owner, one writer
 
-- A worktree has one owning session and at most one active writer at a time. Only the writer edits files, stages, commits, switches, stashes, resets or rebases there.
+- A worktree belongs to one Paseo workspace and has at most one active writer at a time, an agent of that workspace. Only the writer edits files, stages, commits, switches, stashes, resets or rebases there; only the owning workspace removes or archives the worktree.
 - Everyone else — reviewers, observers, an orchestrator checking evidence — only reads: file reads, `git log`, `git diff`, `git show`, and status as `git --no-optional-locks status --porcelain` (plain `git status` may rewrite the index).
-- Writing moves only by explicit transfer. The current writer stops and reports branch, HEAD, base and `git status --porcelain`; the new writer confirms the same values before its first write. Staged and unstaged work moves as it is: no stash, commit, reset or `git add` just to hand over.
+- Ownership and writing move only by explicit transfer. The current writer stops and reports branch, HEAD, base and `git status --porcelain`; the new writer confirms the same values before its first write. Staged and unstaged work moves as it is: no stash, commit, reset or `git add` just to hand over. From then on the old workspace and its agents only read: no writes, and no removing or archiving the worktree or deleting the branch.
 - Reopen a paused or handed-over branch with `wt switch <branch>`, then check HEAD, base and status against the last report before writing. Anything differs: stop and ask.
 - Commits stay as made, fixups included. No squash, autosquash, rebase, amend or reword to tidy history for review or landing; rewriting needs its own explicit ask.
 
@@ -25,7 +26,12 @@ Merging a branch into the default branch is never a default action, and `/wt-lan
 
 ## Landing is not publishing
 
-- `/wt-land` is local: one no-ff merge commit in the primary, nothing leaves the machine.
-- Publishing — pushing any branch, opening or merging a PR/MR, tagging or releasing — is a separate live ask. An ask to land is not an ask to push; an ask to push one branch covers neither another branch nor the default branch. Push only through `git sp`, only when asked.
+- `/wt-land` is local: one no-ff merge commit in the primary. Nothing leaves the machine unless the merge itself deploys (see below).
+- Publishing — pushing any branch, opening or merging a PR/MR, tagging, releasing or publishing a package, switching a feature flag — is a separate live ask. An ask to land is not an ask to push; an ask to push one branch covers neither another branch nor the default branch. Push only through `git sp`, only when asked.
 - `git sp` re-signs every un-pushed commit of the current branch, then pushes: those SHAs change, their trees and already-pushed commits do not. Afterwards map a reviewed or confirmed SHA to the pushed one by `<sha>^{tree}`. Other local refs, such as a kept feature branch, still point at the old unsigned SHAs.
-- Before any push or merge that deploys — CI on the default branch, a merge-to-main pipeline; if unsure, assume it deploys — name the production candidate: branch, SHA, `^{tree}` and the commits it adds over what is deployed now. Act only after the user confirms that candidate. Re-signing changes the SHA, not the tree: the pushed tree must be the confirmed one.
+- Before any merge, push, tag, package publish or flag change that deploys — a merge hook, CI on the default branch, a merge-to-main or tag pipeline; if unsure, assume it deploys — name the production candidate: branch, SHA, `^{tree}` and the commits it adds over what is deployed now. Act only after the user confirms that candidate.
+- An equal tree is not an equal release when the build embeds the commit SHA, a tag or `git describe`. There the candidate is the exact SHA. If it is not pushed yet, `git sp` re-signs it and pushes in one step, deploying a SHA nobody confirmed — stop and ask the user. A merge commit's SHA exists only after the merge; for a deploying land see `/wt-land`.
+
+## Not available today
+
+These are designs, not tools or rules to act on: a repo CLI that lands or publishes, automatic signing or publication, server-side checks or guards, back-merging the default branch before ready or a merge gated on fresh checks, deferred cleanup. Follow the steps above and in `/wt-land` by hand.

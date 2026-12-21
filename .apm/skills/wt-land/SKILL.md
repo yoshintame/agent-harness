@@ -33,7 +33,12 @@ git -C <primary> log --format='%h %an %ad %s' --date=short @{u}..<default>
 
 - Empty and the default branch is behind its upstream: `git -C <primary> merge --ff-only @{u}` first, so the land sits on the current remote tip.
 - Non-empty: these commits are not from the branch you are landing. List them to the user and ask whether they ship with this land, wait in a separate branch, or get dropped. Land only after the answer.
-- No upstream (`git -C <primary> rev-parse --abbrev-ref '<default>@{u}'` fails, as in a repo without a remote): skip the fetch and this check.
+- No remote (`git -C <primary> remote` empty): skip the fetch and this check.
+- A remote, but the default branch has no upstream (`'<default>@{u}'` fails): fetch and run the same check against `<remote>/<default>` instead of `@{u}`. Skip it only if that ref does not exist, and say so.
+
+## When the merge itself deploys
+
+A `post-merge` hook, a primary that is a served or deployed checkout, or a merge into a branch that a pipeline watches turns `wt land` into a deployment. Before landing there, name the candidate and get the user's confirmation for it: the default branch SHA, the branch SHA, and the merged tree from `git -C <primary> merge-tree --write-tree <default> <branch>`. The merge commit's SHA does not exist yet; if the build embeds the SHA, a tag or `git describe`, say that the release is fixed only by the merge itself, and report the merge SHA after it.
 
 ## Land
 
