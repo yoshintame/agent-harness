@@ -973,9 +973,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: c765bb858e4f7771625f6f18616989e11daa7ee8
-  resolved_ref: v1.38.0+c765bb8
-  version: 1.38.0+c765bb8
+  resolved_commit: feefadbcefce686441f297db186f699d0f3b3e84
+  resolved_ref: v1.39.0+feefadb
+  version: 1.39.0+feefadb
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1001,17 +1001,22 @@ dependencies:
   - .agents/skills/browser-form-fill/SKILL.md
   - .agents/skills/catch-up
   - .agents/skills/catch-up/SKILL.md
+  - .agents/skills/catch-up/assets/session-graph.html
   - .agents/skills/catch-up/scripts/code-region.ts
   - .agents/skills/catch-up/scripts/lib/branch-commands.ts
   - .agents/skills/catch-up/scripts/lib/cli.ts
+  - .agents/skills/catch-up/scripts/lib/forks.ts
   - .agents/skills/catch-up/scripts/lib/git.ts
   - .agents/skills/catch-up/scripts/lib/handoffs.ts
   - .agents/skills/catch-up/scripts/lib/limit.ts
   - .agents/skills/catch-up/scripts/lib/md.ts
+  - .agents/skills/catch-up/scripts/lib/paseo.ts
   - .agents/skills/catch-up/scripts/lib/report.ts
   - .agents/skills/catch-up/scripts/lib/resume.ts
+  - .agents/skills/catch-up/scripts/lib/rg.ts
   - .agents/skills/catch-up/scripts/lib/time.ts
   - .agents/skills/catch-up/scripts/lib/transcript.ts
+  - .agents/skills/catch-up/scripts/session-graph.ts
   - .agents/skills/catch-up/scripts/session-region.ts
   - .agents/skills/catch-up/scripts/vault-region.ts
   - .agents/skills/cc-fork
@@ -1246,17 +1251,22 @@ dependencies:
   - .claude/skills/browser-form-fill/SKILL.md
   - .claude/skills/catch-up
   - .claude/skills/catch-up/SKILL.md
+  - .claude/skills/catch-up/assets/session-graph.html
   - .claude/skills/catch-up/scripts/code-region.ts
   - .claude/skills/catch-up/scripts/lib/branch-commands.ts
   - .claude/skills/catch-up/scripts/lib/cli.ts
+  - .claude/skills/catch-up/scripts/lib/forks.ts
   - .claude/skills/catch-up/scripts/lib/git.ts
   - .claude/skills/catch-up/scripts/lib/handoffs.ts
   - .claude/skills/catch-up/scripts/lib/limit.ts
   - .claude/skills/catch-up/scripts/lib/md.ts
+  - .claude/skills/catch-up/scripts/lib/paseo.ts
   - .claude/skills/catch-up/scripts/lib/report.ts
   - .claude/skills/catch-up/scripts/lib/resume.ts
+  - .claude/skills/catch-up/scripts/lib/rg.ts
   - .claude/skills/catch-up/scripts/lib/time.ts
   - .claude/skills/catch-up/scripts/lib/transcript.ts
+  - .claude/skills/catch-up/scripts/session-graph.ts
   - .claude/skills/catch-up/scripts/session-region.ts
   - .claude/skills/catch-up/scripts/vault-region.ts
   - .claude/skills/cc-fork
@@ -1480,24 +1490,29 @@ dependencies:
     .agents/skills/artifact/scripts/artifact-publish: sha256:84c467f335d59f7ea1f92220ab441b5bbcbbe22b264eb14fa9896465a67952dc
     .agents/skills/brew-cask/SKILL.md: sha256:f13b235e1643b9b12397bce9320893b6b82565c4a9479d6cb4704927fc5804a2
     .agents/skills/browser-form-fill/SKILL.md: sha256:760ce71c506b56c91804f65d12b589d2a622f86b3617b0eb9e336cae4ab7d610
-    .agents/skills/catch-up/SKILL.md: sha256:4d264457dbd3f70997f7864ba201a0fb9fd3bca0650a3f7bf091e781633a6d6e
-    .agents/skills/catch-up/scripts/code-region.ts: sha256:b89dc08d288c58ea6dbc872864ce33e647568200311baace1d3cdbe229215ce8
+    .agents/skills/catch-up/SKILL.md: sha256:1356218bd9770fdba4a01a4c91a14a739f0992f530b16a9601f014632d93f144
+    .agents/skills/catch-up/assets/session-graph.html: sha256:d9adef241f8fb487a959feee55a36923488f87b8d6deab09452005443d885403
+    .agents/skills/catch-up/scripts/code-region.ts: sha256:b2cbcf9117e198c92639c5e8d1b9d0b5b454a05a633001698ff132faa6cfd3b7
     .agents/skills/catch-up/scripts/lib/branch-commands.ts: sha256:e81033dc9f9ba466598df899fb8e9617bc41c9142f12a1259fb8b09c2689bb8e
     .agents/skills/catch-up/scripts/lib/cli.ts: sha256:4ddcf32d3ee4cf533e9d0f65c270f199d2f23c4455c6582184918de6d9b99a7e
+    .agents/skills/catch-up/scripts/lib/forks.ts: sha256:8a11a31b116fcd146ef9335994eee34a04b0bde29b843c0b30aa43391d0de3a9
     .agents/skills/catch-up/scripts/lib/git.ts: sha256:524487d2ede4d49a053f0524fe830c4010d161fa91fa0d3e4d753612b3588d1c
-    .agents/skills/catch-up/scripts/lib/handoffs.ts: sha256:abd3db6ec5821f0f0714ced4fbcfd4726662e1e84f2f735cde68add5dd44c83c
+    .agents/skills/catch-up/scripts/lib/handoffs.ts: sha256:706978cedc44c67f176490fddd66102fcd5f312d6aa33a3365e65874737086d6
     .agents/skills/catch-up/scripts/lib/limit.ts: sha256:15f0eae8fa4bbc6ebeb671c215d29da99c76d43e0fe1069f6b430d011a896f49
     .agents/skills/catch-up/scripts/lib/md.ts: sha256:57b712db109f14e37460ba2235e0d725e01f04b6ba26e0b78f07a12bfcfd81d3
+    .agents/skills/catch-up/scripts/lib/paseo.ts: sha256:b176a5af04b8b57fc66106a1f58361fc6a5b0ed79bc40b4672d9e6bd398d21fb
     .agents/skills/catch-up/scripts/lib/report.ts: sha256:917b96b4fc62e63a52918927130f87af2ff660bc178419672212078c3d6dae50
-    .agents/skills/catch-up/scripts/lib/resume.ts: sha256:e2885348e22c62666876135e2e49266be7bedef289bc6a61f5ac1fd64f15ee00
+    .agents/skills/catch-up/scripts/lib/resume.ts: sha256:57bc4b83a0d91c8f450ac010eec931ff74540b1802572144c75d4e8465a8c8ba
+    .agents/skills/catch-up/scripts/lib/rg.ts: sha256:8109a6c26b668af82438e691cef6147d834e849cd09b5a107079119be6778051
     .agents/skills/catch-up/scripts/lib/time.ts: sha256:b6262e03074c9c1a0b4cce88459183cb7095766942f5ece1d5c505c87c338e29
-    .agents/skills/catch-up/scripts/lib/transcript.ts: sha256:8ca25bfc577fbf4439d0248ed2738f116a998541ee2184066e4beceb8ac3e509
-    .agents/skills/catch-up/scripts/session-region.ts: sha256:9a7a553fe40bda6b405cd3eafb35315c735ae4b3d8ef623c7dc551193ccacb4e
-    .agents/skills/catch-up/scripts/vault-region.ts: sha256:4e18f62da1ca0834970df8b4ef906122b4d74e434c7e9708c5c3d65ea0a0b82e
+    .agents/skills/catch-up/scripts/lib/transcript.ts: sha256:285b1bb074a62d795f464a29f227adb98cf5a40a3b5f5f66192e179cfe17ed83
+    .agents/skills/catch-up/scripts/session-graph.ts: sha256:7317fab4f5447f3da4103c0615bda83ea8cbdb7d6b571b1ff1813785ce263765
+    .agents/skills/catch-up/scripts/session-region.ts: sha256:9fde73ac272767d0ee6bd4b10c5f2d76a65d5038e345c7113e3eaa3c5af8e177
+    .agents/skills/catch-up/scripts/vault-region.ts: sha256:3390f6bde8bbfc033d87f4f31ac86181e818db843880fd3618acc7cc9fcdfb25
     .agents/skills/cc-fork-recover/SKILL.md: sha256:b3c0c9055e3ae2b3ac3b3c9110717046a08b03a443ab051a058241a2ce3d9aa1
     .agents/skills/cc-fork-recover/scripts/cc-fork-recover: sha256:2c386c7bf857a8162c90bc23390dfc51c4c2fd3d9ab21b90b3497e062a40ae8f
-    .agents/skills/cc-fork/SKILL.md: sha256:34d0a6c1472352d48cb4c933788a2a06858224e703ff412a6098269b4511969c
-    .agents/skills/cc-fork/scripts/cc-fork: sha256:a3cd73f406f59034abb085b6aa78739c4f1d40a79ea96e85bcc874b0736d9b01
+    .agents/skills/cc-fork/SKILL.md: sha256:1302d77071e5077037c12af31e9fa9f84ee9cf1406a6afc408779edf3fc2cbeb
+    .agents/skills/cc-fork/scripts/cc-fork: sha256:98e66c98927903134b1c676f63cbb616c2adb33077911339a0b3063d974f0445
     .agents/skills/cc-model-reset/SKILL.md: sha256:a287ad877f6bf4e350bcb3e8e9d51ce82a96473ba774c476309641015e2217aa
     .agents/skills/chromatic/SKILL.md: sha256:2bc299293e0da93daa5d9f43ee0b807c939ae72231ec0ed5aa2848625be2672a
     .agents/skills/chromatic/scripts/build.ts: sha256:320be93892b52543cc868fb5ba6fa1312482adf659289d50a7f82fe51a00222f
@@ -1661,24 +1676,29 @@ dependencies:
     .claude/skills/artifact/scripts/artifact-publish: sha256:84c467f335d59f7ea1f92220ab441b5bbcbbe22b264eb14fa9896465a67952dc
     .claude/skills/brew-cask/SKILL.md: sha256:f13b235e1643b9b12397bce9320893b6b82565c4a9479d6cb4704927fc5804a2
     .claude/skills/browser-form-fill/SKILL.md: sha256:760ce71c506b56c91804f65d12b589d2a622f86b3617b0eb9e336cae4ab7d610
-    .claude/skills/catch-up/SKILL.md: sha256:4d264457dbd3f70997f7864ba201a0fb9fd3bca0650a3f7bf091e781633a6d6e
-    .claude/skills/catch-up/scripts/code-region.ts: sha256:b89dc08d288c58ea6dbc872864ce33e647568200311baace1d3cdbe229215ce8
+    .claude/skills/catch-up/SKILL.md: sha256:1356218bd9770fdba4a01a4c91a14a739f0992f530b16a9601f014632d93f144
+    .claude/skills/catch-up/assets/session-graph.html: sha256:d9adef241f8fb487a959feee55a36923488f87b8d6deab09452005443d885403
+    .claude/skills/catch-up/scripts/code-region.ts: sha256:b2cbcf9117e198c92639c5e8d1b9d0b5b454a05a633001698ff132faa6cfd3b7
     .claude/skills/catch-up/scripts/lib/branch-commands.ts: sha256:e81033dc9f9ba466598df899fb8e9617bc41c9142f12a1259fb8b09c2689bb8e
     .claude/skills/catch-up/scripts/lib/cli.ts: sha256:4ddcf32d3ee4cf533e9d0f65c270f199d2f23c4455c6582184918de6d9b99a7e
+    .claude/skills/catch-up/scripts/lib/forks.ts: sha256:8a11a31b116fcd146ef9335994eee34a04b0bde29b843c0b30aa43391d0de3a9
     .claude/skills/catch-up/scripts/lib/git.ts: sha256:524487d2ede4d49a053f0524fe830c4010d161fa91fa0d3e4d753612b3588d1c
-    .claude/skills/catch-up/scripts/lib/handoffs.ts: sha256:abd3db6ec5821f0f0714ced4fbcfd4726662e1e84f2f735cde68add5dd44c83c
+    .claude/skills/catch-up/scripts/lib/handoffs.ts: sha256:706978cedc44c67f176490fddd66102fcd5f312d6aa33a3365e65874737086d6
     .claude/skills/catch-up/scripts/lib/limit.ts: sha256:15f0eae8fa4bbc6ebeb671c215d29da99c76d43e0fe1069f6b430d011a896f49
     .claude/skills/catch-up/scripts/lib/md.ts: sha256:57b712db109f14e37460ba2235e0d725e01f04b6ba26e0b78f07a12bfcfd81d3
+    .claude/skills/catch-up/scripts/lib/paseo.ts: sha256:b176a5af04b8b57fc66106a1f58361fc6a5b0ed79bc40b4672d9e6bd398d21fb
     .claude/skills/catch-up/scripts/lib/report.ts: sha256:917b96b4fc62e63a52918927130f87af2ff660bc178419672212078c3d6dae50
-    .claude/skills/catch-up/scripts/lib/resume.ts: sha256:e2885348e22c62666876135e2e49266be7bedef289bc6a61f5ac1fd64f15ee00
+    .claude/skills/catch-up/scripts/lib/resume.ts: sha256:57bc4b83a0d91c8f450ac010eec931ff74540b1802572144c75d4e8465a8c8ba
+    .claude/skills/catch-up/scripts/lib/rg.ts: sha256:8109a6c26b668af82438e691cef6147d834e849cd09b5a107079119be6778051
     .claude/skills/catch-up/scripts/lib/time.ts: sha256:b6262e03074c9c1a0b4cce88459183cb7095766942f5ece1d5c505c87c338e29
-    .claude/skills/catch-up/scripts/lib/transcript.ts: sha256:8ca25bfc577fbf4439d0248ed2738f116a998541ee2184066e4beceb8ac3e509
-    .claude/skills/catch-up/scripts/session-region.ts: sha256:9a7a553fe40bda6b405cd3eafb35315c735ae4b3d8ef623c7dc551193ccacb4e
-    .claude/skills/catch-up/scripts/vault-region.ts: sha256:4e18f62da1ca0834970df8b4ef906122b4d74e434c7e9708c5c3d65ea0a0b82e
+    .claude/skills/catch-up/scripts/lib/transcript.ts: sha256:285b1bb074a62d795f464a29f227adb98cf5a40a3b5f5f66192e179cfe17ed83
+    .claude/skills/catch-up/scripts/session-graph.ts: sha256:7317fab4f5447f3da4103c0615bda83ea8cbdb7d6b571b1ff1813785ce263765
+    .claude/skills/catch-up/scripts/session-region.ts: sha256:9fde73ac272767d0ee6bd4b10c5f2d76a65d5038e345c7113e3eaa3c5af8e177
+    .claude/skills/catch-up/scripts/vault-region.ts: sha256:3390f6bde8bbfc033d87f4f31ac86181e818db843880fd3618acc7cc9fcdfb25
     .claude/skills/cc-fork-recover/SKILL.md: sha256:b3c0c9055e3ae2b3ac3b3c9110717046a08b03a443ab051a058241a2ce3d9aa1
     .claude/skills/cc-fork-recover/scripts/cc-fork-recover: sha256:2c386c7bf857a8162c90bc23390dfc51c4c2fd3d9ab21b90b3497e062a40ae8f
-    .claude/skills/cc-fork/SKILL.md: sha256:34d0a6c1472352d48cb4c933788a2a06858224e703ff412a6098269b4511969c
-    .claude/skills/cc-fork/scripts/cc-fork: sha256:a3cd73f406f59034abb085b6aa78739c4f1d40a79ea96e85bcc874b0736d9b01
+    .claude/skills/cc-fork/SKILL.md: sha256:1302d77071e5077037c12af31e9fa9f84ee9cf1406a6afc408779edf3fc2cbeb
+    .claude/skills/cc-fork/scripts/cc-fork: sha256:98e66c98927903134b1c676f63cbb616c2adb33077911339a0b3063d974f0445
     .claude/skills/chromatic/SKILL.md: sha256:2bc299293e0da93daa5d9f43ee0b807c939ae72231ec0ed5aa2848625be2672a
     .claude/skills/chromatic/scripts/build.ts: sha256:320be93892b52543cc868fb5ba6fa1312482adf659289d50a7f82fe51a00222f
     .claude/skills/chromatic/scripts/chromatic.ts: sha256:9f5b0b4afe8e66e8f512fa4f43f5f6bdea0bb401f9876bfeab1a48a53d477ccd
@@ -1826,13 +1846,13 @@ dependencies:
     .claude/skills/wt-workflow/SKILL.md: sha256:dd84e2e58982cb8d20fffa9ce7796d58aec2196267b42a6e7c6b6c4de0453431
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:be0177a6f6df93254d59ace8b07253a9b6de7cfad8fbf5b6af536bdd116fca00
+  content_hash: sha256:d955119bdb49c1100105478ac00f64e03478a92286bf08c473eab46c86af946b
   package_targets:
   - claude
   - codex
   constraint: ^1.0.0
-  resolved_tag: v1.38.0+c765bb8
-  resolved_at: '2026-12-21T04:18:58+00:00'
+  resolved_tag: v1.39.0+feefadb
+  resolved_at: '2026-12-21T05:06:27+00:00'
   declared_license: UNLICENSED
 deployments:
 - kind: project-relative
@@ -2050,7 +2070,16 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:4d264457dbd3f70997f7864ba201a0fb9fd3bca0650a3f7bf091e781633a6d6e
+  content_hash: sha256:1356218bd9770fdba4a01a4c91a14a739f0992f530b16a9601f014632d93f144
+- kind: project-relative
+  target: claude
+  value: .claude/skills/catch-up/assets/session-graph.html
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:d9adef241f8fb487a959feee55a36923488f87b8d6deab09452005443d885403
 - kind: project-relative
   target: claude
   value: .claude/skills/catch-up/scripts/code-region.ts
@@ -2059,7 +2088,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:b89dc08d288c58ea6dbc872864ce33e647568200311baace1d3cdbe229215ce8
+  content_hash: sha256:b2cbcf9117e198c92639c5e8d1b9d0b5b454a05a633001698ff132faa6cfd3b7
 - kind: project-relative
   target: claude
   value: .claude/skills/catch-up/scripts/lib/branch-commands.ts
@@ -2080,6 +2109,15 @@ deployments:
   content_hash: sha256:4ddcf32d3ee4cf533e9d0f65c270f199d2f23c4455c6582184918de6d9b99a7e
 - kind: project-relative
   target: claude
+  value: .claude/skills/catch-up/scripts/lib/forks.ts
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:8a11a31b116fcd146ef9335994eee34a04b0bde29b843c0b30aa43391d0de3a9
+- kind: project-relative
+  target: claude
   value: .claude/skills/catch-up/scripts/lib/git.ts
   runtime: null
   scope: user
@@ -2095,7 +2133,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:abd3db6ec5821f0f0714ced4fbcfd4726662e1e84f2f735cde68add5dd44c83c
+  content_hash: sha256:706978cedc44c67f176490fddd66102fcd5f312d6aa33a3365e65874737086d6
 - kind: project-relative
   target: claude
   value: .claude/skills/catch-up/scripts/lib/limit.ts
@@ -2116,6 +2154,15 @@ deployments:
   content_hash: sha256:57b712db109f14e37460ba2235e0d725e01f04b6ba26e0b78f07a12bfcfd81d3
 - kind: project-relative
   target: claude
+  value: .claude/skills/catch-up/scripts/lib/paseo.ts
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:b176a5af04b8b57fc66106a1f58361fc6a5b0ed79bc40b4672d9e6bd398d21fb
+- kind: project-relative
+  target: claude
   value: .claude/skills/catch-up/scripts/lib/report.ts
   runtime: null
   scope: user
@@ -2131,7 +2178,16 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:e2885348e22c62666876135e2e49266be7bedef289bc6a61f5ac1fd64f15ee00
+  content_hash: sha256:57bc4b83a0d91c8f450ac010eec931ff74540b1802572144c75d4e8465a8c8ba
+- kind: project-relative
+  target: claude
+  value: .claude/skills/catch-up/scripts/lib/rg.ts
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:8109a6c26b668af82438e691cef6147d834e849cd09b5a107079119be6778051
 - kind: project-relative
   target: claude
   value: .claude/skills/catch-up/scripts/lib/time.ts
@@ -2149,7 +2205,16 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:8ca25bfc577fbf4439d0248ed2738f116a998541ee2184066e4beceb8ac3e509
+  content_hash: sha256:285b1bb074a62d795f464a29f227adb98cf5a40a3b5f5f66192e179cfe17ed83
+- kind: project-relative
+  target: claude
+  value: .claude/skills/catch-up/scripts/session-graph.ts
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:7317fab4f5447f3da4103c0615bda83ea8cbdb7d6b571b1ff1813785ce263765
 - kind: project-relative
   target: claude
   value: .claude/skills/catch-up/scripts/session-region.ts
@@ -2158,7 +2223,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:9a7a553fe40bda6b405cd3eafb35315c735ae4b3d8ef623c7dc551193ccacb4e
+  content_hash: sha256:9fde73ac272767d0ee6bd4b10c5f2d76a65d5038e345c7113e3eaa3c5af8e177
 - kind: project-relative
   target: claude
   value: .claude/skills/catch-up/scripts/vault-region.ts
@@ -2167,7 +2232,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:4e18f62da1ca0834970df8b4ef906122b4d74e434c7e9708c5c3d65ea0a0b82e
+  content_hash: sha256:3390f6bde8bbfc033d87f4f31ac86181e818db843880fd3618acc7cc9fcdfb25
 - kind: project-relative
   target: claude
   value: .claude/skills/cc-fork
@@ -2212,7 +2277,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:34d0a6c1472352d48cb4c933788a2a06858224e703ff412a6098269b4511969c
+  content_hash: sha256:1302d77071e5077037c12af31e9fa9f84ee9cf1406a6afc408779edf3fc2cbeb
 - kind: project-relative
   target: claude
   value: .claude/skills/cc-fork/scripts/cc-fork
@@ -2221,7 +2286,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:a3cd73f406f59034abb085b6aa78739c4f1d40a79ea96e85bcc874b0736d9b01
+  content_hash: sha256:98e66c98927903134b1c676f63cbb616c2adb33077911339a0b3063d974f0445
 - kind: project-relative
   target: claude
   value: .claude/skills/chromatic
@@ -6415,7 +6480,16 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:4d264457dbd3f70997f7864ba201a0fb9fd3bca0650a3f7bf091e781633a6d6e
+  content_hash: sha256:1356218bd9770fdba4a01a4c91a14a739f0992f530b16a9601f014632d93f144
+- kind: project-relative
+  target: codex
+  value: .agents/skills/catch-up/assets/session-graph.html
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:d9adef241f8fb487a959feee55a36923488f87b8d6deab09452005443d885403
 - kind: project-relative
   target: codex
   value: .agents/skills/catch-up/scripts/code-region.ts
@@ -6424,7 +6498,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:b89dc08d288c58ea6dbc872864ce33e647568200311baace1d3cdbe229215ce8
+  content_hash: sha256:b2cbcf9117e198c92639c5e8d1b9d0b5b454a05a633001698ff132faa6cfd3b7
 - kind: project-relative
   target: codex
   value: .agents/skills/catch-up/scripts/lib/branch-commands.ts
@@ -6445,6 +6519,15 @@ deployments:
   content_hash: sha256:4ddcf32d3ee4cf533e9d0f65c270f199d2f23c4455c6582184918de6d9b99a7e
 - kind: project-relative
   target: codex
+  value: .agents/skills/catch-up/scripts/lib/forks.ts
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:8a11a31b116fcd146ef9335994eee34a04b0bde29b843c0b30aa43391d0de3a9
+- kind: project-relative
+  target: codex
   value: .agents/skills/catch-up/scripts/lib/git.ts
   runtime: null
   scope: user
@@ -6460,7 +6543,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:abd3db6ec5821f0f0714ced4fbcfd4726662e1e84f2f735cde68add5dd44c83c
+  content_hash: sha256:706978cedc44c67f176490fddd66102fcd5f312d6aa33a3365e65874737086d6
 - kind: project-relative
   target: codex
   value: .agents/skills/catch-up/scripts/lib/limit.ts
@@ -6481,6 +6564,15 @@ deployments:
   content_hash: sha256:57b712db109f14e37460ba2235e0d725e01f04b6ba26e0b78f07a12bfcfd81d3
 - kind: project-relative
   target: codex
+  value: .agents/skills/catch-up/scripts/lib/paseo.ts
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:b176a5af04b8b57fc66106a1f58361fc6a5b0ed79bc40b4672d9e6bd398d21fb
+- kind: project-relative
+  target: codex
   value: .agents/skills/catch-up/scripts/lib/report.ts
   runtime: null
   scope: user
@@ -6496,7 +6588,16 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:e2885348e22c62666876135e2e49266be7bedef289bc6a61f5ac1fd64f15ee00
+  content_hash: sha256:57bc4b83a0d91c8f450ac010eec931ff74540b1802572144c75d4e8465a8c8ba
+- kind: project-relative
+  target: codex
+  value: .agents/skills/catch-up/scripts/lib/rg.ts
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:8109a6c26b668af82438e691cef6147d834e849cd09b5a107079119be6778051
 - kind: project-relative
   target: codex
   value: .agents/skills/catch-up/scripts/lib/time.ts
@@ -6514,7 +6615,16 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:8ca25bfc577fbf4439d0248ed2738f116a998541ee2184066e4beceb8ac3e509
+  content_hash: sha256:285b1bb074a62d795f464a29f227adb98cf5a40a3b5f5f66192e179cfe17ed83
+- kind: project-relative
+  target: codex
+  value: .agents/skills/catch-up/scripts/session-graph.ts
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:7317fab4f5447f3da4103c0615bda83ea8cbdb7d6b571b1ff1813785ce263765
 - kind: project-relative
   target: codex
   value: .agents/skills/catch-up/scripts/session-region.ts
@@ -6523,7 +6633,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:9a7a553fe40bda6b405cd3eafb35315c735ae4b3d8ef623c7dc551193ccacb4e
+  content_hash: sha256:9fde73ac272767d0ee6bd4b10c5f2d76a65d5038e345c7113e3eaa3c5af8e177
 - kind: project-relative
   target: codex
   value: .agents/skills/catch-up/scripts/vault-region.ts
@@ -6532,7 +6642,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:4e18f62da1ca0834970df8b4ef906122b4d74e434c7e9708c5c3d65ea0a0b82e
+  content_hash: sha256:3390f6bde8bbfc033d87f4f31ac86181e818db843880fd3618acc7cc9fcdfb25
 - kind: project-relative
   target: codex
   value: .agents/skills/cc-fork
@@ -6577,7 +6687,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:34d0a6c1472352d48cb4c933788a2a06858224e703ff412a6098269b4511969c
+  content_hash: sha256:1302d77071e5077037c12af31e9fa9f84ee9cf1406a6afc408779edf3fc2cbeb
 - kind: project-relative
   target: codex
   value: .agents/skills/cc-fork/scripts/cc-fork
@@ -6586,7 +6696,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:a3cd73f406f59034abb085b6aa78739c4f1d40a79ea96e85bcc874b0736d9b01
+  content_hash: sha256:98e66c98927903134b1c676f63cbb616c2adb33077911339a0b3063d974f0445
 - kind: project-relative
   target: codex
   value: .agents/skills/chromatic
