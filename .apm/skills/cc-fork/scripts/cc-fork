@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { Readable } from "node:stream"
 import { defineCommand, runMain } from "citty"
-import { Provider } from "../../../../paseo/plugins/session-opener/shared/contracts.ts"
+import type { ImportRequest } from "../../../../paseo/plugins/session-opener/server/daemon-import.ts"
 
 const SELF = "cc-fork"
 const PROJECTS = join(homedir(), ".claude", "projects")
@@ -257,7 +257,7 @@ async function forkCodex(threadId: string, { message, needle, title }: ForkArgs)
   return forked
 }
 
-async function paseoImport(provider: Provider, fork: Fork, workspace?: string) {
+async function paseoImport(provider: "claude" | "codex", fork: Fork, workspace?: string) {
   const explicitWorkspace = workspace?.trim() || process.env.PASEO_WORKSPACE_ID?.trim()
   const sourceAgent = process.env.PASEO_AGENT_ID?.trim()
   const { cwd, id: sessionId } = fork
@@ -275,7 +275,13 @@ async function paseoImport(provider: Provider, fork: Fork, workspace?: string) {
     await withDaemonConnection(async (daemon) => {
       const workspaceId = explicitWorkspace || (sourceAgent && await daemon.workspaceIdForAgent(sourceAgent))
       if (!workspaceId) throw new Error(`no workspace for Paseo agent ${sourceAgent}`)
-      const agent = await daemon.importSession({ provider, sessionId, cwd, workspaceId, timeoutMs: IMPORT_TIMEOUT_MS })
+      const agent = await daemon.importSession({
+        provider: provider as ImportRequest["provider"],
+        sessionId,
+        cwd,
+        workspaceId,
+        timeoutMs: IMPORT_TIMEOUT_MS,
+      })
       warn(`imported into Paseo workspace ${workspaceId} → ${agent.id}`)
     })
   } catch (error) {
@@ -331,18 +337,18 @@ const main = defineCommand({
 
     const sessionId = args.session || claudeId || codexId
     if (!sessionId) die("no session ID; pass a Claude session ID or run inside Claude Code or Codex")
-    const provider = sessionId === codexId ? Provider.Codex : Provider.Claude
+    const provider = sessionId === codexId ? "codex" : "claude"
     const needle = args["match-text"] === undefined ? undefined : normalized(args["match-text"])
     if (!args.message && needle === "") die("--match-text is empty")
 
     try {
       const options = { message: args.message, needle, title: args.title, current: sessionId === claudeId }
-      const fork = provider === Provider.Codex ? await forkCodex(sessionId, options) : await forkClaude(sessionId, options)
+      const fork = provider === "codex" ? await forkCodex(sessionId, options) : await forkClaude(sessionId, options)
       warn(`forked → ${fork.id}`)
-      if (provider === Provider.Codex) warn("the selected message is in model context and may be hidden in the UI")
+      if (provider === "codex") warn("the selected message is in model context and may be hidden in the UI")
       if (args.paseo) await paseoImport(provider, fork, args.workspace)
 
-      const resume = provider === Provider.Codex ? "codex resume" : "claude --resume"
+      const resume = provider === "codex" ? "codex resume" : "claude --resume"
       process.stdout.write(`${args.resume ? `${resume} ` : ""}${fork.id}\n`)
     } catch (error) {
       die(errorText(error))

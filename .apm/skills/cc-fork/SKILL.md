@@ -5,6 +5,8 @@ description: Fork a Claude Code or Codex session through a user message.
 
 Pass a quote from the target user message. Shell-quote it as literal text.
 
+Run outside the sandbox in Claude Code and Codex so the command can write to the provider's session store and reach the local Paseo daemon for import. Use `dangerouslyDisableSandbox: true` in Claude Code or `sandbox_permissions: "require_escalated"` in Codex.
+
 ```bash
 cc-fork --match-text '<quoted user message>'
 ```
