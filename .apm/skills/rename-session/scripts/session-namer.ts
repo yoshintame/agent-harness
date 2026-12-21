@@ -6,6 +6,7 @@ import { basename, join } from 'node:path'
 
 import {
   applyPaseoTitle,
+  belongsToSession,
   FEATURE_REGEX,
   formatSessionName,
   isRecord,
@@ -64,6 +65,7 @@ const JOB_MAX_AGE_MS = 15 * 60_000
 const JOB_RETENTION_MS = 14 * 24 * 60 * 60_000
 const TRANSCRIPT_WAIT_MS = 30_000
 const AGENT_RECORD_WAIT_MS = 10_000
+const FOREIGN_AGENT = 'agent belongs to another session'
 const OP_TIMEOUT_MS = 90_000
 const API_TIMEOUT_MS = 30_000
 const FALLBACK_TIMEOUT_MS = 120_000
@@ -266,6 +268,7 @@ async function nameJob(raw: string): Promise<Record<string, unknown>> {
     const agent = await waitForAgentRecord(job.paseo.awaitAgentId)
     if (agent === undefined) return { status: 'skipped', reason: 'paseo agent record missing' }
     if (agent.child) return { status: 'skipped', reason: 'paseo child agent' }
+    if (!belongsToSession(agent, job.target.id)) return { status: 'skipped', reason: FOREIGN_AGENT }
     job.paseo.agentId = agent.id
     job.paseo.workspaceId ??= nonEmpty(agent.workspaceId)
   }
@@ -287,7 +290,7 @@ async function nameJob(raw: string): Promise<Record<string, unknown>> {
   }
 
   const agent = applyAgentName(job, resolved.name)
-  const workspace = applyWorkspaceTitle(job, agent?.workspaceId, resolved.workspaceTitle)
+  const workspace = agent?.outcome === FOREIGN_AGENT ? 'skipped' : applyWorkspaceTitle(job, agent?.workspaceId, resolved.workspaceTitle)
   return { status: 'named', name: resolved.name, source: resolved.source, agent: agent?.outcome, workspace }
 }
 
@@ -447,6 +450,7 @@ async function callApi(rawRequest: string): Promise<void> {
 function applyAgentName(job: Job, name: string): { outcome: string; workspaceId: string } | undefined {
   const agent = job.paseo.agentId === undefined ? resolvePaseoAgent(job.target.id) : readPaseoAgent(job.paseo.agentId)
   if (agent === undefined) return job.paseo.agentId === undefined ? undefined : { outcome: 'agent not found', workspaceId: '' }
+  if (!belongsToSession(agent, job.target.id)) return { outcome: FOREIGN_AGENT, workspaceId: '' }
   const outcome = applyPaseoTitle(agent.title, name, (title) => isPromptTitle(title, job), () =>
     runPaseo(['agent', 'update', agent.id, '--name', name]),
   )

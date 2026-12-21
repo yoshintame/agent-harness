@@ -247,9 +247,13 @@ export function inspectPaseoAgent(
     : []
   const hinted = agents.find((agent) => agent.id === hintId)
   const missingAgentId = hintId !== undefined && hinted === undefined ? hintId : undefined
-  if (hinted !== undefined && (hinted.providerId === undefined || hinted.providerId === providerId)) return { agent: hinted }
+  if (hinted !== undefined && belongsToSession(hinted, providerId)) return { agent: hinted }
   const matches = agents.filter((agent) => agent.providerId === providerId)
   return { agent: matches.length === 1 ? matches[0] : undefined, missingAgentId }
+}
+
+export function belongsToSession(agent: PaseoAgent, providerId: string): boolean {
+  return agent.providerId === undefined || agent.providerId === providerId
 }
 
 export function readPaseoAgent(agentId: string): PaseoAgent | undefined {

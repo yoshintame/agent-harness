@@ -752,3 +752,44 @@ test('a delayed agent record that turns out to be a child is never named', async
   expect(apiRequests).toEqual([])
   expect(sideEffectCalls()).toEqual([])
 })
+
+function writeForeignAgent(nativeHandle: string): void {
+  const agents = join(home, '.paseo', 'agents', 'project')
+  mkdirSync(agents, { recursive: true })
+  writeFileSync(
+    join(agents, 'agent-1.json'),
+    JSON.stringify({ id: 'agent-1', labels: {}, persistence: { nativeHandle }, runtimeInfo: {}, title: '', workspaceId: 'wks_example' }),
+  )
+}
+
+test('a delayed agent record of another provider session is skipped before any model call', async () => {
+  writeTranscript([])
+  writePaseoWorkspaceTitle(null)
+  const job = prepare(claudeInput(), paseoEnv)
+
+  const running = runJob(job, { ...paseoEnv, SESSION_NAMING_AGENT_WAIT_MS: '5000' })
+  await Bun.sleep(700)
+  writeForeignAgent('other-session')
+  await running
+
+  expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({ status: 'skipped', reason: 'agent belongs to another session' })
+  expect(claudeTitles()).toEqual([])
+  expect(apiRequests).toEqual([])
+  expect(sideEffectCalls()).toEqual([])
+})
+
+test('an agent record that gains another session before the write is left alone with its workspace', async () => {
+  writeTranscript([])
+  writePaseo()
+  const job = prepare(claudeInput(), paseoEnv)
+  writeForeignAgent('other-session')
+
+  await runJob(job, paseoEnv)
+
+  expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({
+    status: 'named',
+    agent: 'agent belongs to another session',
+    workspace: 'skipped',
+  })
+  expect(paseoArgs()).toEqual([])
+})
