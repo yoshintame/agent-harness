@@ -88,7 +88,6 @@ in
       "~/.local/bin/cc-trace-compact" = harness "claude/tools/cc-trace/cc-trace-compact.ts";
       "~/.local/bin/cc-trace-break" = harness "claude/tools/cc-trace/cc-trace-break.ts";
       "~/.local/bin/claude-code-patch" = harness "claude/tools/claude-code-patch";
-      "~/.local/bin/cc-fork" = harness ".apm/skills/cc-fork/scripts/cc-fork";
       "~/.local/bin/cc-fork-recover" = harness ".apm/skills/cc-fork-recover/scripts/cc-fork-recover";
     };
   };

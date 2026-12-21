@@ -8,7 +8,7 @@ import { Readable } from "node:stream"
 import { defineCommand, runMain } from "citty"
 import type { ImportRequest } from "../../../../paseo/plugins/session-opener/server/daemon-import.ts"
 
-const SELF = "cc-fork"
+const SELF = "fork-session"
 const PROJECTS = join(homedir(), ".claude", "projects")
 const CODEX_TIMEOUT_MS = 15000
 const IMPORT_TIMEOUT_MS = 10000

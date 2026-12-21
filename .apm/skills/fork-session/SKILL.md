@@ -1,5 +1,5 @@
 ---
-name: cc-fork
+name: fork-session
 description: Fork a Claude Code or Codex session through a user message.
 ---
 
@@ -8,7 +8,7 @@ Pass a quote from the target user message. Shell-quote it as literal text.
 Run outside the sandbox in Claude Code and Codex so the command can write to the provider's session store and reach the local Paseo daemon for import. Use `dangerouslyDisableSandbox: true` in Claude Code or `sandbox_permissions: "require_escalated"` in Codex.
 
 ```bash
-cc-fork --match-text '<quoted user message>'
+fork-session --match-text '<quoted user message>'
 ```
 
 Pass `-t` to name the fork. When both provider session variables are set, unset the other provider's variable for this invocation. Text matching takes the first matching earlier user message in the current session and skips the latest user message, which may contain the fork request and quote. In Claude Code, `-m <message-uuid>` selects an exact message.
