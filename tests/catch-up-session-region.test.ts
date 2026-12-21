@@ -379,3 +379,58 @@ test('a chain pulls in upstream handoffs that match nothing themselves', () => {
     '- OPEN because: last link bbbbbbbb 🔴 «impl/widget-land»',
   ])
 })
+
+test('a late task notification and an empty reply move neither the last work nor the quoted answer', () => {
+  const NOTIFIED = 'eeeeeeee-0000-4000-8000-000000000005'
+  writeSession(slug(workDir), NOTIFIED, [
+    user(NOTIFIED, '2026-11-23T10:00:00.000Z', 'check widget-x against TICKET-7'),
+    assistant(NOTIFIED, '2026-11-23T10:01:00.000Z', [{ type: 'text', text: 'Checked, all good.' }]),
+    user(NOTIFIED, '2026-11-26T10:00:00.000Z', '<task-notification>background agent finished</task-notification>'),
+    assistant(NOTIFIED, '2026-11-26T10:01:00.000Z', [{ type: 'text', text: 'No response requested.' }]),
+    title(NOTIFIED, '🔴 ask/widget-check'),
+  ])
+
+  const r = run(['widget-x', 'TICKET-7'])
+
+  expect(section(r.out, '4. Unfinished')).toContain(
+    `### 🔴 ask/widget-check — ${NOTIFIED}\n- last work: 2026-11-23 10:01 · last speaker: assistant (waiting on the user)\n`,
+  )
+  expect(section(r.out, '4. Unfinished')).toContain('> Checked, all good.')
+})
+
+test('agent work after a task notification moves the last work and the quoted answer', () => {
+  const NOTIFIED = 'eeeeeeee-0000-4000-8000-000000000006'
+  writeSession(slug(workDir), NOTIFIED, [
+    user(NOTIFIED, '2026-11-23T10:00:00.000Z', 'check widget-x against TICKET-7'),
+    assistant(NOTIFIED, '2026-11-23T10:01:00.000Z', [{ type: 'text', text: 'Launched the checker.' }]),
+    user(NOTIFIED, '2026-11-26T10:00:00.000Z', '<task-notification>background agent finished</task-notification>'),
+    assistant(NOTIFIED, '2026-11-26T10:01:00.000Z', [{ type: 'text', text: 'The checker found one gap; fixing it.' }]),
+    title(NOTIFIED, '🔴 ask/widget-check'),
+  ])
+
+  const r = run(['widget-x', 'TICKET-7'])
+
+  expect(section(r.out, '4. Unfinished')).toContain(
+    `### 🔴 ask/widget-check — ${NOTIFIED}\n- last work: 2026-11-26 10:01 · last speaker: assistant (waiting on the user)\n`,
+  )
+  expect(section(r.out, '4. Unfinished')).toContain('> The checker found one gap; fixing it.')
+})
+
+test('a message from another agent is not the owner speaking, and the agent reply after it is the last answer', () => {
+  const PEERED = 'eeeeeeee-0000-4000-8000-000000000007'
+  writeSession(slug(workDir), PEERED, [
+    user(PEERED, '2026-11-23T10:00:00.000Z', 'check widget-x against TICKET-7'),
+    assistant(PEERED, '2026-11-23T10:01:00.000Z', [{ type: 'text', text: 'Launched the checker.' }]),
+    user(PEERED, '2026-11-26T10:00:00.000Z', 'Another Claude session sent a message:\n<agent-message from="a1b2c3">\nchecker done', { isMeta: true, origin: { kind: 'peer' } }),
+    assistant(PEERED, '2026-11-26T10:01:00.000Z', [{ type: 'text', text: 'The checker passed.' }]),
+    user(PEERED, '2026-11-27T10:00:00.000Z', 'Agent e0e0e0e0-0000-4000-8000-000000000001 (checker) finished.\n\nServer: srv_1'),
+    title(PEERED, '🔴 ask/widget-peer'),
+  ])
+
+  const r = run(['widget-x', 'TICKET-7'])
+
+  expect(section(r.out, '4. Unfinished')).toContain(
+    `### 🔴 ask/widget-peer — ${PEERED}\n- last work: 2026-11-26 10:01 · last speaker: assistant (waiting on the user)\n`,
+  )
+  expect(section(r.out, '4. Unfinished')).toContain('> The checker passed.')
+})

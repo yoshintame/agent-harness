@@ -42,8 +42,14 @@ export function decodeSlug(slug: string, hints: Iterable<string>): string | null
   return decodeCache.get(slug)!
 }
 
+const SAFE_WORD_RE = /^[A-Za-z0-9_@%+=:,./-]+$/
+
 export function shellQuote(p: string): string {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(p) ? p : `'${p.replaceAll("'", "'\\''")}'`
+  return SAFE_WORD_RE.test(p) ? p : `'${p.replaceAll("'", "'\\''")}'`
+}
+
+export function fishQuote(p: string): string {
+  return SAFE_WORD_RE.test(p) ? p : `'${p.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
 }
 
 export interface ResumeTarget {
@@ -53,15 +59,15 @@ export interface ResumeTarget {
   cwds: ReadonlySet<string>
 }
 
-export function resumeOf(s: ResumeTarget): { primary: string; others: string[] } {
+export function resumeOf(s: ResumeTarget, quote: (p: string) => string = shellQuote): { primary: string; others: string[]; path: string | null } {
   const hints = s.lastCwd ? [s.lastCwd, ...s.cwds] : [...s.cwds]
   const decoded = s.dirs.map((slug) => ({ slug, path: decodeSlug(slug, hints) }))
   const cmd = (d: { slug: string; path: string | null }) =>
-    d.path ? `cd ${shellQuote(d.path)} && claude --resume ${s.id}` : `cd <decode ${d.slug}> && claude --resume ${s.id}`
+    d.path ? `cd ${quote(d.path)} && claude --resume ${s.id}` : `cd <decode ${d.slug}> && claude --resume ${s.id}`
   const ok = decoded.filter((d) => d.path)
   const last = s.lastCwd
   const best = ok.find((d) => last && (last === d.path || last.startsWith(d.path + '/'))) ?? ok[0]
-  if (best) return { primary: cmd(best), others: decoded.filter((d) => d !== best).map(cmd) }
-  if (decoded.length > 0) return { primary: cmd(decoded[0]!), others: decoded.slice(1).map(cmd) }
-  return { primary: `(no transcript found) claude --resume ${s.id}`, others: [] }
+  if (best) return { primary: cmd(best), others: decoded.filter((d) => d !== best).map(cmd), path: best.path }
+  if (decoded.length > 0) return { primary: cmd(decoded[0]!), others: decoded.slice(1).map(cmd), path: null }
+  return { primary: `(no transcript found) claude --resume ${s.id}`, others: [], path: null }
 }

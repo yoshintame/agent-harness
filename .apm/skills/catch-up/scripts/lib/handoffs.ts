@@ -13,11 +13,15 @@ export interface Handoff {
   createdBy: SessionRef
   createdAt: string
   consumedBy: SessionRef[]
+  consumedAt: (string | null)[]
+  heading: string
   text: string
 }
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const REF_RE = new RegExp(`(?:(claude|codex):)?(${UUID})`, 'g')
+const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---/
+const DATE_RE = /^\d{4}-\d{2}-\d{2}(?:$|[T ])/
 const OPEN_STATUS = 'open'
 const CANCELLED_STATUS = 'cancelled'
 
@@ -25,8 +29,27 @@ function refsIn(value: string | undefined): SessionRef[] {
   return [...(value ?? '').matchAll(REF_RE)].map((m) => ({ kind: m[1] ?? 'claude', id: m[2]!.toLowerCase() }))
 }
 
+function listItems(value: string | undefined): string[] {
+  return (value ?? '')
+    .replace(/^\[|\]$/g, '')
+    .split(',')
+    .map((item) => item.trim().replace(/^["']|["']$/g, ''))
+}
+
+function consumedTimes(kv: Record<string, string>): (string | null)[] {
+  const by = listItems(kv['consumed_by'])
+  const at = listItems(kv['consumed_at'])
+  const refs = by.map(refsIn)
+  const aligned = by.length === at.length && refs.every((r) => r.length <= 1)
+  return refs.flatMap((r, i) => r.map(() => (aligned ? dateOrNull(at[i]) : null)))
+}
+
+function dateOrNull(value: string | undefined): string | null {
+  return value !== undefined && DATE_RE.test(value) && Number.isFinite(Date.parse(value)) ? value : null
+}
+
 function frontmatter(text: string): Record<string, string> | null {
-  const fm = text.match(/^---\n([\s\S]*?)\n---/)
+  const fm = text.match(FRONTMATTER_RE)
   if (!fm) return null
   const kv: Record<string, string> = {}
   for (const line of fm[1]!.split('\n')) {
@@ -47,6 +70,8 @@ export function parseHandoff(path: string, name: string, text: string): Handoff 
     createdBy,
     createdAt: kv['created_at'] ?? '',
     consumedBy: refsIn(kv['consumed_by']),
+    consumedAt: consumedTimes(kv),
+    heading: text.replace(FRONTMATTER_RE, '').match(/^# (.*)$/m)?.[1]?.trim() ?? '',
     text: text.toLowerCase(),
   }
 }
@@ -86,6 +111,14 @@ export function isOpenHandoff(h: Handoff): boolean {
 
 export function isCancelledHandoff(h: Handoff): boolean {
   return h.status === CANCELLED_STATUS
+}
+
+export function handoffsBySession(all: readonly Handoff[]): Map<string, Handoff[]> {
+  const out = new Map<string, Handoff[]>()
+  for (const h of all) {
+    for (const id of new Set([h.createdBy, ...h.consumedBy].map((r) => r.id))) out.set(id, [...(out.get(id) ?? []), h])
+  }
+  return out
 }
 
 export function handoffChains(all: readonly Handoff[], seeds: readonly Handoff[]): Handoff[][] {
