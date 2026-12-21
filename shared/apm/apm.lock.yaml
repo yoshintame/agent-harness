@@ -1889,6 +1889,30 @@ dependencies:
   resolved_tag: v1.40.0+8d5c715
   resolved_at: '2026-12-21T05:29:50+00:00'
   declared_license: UNLICENSED
+- repo_url: yoshintame/dbml-viewer
+  name: dbml-viewer
+  host: github.com
+  resolved_commit: 0ea978a8dd92c2f4eca4809bc83a3d6b5e23f60f
+  version: 0.0.0-development
+  package_type: apm_package
+  deployed_files:
+  - .agents/skills/dbml-viewer
+  - .agents/skills/dbml-viewer/LICENSE
+  - .agents/skills/dbml-viewer/SKILL.md
+  - .claude/skills/dbml-viewer
+  - .claude/skills/dbml-viewer/LICENSE
+  - .claude/skills/dbml-viewer/SKILL.md
+  deployed_file_hashes:
+    .agents/skills/dbml-viewer/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    .agents/skills/dbml-viewer/SKILL.md: sha256:1386fef2d9e04cb1b45f0d15c2a0aab222e494df54c91e4838f53c5bf1105c89
+    .claude/skills/dbml-viewer/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    .claude/skills/dbml-viewer/SKILL.md: sha256:1386fef2d9e04cb1b45f0d15c2a0aab222e494df54c91e4838f53c5bf1105c89
+  content_hash: sha256:36df63c8c49bc3dc226f0c894c7a34c71fd7b184cdc709263c14b660e1107176
+  declared_license: Apache-2.0
+  carried_licenses:
+  - path: .apm/skills/dbml-viewer/LICENSE
+    source: LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 deployments:
 - kind: project-relative
   target: claude
@@ -2403,6 +2427,33 @@ deployments:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
   content_hash: sha256:3c7792eb313fd4d5756f71bf580867a2bbe6813ef75458275ac4c797b249dfbc
+- kind: project-relative
+  target: claude
+  value: .claude/skills/dbml-viewer
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/dbml-viewer
+  active_owner: yoshintame/dbml-viewer
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/dbml-viewer/LICENSE
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/dbml-viewer
+  active_owner: yoshintame/dbml-viewer
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: claude
+  value: .claude/skills/dbml-viewer/SKILL.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/dbml-viewer
+  active_owner: yoshintame/dbml-viewer
+  content_hash: sha256:1386fef2d9e04cb1b45f0d15c2a0aab222e494df54c91e4838f53c5bf1105c89
 - kind: project-relative
   target: claude
   value: .claude/skills/deep-research
@@ -6849,6 +6900,33 @@ deployments:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
   content_hash: sha256:3c7792eb313fd4d5756f71bf580867a2bbe6813ef75458275ac4c797b249dfbc
+- kind: project-relative
+  target: codex
+  value: .agents/skills/dbml-viewer
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/dbml-viewer
+  active_owner: yoshintame/dbml-viewer
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/dbml-viewer/LICENSE
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/dbml-viewer
+  active_owner: yoshintame/dbml-viewer
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: codex
+  value: .agents/skills/dbml-viewer/SKILL.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/dbml-viewer
+  active_owner: yoshintame/dbml-viewer
+  content_hash: sha256:1386fef2d9e04cb1b45f0d15c2a0aab222e494df54c91e4838f53c5bf1105c89
 - kind: project-relative
   target: codex
   value: .agents/skills/deep-research
