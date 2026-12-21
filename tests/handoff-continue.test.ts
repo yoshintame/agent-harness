@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -305,7 +305,7 @@ describe('duplicate and uncertain launches', () => {
 
     const again = exec(successor, ['launch', path], sourceSession())
     expect(again.code).toBe(3)
-    expect(again.stderr).toContain('a launch was already attempted')
+    expect(again.stderr).toContain('a launch of this handoff was already attempted')
     expect(runCalls().length).toBe(1)
   })
 
@@ -346,6 +346,14 @@ describe('duplicate and uncertain launches', () => {
     expect(existsSync(`${path}.launch`)).toBe(false)
   })
 
+  test('a body that only mentions the placeholder is launched', () => {
+    seed([titled(W1)], [agent('agent-src', '🔴 test-task', W1, SOURCE_SESSION)])
+    const { path } = createHandoff('about-placeholders', sourceSession())
+    writeFileSync(path, readFileSync(path, 'utf8').replace('<!-- handoff body -->', `${BODY}\nKeep the \`<!-- handoff body -->\` marker in templates.\n`))
+
+    expect(exec(successor, ['launch', path], sourceSession()).code).toBe(0)
+  })
+
   test('a picked-up, unwritten or foreign handoff is not launched', () => {
     seed([titled(W1)], [agent('agent-src', '🔴 test-task', W1, SOURCE_SESSION)])
     const unwritten = createHandoff('unwritten', sourceSession()).path
@@ -377,13 +385,75 @@ describe('duplicate and uncertain launches', () => {
     expect(r.stderr).toContain('no workspace_id or successor_name')
   })
 
-  test('a run that fails before creating removes the lock so a retry is possible', () => {
+  test('a failed run without proof keeps both locks until resolve --release, then one relaunch succeeds', () => {
     const path = prepared({ failRun: 'before-create' })
     const r = exec(successor, ['launch', path], sourceSession())
 
     expect(r.code).toBe(1)
-    expect(r.stderr).toContain('provider unavailable')
+    expect(r.stderr).toContain('successor state unknown: paseo run failed: fake paseo: provider unavailable')
+    expect(r.stderr).toContain(`resolve ${path} --release`)
+    expect(r.stderr).toContain('paseo ls -a -g --label handoff=')
+    const lock = JSON.parse(readFileSync(`${path}.launch`, 'utf8'))
+    expect(lock.state).toBe('uncertain')
+    expect(existsSync(lock.guard)).toBe(true)
+
+    const pending = exec(successor, ['resolve', path], sourceSession())
+    expect(pending.code).toBe(3)
+    expect(pending.stderr).toContain('--release')
+    expect(existsSync(`${path}.launch`)).toBe(true)
+
+    const released = exec(successor, ['resolve', path, '--release'], sourceSession())
+    expect(released.code).toBe(0)
+    expect(JSON.parse(released.stdout)).toEqual({ state: 'released' })
     expect(existsSync(`${path}.launch`)).toBe(false)
+    expect(existsSync(lock.guard)).toBe(false)
+
+    const s = state()
+    delete (s as { failRun?: string }).failRun
+    writeFileSync(join(paseoHome, 'fake-state.json'), JSON.stringify(s))
+    expect(exec(successor, ['launch', path], sourceSession()).code).toBe(0)
+    expect(state().agents.filter((a) => a.labels.handoff !== undefined).length).toBe(1)
+  })
+
+  test('a malformed success whose agent is not yet listed stays unknown, and resolve later records it', () => {
+    const path = prepared({ failRun: 'malformed', hideRunAgentFromLs: 1 })
+    const r = exec(successor, ['launch', path], sourceSession())
+
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain('successor state unknown: paseo run exited 0 without an agent id')
+    expect(JSON.parse(readFileSync(`${path}.launch`, 'utf8')).state).toBe('uncertain')
+    expect(exec(successor, ['launch', path], sourceSession()).code).toBe(3)
+
+    const resolved = exec(successor, ['resolve', path], sourceSession())
+    expect(resolved.code).toBe(0)
+    expect(JSON.parse(resolved.stdout)).toEqual({ state: 'launched', agentId: 'agent-1' })
+    const lock = JSON.parse(readFileSync(`${path}.launch`, 'utf8'))
+    expect([lock.state, lock.agentId]).toEqual(['launched', 'agent-1'])
+    expect(existsSync(lock.guard)).toBe(false)
+    expect(runCalls().length).toBe(1)
+  })
+
+  test('a malformed success is recognised by its label when it is listed', () => {
+    const path = prepared({ failRun: 'malformed' })
+    const r = exec(successor, ['launch', path], sourceSession())
+
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.stdout).agentId).toBe('agent-1')
+  })
+
+  test('a lock that cannot be written for another reason is reported, not taken for a held lock', () => {
+    const path = prepared()
+    const dir = join(path, '..')
+    chmodSync(dir, 0o555)
+    try {
+      const r = exec(successor, ['launch', path], sourceSession())
+      expect(r.code).toBe(1)
+      expect(r.stderr).toMatch(/EACCES|EPERM/)
+      expect(r.stderr).not.toContain('already attempted')
+    } finally {
+      chmodSync(dir, 0o755)
+    }
+    expect(runCalls()).toEqual([])
   })
 
   test('a run that fails after creating is recognised by its label', () => {
@@ -406,5 +476,122 @@ describe('duplicate and uncertain launches', () => {
     const again = exec(successor, ['launch', path], sourceSession())
     expect(again.code).toBe(3)
     expect(runCalls().length).toBe(1)
+  })
+})
+
+describe('concurrent launches', () => {
+  async function launchTogether(paths: string[], sessions: Record<string, string>[]) {
+    const procs = paths.map((path, i) =>
+      Bun.spawn([process.execPath, successor, 'launch', path], { cwd, env: env(sessions[i]!), stdout: 'pipe', stderr: 'pipe' }),
+    )
+    return Promise.all(procs.map(async (proc) => ({ code: await proc.exited, stderr: await new Response(proc.stderr).text() })))
+  }
+
+  test('two distinct handoffs for the same successor start exactly one agent', async () => {
+    seed([titled(W1)], [agent('agent-src', '🔴 test-task', W1, SOURCE_SESSION), agent('agent-two', '🔴 test-task #2', W1, SUCCESSOR_SESSION)], { runDelayMs: 1500 })
+    const asTwo = { CLAUDE_CODE_SESSION_ID: SUCCESSOR_SESSION, PASEO_AGENT_ID: 'agent-two' }
+    const a = createHandoff('from-source', sourceSession())
+    const b = createHandoff('from-second', asTwo)
+    expect([a.name, b.name]).toEqual(['🔴 test-task #3', '🔴 test-task #3'])
+    writeBody(a.path)
+    writeBody(b.path)
+
+    const results = await launchTogether([a.path, b.path], [sourceSession(), asTwo])
+    expect(results.map((r) => r.code).sort()).toEqual([0, 3])
+    expect(results.find((r) => r.code === 3)!.stderr).toContain('another launch of "🔴 test-task #3"')
+    expect(runCalls().length).toBe(1)
+    expect(readdirSync(join(home, '.agents', 'handoffs', '.launch-guards'))).toEqual([])
+  }, 20_000)
+
+  test('the same handoff launched twice at once starts exactly one agent', async () => {
+    seed([titled(W1)], [agent('agent-src', '🔴 test-task', W1, SOURCE_SESSION)], { runDelayMs: 1500 })
+    const { path } = createHandoff('continue-test-task', sourceSession())
+    writeBody(path)
+
+    const results = await launchTogether([path, path], [sourceSession(), sourceSession()])
+    expect(results.map((r) => r.code).sort()).toEqual([0, 3])
+    expect(runCalls().length).toBe(1)
+  }, 20_000)
+
+  test('after one launch finishes, a second handoff with the same name is refused by the agent list', () => {
+    seed([titled(W1)], [agent('agent-src', '🔴 test-task', W1, SOURCE_SESSION), agent('agent-two', '🔴 test-task #2', W1, SUCCESSOR_SESSION)])
+    const asTwo = { CLAUDE_CODE_SESSION_ID: SUCCESSOR_SESSION, PASEO_AGENT_ID: 'agent-two' }
+    const a = createHandoff('from-source', sourceSession())
+    const b = createHandoff('from-second', asTwo)
+    writeBody(a.path)
+    writeBody(b.path)
+
+    expect(exec(successor, ['launch', a.path], sourceSession()).code).toBe(0)
+    const second = exec(successor, ['launch', b.path], asTwo)
+    expect(second.code).toBe(3)
+    expect(second.stderr).toContain('already named "🔴 test-task #3"')
+    expect(existsSync(`${b.path}.launch`)).toBe(false)
+    expect(runCalls().length).toBe(1)
+  })
+})
+
+describe('task name and ambiguity', () => {
+  test('--task that differs from the agent task is refused, an equal one is accepted', () => {
+    seed([titled(W1, 'other-title')], [agent('agent-src', '🔴 test-task', W1, SOURCE_SESSION)])
+
+    const differs = exec(successor, ['create', 'next', '--task', 'auth-rework'], sourceSession())
+    expect(differs.code).toBe(3)
+    expect(differs.stderr).toContain('--task auth-rework differs from this task\'s name test-task')
+    expect(existsSync(join(home, '.agents'))).toBe(false)
+
+    expect(createHandoff('next', sourceSession(), ['--task', 'test-task']).name).toBe('🔴 test-task #2')
+  })
+
+  test('the agent name wins over the workspace title', () => {
+    seed([titled(W1, 'other-title')], [agent('agent-src', '🔴 test-task', W1, SOURCE_SESSION)])
+    expect(createHandoff('next', sourceSession()).name).toBe('🔴 test-task #2')
+  })
+
+  test.each([
+    ['PASEO_AGENT_ID belongs to another provider session', { CLAUDE_CODE_SESSION_ID: OUTSIDER_SESSION, PASEO_AGENT_ID: 'agent-src' }],
+    ['PASEO_WORKSPACE_ID disagrees with the agent', { ...sourceSession('agent-src', W2) }],
+    ['PASEO_AGENT_ID is unknown', sourceSession('agent-missing')],
+  ])('an explicit --workspace resolves the ambiguity when %s', (_, session) => {
+    seed([titled(W1), titled(W2, 'other-task')], [agent('agent-src', '🔴 test-task', W1, SOURCE_SESSION)])
+    const refused = exec(successor, ['create', 'next'], session)
+    expect(refused.code).toBe(3)
+    expect(refused.stderr).toContain('pass --workspace')
+
+    const { name, path } = createHandoff('next', session, ['--workspace', W2])
+    expect(name).toBe('🔴 other-task #2')
+    expect(fmLines(path)).toContain(`workspace_id: "${W2}"`)
+  })
+
+  test('two agent records for one session are ambiguous until --workspace is given', () => {
+    seed([titled(W1), titled(W2)], [agent('agent-a', '🔴 test-task', W1, SOURCE_SESSION), agent('agent-b', '🔴 test-task', W2, SOURCE_SESSION)])
+    const session = { CLAUDE_CODE_SESSION_ID: SOURCE_SESSION }
+    const refused = exec(successor, ['create', 'next'], session)
+    expect(refused.code).toBe(3)
+    expect(refused.stderr).toContain('several Paseo agents hold session')
+
+    expect(fmLines(createHandoff('next', session, ['--workspace', W2]).path)).toContain(`workspace_id: "${W2}"`)
+  })
+
+  test('a stale nativeHandle does not hide a current runtime session id', () => {
+    seed([titled(W1)], [agent('agent-src', '🔴 test-task', W1)])
+    const dir = join(paseoHome, 'agents', cwd.replaceAll('/', '-'))
+    writeFileSync(
+      join(dir, 'agent-src.json'),
+      JSON.stringify({ id: 'agent-src', persistence: { nativeHandle: OUTSIDER_SESSION }, runtimeInfo: { sessionId: SOURCE_SESSION } }),
+    )
+    expect(createHandoff('next', sourceSession()).name).toBe('🔴 test-task #2')
+  })
+})
+
+describe('paths with spaces', () => {
+  test('the successor prompt quotes the path', () => {
+    cwd = join(root, 'work', 'my repo')
+    mkdirSync(cwd, { recursive: true })
+    seed([titled(W1)], [agent('agent-src', '🔴 test-task', W1, SOURCE_SESSION)])
+    const { path } = createHandoff('continue-test-task', sourceSession())
+    writeBody(path)
+
+    expect(exec(successor, ['launch', path], sourceSession()).code).toBe(0)
+    expect(runCalls()[0]!.at(-1)).toBe(`/handoff-pickup ${JSON.stringify(path)}`)
   })
 })

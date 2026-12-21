@@ -122,85 +122,19 @@ describe('pickup', () => {
     expect(r.stderr).toContain('warning: this session runs in workspace wks_other, not the handoff\'s wks_example')
   })
 
+  test('malformed metadata is reported on stderr and still kept as written', () => {
+    const path = write('bad.md', [...LEGACY_FM, 'successor_name: "🔴 impl/test-task"'])
+    const r = run([path], asClaude(FIRST))
+
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(BODY)
+    expect(r.stderr).toContain('handoff-pickup: successor_name must be')
+    expect(fmLines(path)).toContain('successor_name: "🔴 impl/test-task"')
+  })
+
   test('a Codex session is recorded with its provider prefix', () => {
     const path = write('continue-test-task.md', META_FM)
     expect(run([path], { CODEX_THREAD_ID: SECOND }).code).toBe(0)
     expect(fmLines(path)).toContain(`consumed_by: [codex:${SECOND}]`)
-  })
-})
-
-describe('naming', () => {
-  test('reads names from frontmatter without stamping or a session id', () => {
-    const path = write('continue-test-task.md', META_FM)
-    const before = readFileSync(path, 'utf8')
-    const r = run(['--naming', path])
-
-    expect(r.code).toBe(0)
-    expect(JSON.parse(r.stdout)).toEqual({
-      path,
-      source: 'frontmatter',
-      workspaceId: 'wks_example',
-      successorName: '🔴 test-task #2',
-      workspaceTitle: 'test-task',
-    })
-    expect(readFileSync(path, 'utf8')).toBe(before)
-  })
-
-  test.each([
-    ['/handoff-pickup PATH', 'claude'],
-    ['$handoff-pickup PATH', 'codex'],
-    ['/dev-handoff-pickup PATH force', 'dev copy with force'],
-    ['\n  $handoff-pickup "PATH"\nmore text', 'quoted after blank line'],
-  ])('extracts the path from the init prompt %p (%s)', (template) => {
-    const path = write('continue-test-task.md', META_FM)
-    const r = run(['--naming', '--prompt', template.replace('PATH', path)])
-
-    expect(r.code).toBe(0)
-    expect(JSON.parse(r.stdout).successorName).toBe('🔴 test-task #2')
-  })
-
-  test('a prompt that is not a pickup command fails', () => {
-    const r = run(['--naming', '--prompt', 'please /handoff-pickup later'])
-    expect(r.code).toBe(1)
-    expect(r.stdout).toBe('')
-  })
-
-  test('legacy handoffs take the name from the file name, deterministically', () => {
-    const path = write('Fix-Reviewer_workspace.md', LEGACY_FM)
-    const first = run(['--naming', path])
-    const second = run(['--naming', path])
-
-    expect(first.code).toBe(0)
-    expect(first.stdout).toBe(second.stdout)
-    expect(JSON.parse(first.stdout)).toEqual({
-      path,
-      source: 'filename',
-      workspaceId: null,
-      successorName: '🔴 fix-reviewer-workspace',
-      workspaceTitle: 'fix-reviewer-workspace',
-    })
-  })
-
-  test('legacy file names keep at most five words and need at least two', () => {
-    const long = write('one-two-three-four-five-six-seven.md', LEGACY_FM)
-    expect(JSON.parse(run(['--naming', long]).stdout).successorName).toBe('🔴 one-two-three-four-five')
-
-    const single = write('continue.md', LEGACY_FM)
-    expect(JSON.parse(run(['--naming', single]).stdout)).toEqual({
-      path: single,
-      source: 'filename',
-      workspaceId: null,
-      successorName: null,
-      workspaceTitle: null,
-    })
-  })
-
-  test('invalid metadata fails naming instead of passing it on', () => {
-    const path = write('bad.md', [...LEGACY_FM, 'successor_name: "🔴 impl/test-task"'])
-    const r = run(['--naming', path])
-
-    expect(r.code).toBe(1)
-    expect(r.stdout).toBe('')
-    expect(r.stderr).toContain('successor_name must be')
   })
 })

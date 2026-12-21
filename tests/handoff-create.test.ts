@@ -57,41 +57,24 @@ test('a Codex session gets a $handoff-pickup command', () => {
   expect(frontmatterLines(handoffPath('next-step'))[1]).toBe(`created_by: codex:${CODEX_THREAD}`)
 })
 
-test('metadata flags become top-level JSON-quoted strings after created_at', () => {
-  const r = run(['next-step', '--workspace-id', 'wks_example', '--successor-name', '🔴 test-task #2', '--workspace-title=test-task'])
+test('a path with spaces comes quoted in the pickup command', () => {
+  cwd = join(root, 'work', 'my repo')
+  mkdirSync(cwd, { recursive: true })
+  const r = run(['next-step'])
+  const path = handoffPath('next-step')
 
   expect(r.code).toBe(0)
-  expect(frontmatterLines(handoffPath('next-step')).slice(3)).toEqual([
-    'workspace_id: "wks_example"',
-    'successor_name: "🔴 test-task #2"',
-    'workspace_title: "test-task"',
-  ])
+  expect(r.stdout).toBe(`${path}\n/handoff-pickup ${JSON.stringify(path)}\n`)
 })
 
-test('a subset of metadata flags writes only those keys', () => {
-  const r = run(['next-step', '--successor-name', '🔴 test-task #3'])
+test('metadata-looking arguments are not written into the frontmatter', () => {
+  const r = run(['next-step', '--workspace-id', 'wks_example'])
 
   expect(r.code).toBe(0)
-  expect(frontmatterLines(handoffPath('next-step')).slice(3)).toEqual(['successor_name: "🔴 test-task #3"'])
+  expect(frontmatterLines(handoffPath('next-step')).length).toBe(3)
 })
 
-test.each([
-  [['--workspace-id', '/tmp/repo']],
-  [['--successor-name', '🔴 impl/test-task']],
-  [['--successor-name', 'test-task #2']],
-  [['--successor-name', '🔴 test-task #1']],
-  [['--successor-name', '🔴 task #2']],
-  [['--workspace-title', 'Test Task']],
-  [['--workspace-title', 'one-two-three-four-five-six']],
-])('rejects invalid metadata %p and writes nothing', (flags) => {
-  const r = run(['next-step', ...flags])
-
-  expect(r.code).toBe(1)
-  expect(r.stderr).toContain('handoff-create: ')
-  expect(existsSync(handoffPath('next-step'))).toBe(false)
-})
-
-test('refuses an existing handoff, a missing session and unknown flags', () => {
+test('refuses an existing handoff and a missing or doubled session', () => {
   expect(run(['next-step']).code).toBe(0)
   const again = run(['next-step'])
   expect(again.code).toBe(1)
@@ -104,10 +87,6 @@ test('refuses an existing handoff, a missing session and unknown flags', () => {
 
   const both = run(['other-step'], { CLAUDE_CODE_SESSION_ID: CLAUDE_SESSION, CODEX_THREAD_ID: CODEX_THREAD })
   expect(both.stderr).toBe('handoff-create: multiple session ids found\n')
-
-  const unknown = run(['other-step', '--workspace', 'wks_example'])
-  expect(unknown.code).toBe(1)
-  expect(unknown.stderr).toContain('unknown flag')
 })
 
 test('every handoff skill bundles the same handoff-meta.ts', () => {

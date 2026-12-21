@@ -5,20 +5,28 @@ description: Перенести текущую работу целиком в н
 
 Загрузи `/handoff-create` через Skill tool: правила тела берутся из него. Файл создаёт и преемника запускает скрипт этого скила, а раздел «Что идёт в файл» ниже заменяет одноимённый раздел `/handoff-create`. Аргумент необязателен: без него цель — продолжить эту работу с того места, где она стоит. `<skill-dir>` — каталог этого файла.
 
+Оба шага ниже запускай вне песочницы: скрипт пишет в `~/.agents/handoffs` и обращается к демону Paseo.
+
 ## Создать файл
 
 ```
-bun <skill-dir>/scripts/successor.ts create <handoff-slug> [--task <task-slug>] [--workspace <wks_id>]
+bun <skill-dir>/scripts/successor.ts create <handoff-slug>
 ```
 
-Запускай вне песочницы: скрипту нужны `~/.agents/handoffs` и демон Paseo.
-
 - Workspace — тот, где работает Paseo-агент этой сессии (`PASEO_AGENT_ID` или id сессии провайдера), только по id. По cwd скрипт workspace не выбирает: на одном каталоге их бывает несколько.
-- Название задачи — из имени этого агента, иначе из названия workspace, иначе из `--task` (английский kebab-slug из 2–5 слов).
+- Название задачи — из имени этого агента, иначе из названия workspace. `--task` не передавай, пока скрипт сам не попросит `pass --task`; `--task`, расходящийся с именем агента или workspace, — отказ.
 - Номер — следующий после всех агентов этой задачи в workspace, включая архивные; первое продолжение — `#2`.
-- Файл пишется так же, как у `handoff-create.ts`, с полями `workspace_id`, `successor_name`, а если у workspace нет названия — ещё `workspace_title`. Stdout — путь к файлу и имя преемника.
+- Stdout — путь к файлу и имя преемника. Во frontmatter, после `created_at`, скрипт пишет строки в JSON-кавычках:
 
-Exit 3 с `never taken from cwd` — сессия не Paseo-агент. Спроси у пользователя id workspace и повтори с `--workspace <wks_id> --task <task-slug>`.
+  ```
+  workspace_id: "wks_example"
+  successor_name: "🔴 test-task #2"
+  workspace_title: "test-task"
+  ```
+
+  `workspace_title` — только когда у workspace нет названия.
+
+Exit 3 с `pass --workspace` — workspace этой сессии не определить: сессия не Paseo-агент или её данные расходятся. Спроси у пользователя id workspace и повтори с `--workspace <wks_id>`. Если после этого придёт `pass --task`, повтори ещё и с `--task <task-slug>` (английский kebab-slug из 2–5 слов).
 
 Тело впиши через `Edit` вместо `<!-- handoff body -->`, frontmatter не трогай.
 
@@ -30,10 +38,12 @@ bun <skill-dir>/scripts/successor.ts launch <path>
 
 Запускается один видимый агент: в workspace из `workspace_id`, с именем `successor_name`, у того же провайдера, с первым промптом `/handoff-pickup <path>` (у Codex — `$handoff-pickup <path>`). Пустое название workspace получает `workspace_title`; название, заданное вручную, и метки статуса workspace не меняются. Stdout — JSON с `agentId`.
 
-- Exit 3 — ничего не запущено: преемник уже есть, номер устарел, handoff уже взят или тело не вписано. Не повторяй и не обходи, передай пользователю причину из stderr.
-- Exit 1 с `successor state unknown` — исход запуска неизвестен, рядом с файлом остался `<path>.launch`. Не запускай повторно: передай пользователю stderr с командой проверки.
+- Exit 3 — ничего не запущено: преемник уже есть, его запускает другой handoff, номер устарел, handoff уже взят или тело не вписано. Не повторяй и не обходи, передай пользователю причину из stderr.
+- Exit 1 с `successor state unknown` — исход запуска неизвестен, блокировки оставлены. Не запускай повторно: передай пользователю stderr целиком, в нём команды проверки и снятия блокировок (`successor.ts resolve <path>`, затем `--release`, если преемника нет).
 
 Ответ: ссылка на файл, имя и id преемника. Команду pickup не выводи — преемник уже получил её первым промптом.
+
+Имя сессии у провайдера по `successor_name` ставит хук первого промпта из `/rename-session` (`session-namer.ts`); без его версии с разбором handoff преемник получит прежнее имя с типом. Ставь эти скилы одной версией.
 
 ## Что идёт в файл
 

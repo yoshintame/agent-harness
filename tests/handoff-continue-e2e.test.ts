@@ -27,7 +27,7 @@ beforeAll(async () => {
   if (!E2E) return
   root = realpathSync(mkdtempSync(join(tmpdir(), 'handoff-continue-e2e-')))
   const port = await freePort()
-  const paths = { home: join(root, 'home'), paseo: join(root, 'paseo'), claude: join(root, 'claude'), codex: join(root, 'codex'), repo: join(root, 'work', 'repo') }
+  const paths = { home: join(root, 'home'), paseo: join(root, 'paseo'), claude: join(root, 'claude'), codex: join(root, 'codex'), repo: join(root, 'work', 'my repo') }
   for (const dir of Object.values(paths)) mkdirSync(dir, { recursive: true })
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key, value]) => value !== undefined && !INHERITED_DENY.test(key))) as Record<string, string>
   baseEnv = {
@@ -150,7 +150,7 @@ function listAgents(): Agent[] {
 }
 
 function run(args: string[], session: Record<string, string>) {
-  const proc = Bun.spawnSync([process.execPath, ...args], { cwd: join(root, 'work', 'repo'), env: { ...baseEnv, ...session }, stdout: 'pipe', stderr: 'pipe' })
+  const proc = Bun.spawnSync([process.execPath, ...args], { cwd: join(root, 'work', 'my repo'), env: { ...baseEnv, ...session }, stdout: 'pipe', stderr: 'pipe' })
   return { code: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() }
 }
 

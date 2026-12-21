@@ -1,15 +1,17 @@
 #!/usr/bin/env bun
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import {
-  BODY_PLACEHOLDER,
   createHandoffFile,
   currentProvider,
   isTaskSlug,
+  isUnwritten,
   isWorkspaceId,
+  normalizedSessionRef,
+  parseList,
   parseTaskName,
   pickupCommand,
   type Provider,
@@ -43,17 +45,33 @@ export interface Plan {
   workspaceTitle: string | null;
 }
 
+type Source = { agent: PaseoAgent } | { ambiguous: string } | null;
+
 interface Options {
   task?: string;
   workspace?: string;
   provider?: Provider;
+  release?: boolean;
+}
+
+interface LockRecord {
+  state: "launching" | "uncertain" | "launched";
+  key: string;
+  guard: string;
+  workspaceId: string;
+  name: string;
+  agentId?: string;
+  detail?: string;
+  at: string;
 }
 
 const HANDOFF_LABEL = "handoff";
 const STATUS_EMOJI_PREFIX = /^(?:🔴|🟡|🟢) /u;
+const SCRIPT = import.meta.path;
 const USAGE = [
   "usage: successor.ts create <handoff-slug> [--task <task-slug>] [--workspace <wks_id>]",
   "       successor.ts launch <handoff-path> [--provider claude|codex]",
+  "       successor.ts resolve <handoff-path> [--release]",
 ].join("\n");
 
 if (import.meta.main) await main();
@@ -63,6 +81,7 @@ async function main(): Promise<void> {
   try {
     if (command === "create") create(rest);
     else if (command === "launch") launch(rest);
+    else if (command === "resolve") resolveLaunch(rest);
     else usage(`unknown command ${JSON.stringify(command ?? "")}`);
   } catch (error) {
     const refused = error instanceof Refusal;
@@ -76,7 +95,7 @@ function create(args: string[]): void {
   if (positional.length !== 1) usage("create needs exactly one handoff slug");
   const plan = planSuccessor(options);
   const session = sessionOrThrow();
-  const path = createHandoffFile(process.env.HOME ?? homedir(), process.cwd(), positional[0], session.ref, {
+  const path = createHandoffFile(homeDir(), process.cwd(), positional[0], session.ref, {
     workspace_id: plan.workspaceId,
     successor_name: plan.successorName,
     ...(plan.workspaceTitle === null ? {} : { workspace_title: plan.workspaceTitle }),
@@ -100,30 +119,22 @@ function launch(args: string[]): void {
   if (meta.workspace_id === undefined || meta.successor_name === undefined) {
     throw new Refusal("handoff has no workspace_id or successor_name; create it with `successor.ts create`");
   }
-  if (kv.get("status") !== "open" || (kv.get("consumed_by") ?? "").replace(/[[\]\s]/g, "") !== "") {
+  if (kv.get("status") !== "open" || parseList(kv.get("consumed_by")).length > 0) {
     throw new Refusal(`handoff is not open or already picked up (status: ${kv.get("status") ?? "?"})`);
   }
   const createdBy = kv.get("created_by") ?? "";
-  if ((createdBy.includes(":") ? createdBy : `claude:${createdBy}`) !== session.ref) {
+  if (normalizedSessionRef(createdBy) !== session.ref) {
     throw new Refusal(`handoff was created by ${createdBy || "unknown"}, not by this session`);
   }
-  if (fm.body.includes(BODY_PLACEHOLDER)) throw new Refusal("handoff body is still the placeholder; write it first");
+  if (isUnwritten(fm.body)) throw new Refusal("handoff body is still the placeholder; write it first");
 
-  const key = handoffKey(path);
-  const lock = `${path}.launch`;
+  const locks = LaunchLocks.acquire(path, meta.workspace_id, meta.successor_name);
   try {
-    writeFileSync(lock, `${JSON.stringify({ state: "launching", at: new Date().toISOString() })}\n`, { flag: "wx" });
-  } catch {
-    throw new Refusal(`a launch was already attempted (${lock}: ${readFileSync(lock, "utf8").trim()}); check \`paseo ls -a -g --label ${HANDOFF_LABEL}=${key}\``);
-  }
-
-  let agents: PaseoAgent[];
-  try {
-    agents = listAgents();
-    checkLaunchable(agents, meta.workspace_id, meta.successor_name, key);
+    const agents = listAgents();
+    checkLaunchable(agents, meta.workspace_id, meta.successor_name, locks.key);
     if (!listWorkspaceIds().includes(meta.workspace_id)) throw new Refusal(`workspace ${meta.workspace_id} is not an active Paseo workspace`);
   } catch (error) {
-    rmSync(lock, { force: true });
+    locks.release();
     throw error;
   }
 
@@ -137,44 +148,150 @@ function launch(args: string[]): void {
     "--provider",
     provider,
     "--label",
-    `${HANDOFF_LABEL}=${key}`,
+    `${HANDOFF_LABEL}=${locks.key}`,
     "--no-wait",
     "--json",
-    pickupCommand(provider, path, import.meta.dir),
+    pickupCommand(provider, path),
   ]);
 
-  let agentId = run.ok ? readAgentId(run.stdout) : null;
+  const agentId = (run.ok ? readAgentId(run.stdout) : null) ?? findLabelled(locks.key)?.id ?? null;
   if (agentId === null) {
-    let found: PaseoAgent[];
-    try {
-      found = listAgents().filter((agent) => agent.labels[HANDOFF_LABEL] === key);
-    } catch (error) {
-      writeFileSync(lock, `${JSON.stringify({ state: "uncertain", at: new Date().toISOString() })}\n`);
-      throw new Error(`paseo run failed (${run.stderr.trim() || "no output"}) and the agent list is unavailable (${String(error)}); successor state unknown, lock kept at ${lock}`);
-    }
-    if (found.length === 0) {
-      rmSync(lock, { force: true });
-      throw new Error(`paseo run failed: ${run.stderr.trim() || run.stdout.trim() || "no output"}`);
-    }
-    agentId = found[0].id;
+    const detail = run.ok
+      ? `paseo run exited 0 without an agent id: ${run.stdout.trim() || "no output"}`
+      : `paseo run failed: ${run.stderr.trim() || run.stdout.trim() || "no output"}`;
+    locks.markUncertain(detail);
+    throw new Error(`successor state unknown: ${detail}. ${locks.howToResolve()}`);
   }
 
-  writeFileSync(lock, `${JSON.stringify({ state: "launched", agentId, workspaceId: meta.workspace_id, name: meta.successor_name, at: new Date().toISOString() })}\n`);
+  locks.markLaunched(agentId);
   process.stdout.write(`${JSON.stringify({ agentId, workspaceId: meta.workspace_id, name: meta.successor_name, provider, workspaceTitle: titled })}\n`);
 }
 
+function resolveLaunch(args: string[]): void {
+  const { positional, options } = parseArgs(args);
+  if (positional.length !== 1) usage("resolve needs exactly one handoff path");
+  const locks = LaunchLocks.existing(realpathSync(positional[0]));
+  if (locks.record.state === "launched") {
+    process.stdout.write(`${JSON.stringify({ state: "launched", agentId: locks.record.agentId })}\n`);
+    return;
+  }
+  const found = listAgents().find((agent) => agent.labels[HANDOFF_LABEL] === locks.key);
+  if (found) {
+    locks.markLaunched(found.id);
+    process.stdout.write(`${JSON.stringify({ state: "launched", agentId: found.id })}\n`);
+    return;
+  }
+  if (!options.release) {
+    throw new Refusal(
+      `no agent carries ${HANDOFF_LABEL}=${locks.key} yet; once Paseo shows no successor for this handoff, run \`bun ${SCRIPT} resolve ${positional[0]} --release\``,
+    );
+  }
+  locks.release();
+  process.stdout.write(`${JSON.stringify({ state: "released" })}\n`);
+}
+
+class LaunchLocks {
+  private constructor(
+    readonly handoffLock: string,
+    readonly key: string,
+    public record: LockRecord,
+    private readonly path: string,
+  ) {}
+
+  static acquire(path: string, workspaceId: string, name: string): LaunchLocks {
+    const key = hash(path);
+    const guardDir = join(homeDir(), ".agents", "handoffs", ".launch-guards");
+    const guard = join(guardDir, `${hash(`${workspaceId}\n${name}`)}.lock`);
+    const record: LockRecord = { state: "launching", key, guard, workspaceId, name, at: new Date().toISOString() };
+    const locks = new LaunchLocks(`${path}.launch`, key, record, path);
+
+    const held = claim(locks.handoffLock, record);
+    if (held !== null) {
+      throw new Refusal(`a launch of this handoff was already attempted (${locks.handoffLock}: ${held}); run \`bun ${SCRIPT} resolve ${path}\``);
+    }
+    let other: string | null;
+    try {
+      mkdirSync(guardDir, { recursive: true });
+      other = claim(guard, { handoff: path, at: record.at });
+    } catch (error) {
+      rmSync(locks.handoffLock, { force: true });
+      throw error;
+    }
+    if (other !== null) {
+      rmSync(locks.handoffLock, { force: true });
+      throw new Refusal(`another launch of ${JSON.stringify(name)} in ${workspaceId} holds ${guard} (${other}); resolve that handoff first`);
+    }
+    return locks;
+  }
+
+  static existing(path: string): LaunchLocks {
+    const handoffLock = `${path}.launch`;
+    if (!existsSync(handoffLock)) throw new Refusal(`no launch lock at ${handoffLock}`);
+    const record = JSON.parse(readFileSync(handoffLock, "utf8")) as LockRecord;
+    return new LaunchLocks(handoffLock, record.key, record, path);
+  }
+
+  markUncertain(detail: string): void {
+    this.write({ ...this.record, state: "uncertain", detail, at: new Date().toISOString() });
+  }
+
+  markLaunched(agentId: string): void {
+    this.write({ ...this.record, state: "launched", agentId, detail: undefined, at: new Date().toISOString() });
+    rmSync(this.record.guard, { force: true });
+  }
+
+  release(): void {
+    rmSync(this.record.guard, { force: true });
+    rmSync(this.handoffLock, { force: true });
+  }
+
+  howToResolve(): string {
+    return [
+      `Locks kept: ${this.handoffLock} and ${this.record.guard}.`,
+      `Check with \`paseo ls -a -g --label ${HANDOFF_LABEL}=${this.key} --json\` or \`bun ${SCRIPT} resolve ${this.path}\`;`,
+      `when Paseo shows no successor, \`bun ${SCRIPT} resolve ${this.path} --release\` clears the locks for a new launch.`,
+    ].join(" ");
+  }
+
+  private write(record: LockRecord): void {
+    this.record = record;
+    writeFileSync(this.handoffLock, `${JSON.stringify(record)}\n`);
+  }
+}
+
+function claim(path: string, content: object): string | null {
+  try {
+    writeFileSync(path, `${JSON.stringify(content)}\n`, { flag: "wx" });
+    return null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    try {
+      return readFileSync(path, "utf8").trim();
+    } catch {
+      return "unreadable";
+    }
+  }
+}
+
 export function planSuccessor(options: Options, env: NodeJS.ProcessEnv = process.env): Plan {
-  if (options.task !== undefined && !isTaskSlug(options.task)) throw new Refusal(`--task must be a 2-5 word lowercase English kebab slug, got ${JSON.stringify(options.task)}`);
+  if (options.task !== undefined && !isTaskSlug(options.task)) {
+    throw new Refusal(`--task must be a 2-5 word lowercase English kebab slug, got ${JSON.stringify(options.task)}`);
+  }
   const session = sessionOrThrow(env);
   const agents = listAgents();
   const source = sourceAgent(agents, session.id, env);
-  const workspaceId = resolveWorkspace(options.workspace, source, env);
+  const workspaceId = resolveWorkspace(options.workspace, source);
   if (!listWorkspaceIds().includes(workspaceId)) throw new Refusal(`workspace ${workspaceId} is not an active Paseo workspace`);
 
   const storedTitle = readWorkspaceTitle(workspaceId, env);
   const titleSlug = storedTitle?.replace(STATUS_EMOJI_PREFIX, "") ?? null;
-  const sourceSlug = source?.name ? (parseTaskName(source.name)?.slug ?? null) : null;
-  const taskSlug = options.task ?? sourceSlug ?? (titleSlug !== null && isTaskSlug(titleSlug) ? titleSlug : null);
+  const sourceName = source !== null && "agent" in source ? source.agent.name : null;
+  const sourceSlug = sourceName ? (parseTaskName(sourceName)?.slug ?? null) : null;
+  const derived = sourceSlug ?? (titleSlug !== null && isTaskSlug(titleSlug) ? titleSlug : null);
+  if (options.task !== undefined && derived !== null && options.task !== derived) {
+    throw new Refusal(`--task ${options.task} differs from this task's name ${derived}; drop --task`);
+  }
+  const taskSlug = derived ?? options.task ?? null;
   if (taskSlug === null) throw new Refusal("cannot tell the task name from this agent or its workspace title; pass --task <task-slug>");
 
   const number = nextNumber(agents, workspaceId, taskSlug);
@@ -209,40 +326,45 @@ function checkLaunchable(agents: readonly PaseoAgent[], workspaceId: string, nam
   }
 }
 
-function sourceAgent(agents: readonly PaseoAgent[], sessionId: string, env: NodeJS.ProcessEnv): PaseoAgent | null {
-  const agentId = env.PASEO_AGENT_ID;
+function sourceAgent(agents: readonly PaseoAgent[], sessionId: string, env: NodeJS.ProcessEnv): Source {
   const records = readAgentRecords(env);
+  const agentId = env.PASEO_AGENT_ID;
+  let agent: PaseoAgent | undefined;
   if (agentId) {
-    const agent = agents.find((candidate) => candidate.id === agentId);
-    if (!agent) throw new Refusal(`PASEO_AGENT_ID ${agentId} is not a Paseo agent on this daemon`);
+    agent = agents.find((candidate) => candidate.id === agentId);
+    if (!agent) return { ambiguous: `PASEO_AGENT_ID ${agentId} is not a Paseo agent on this daemon` };
     const record = records.find((candidate) => candidate.id === agentId);
-    if (record?.sessionId && record.sessionId !== sessionId) {
-      throw new Refusal(`PASEO_AGENT_ID ${agentId} belongs to provider session ${record.sessionId}, not this session ${sessionId}; pass --workspace`);
+    if (record && record.sessionIds.length > 0 && !record.sessionIds.includes(sessionId)) {
+      return { ambiguous: `PASEO_AGENT_ID ${agentId} belongs to provider session ${record.sessionIds.join(" / ")}, not this session ${sessionId}` };
     }
-    return agent;
+  } else {
+    const matches = records.filter((record) => record.sessionIds.includes(sessionId));
+    if (matches.length > 1) return { ambiguous: `several Paseo agents hold session ${sessionId}: ${matches.map((m) => m.id).join(", ")}` };
+    if (matches.length === 0) return null;
+    agent = agents.find((candidate) => candidate.id === matches[0].id);
+    if (!agent) return null;
   }
-  const matches = records.filter((record) => record.sessionId === sessionId);
-  if (matches.length > 1) throw new Refusal(`several Paseo agents hold session ${sessionId}: ${matches.map((m) => m.id).join(", ")}; pass --workspace`);
-  if (matches.length === 0) return null;
-  return agents.find((agent) => agent.id === matches[0].id) ?? null;
+  if (!agent.workspaceId) return null;
+  const declared = env.PASEO_WORKSPACE_ID;
+  if (declared && declared !== agent.workspaceId) {
+    return { ambiguous: `PASEO_WORKSPACE_ID ${declared} differs from agent ${agent.id}'s workspace ${agent.workspaceId}` };
+  }
+  return { agent };
 }
 
-function resolveWorkspace(explicit: string | undefined, source: PaseoAgent | null, env: NodeJS.ProcessEnv): string {
+function resolveWorkspace(explicit: string | undefined, source: Source): string {
   if (explicit !== undefined) {
     if (!isWorkspaceId(explicit)) throw new Refusal(`--workspace must look like wks_<id>, got ${JSON.stringify(explicit)}`);
-    if (source?.workspaceId && source.workspaceId !== explicit) {
-      throw new Refusal(`--workspace ${explicit} differs from this agent's workspace ${source.workspaceId}`);
+    if (source !== null && "agent" in source && source.agent.workspaceId !== explicit) {
+      throw new Refusal(`--workspace ${explicit} differs from this agent's workspace ${source.agent.workspaceId}`);
     }
     return explicit;
   }
-  if (source === null || !source.workspaceId) {
+  if (source === null) {
     throw new Refusal("this session is not a Paseo agent with a workspace; pass --workspace <wks_id> (the workspace is never taken from cwd)");
   }
-  const declared = env.PASEO_WORKSPACE_ID;
-  if (declared && declared !== source.workspaceId) {
-    throw new Refusal(`PASEO_WORKSPACE_ID ${declared} differs from agent ${source.id}'s workspace ${source.workspaceId}; pass --workspace`);
-  }
-  return source.workspaceId;
+  if ("ambiguous" in source) throw new Refusal(`${source.ambiguous}; pass --workspace <wks_id>`);
+  return source.agent.workspaceId!;
 }
 
 function readWorkspaceTitle(workspaceId: string, env: NodeJS.ProcessEnv): string | null {
@@ -275,7 +397,7 @@ function applyWorkspaceTitle(workspaceId: string, title: string | undefined): st
 
 interface AgentRecord {
   id: string;
-  sessionId: string | null;
+  sessionIds: string[];
 }
 
 function readAgentRecords(env: NodeJS.ProcessEnv): AgentRecord[] {
@@ -287,8 +409,10 @@ function readAgentRecords(env: NodeJS.ProcessEnv): AgentRecord[] {
       if (!isRecord(value) || typeof value.id !== "string") return [];
       const persistence = isRecord(value.persistence) ? value.persistence : {};
       const runtime = isRecord(value.runtimeInfo) ? value.runtimeInfo : {};
-      const sessionId = [persistence.nativeHandle, persistence.sessionId, runtime.sessionId].find((v): v is string => typeof v === "string") ?? null;
-      return [{ id: value.id, sessionId }];
+      const sessionIds = [persistence.nativeHandle, persistence.sessionId, runtime.sessionId].filter(
+        (v): v is string => typeof v === "string" && v.length > 0,
+      );
+      return [{ id: value.id, sessionIds: [...new Set(sessionIds)] }];
     } catch {
       return [];
     }
@@ -316,6 +440,14 @@ function listAgents(): PaseoAgent[] {
   }));
 }
 
+function findLabelled(key: string): PaseoAgent | null {
+  try {
+    return listAgents().find((agent) => agent.labels[HANDOFF_LABEL] === key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function listWorkspaceIds(): string[] {
   const result = paseo(["workspace", "ls", "--background", "--json"]);
   if (!result.ok) throw new Error(`paseo workspace ls failed: ${result.stderr.trim()}`);
@@ -327,7 +459,7 @@ function listWorkspaceIds(): string[] {
 function readAgentId(stdout: string): string | null {
   try {
     const value: unknown = JSON.parse(stdout);
-    return isRecord(value) && typeof value.agentId === "string" ? value.agentId : null;
+    return isRecord(value) && typeof value.agentId === "string" && value.agentId.length > 0 ? value.agentId : null;
   } catch {
     return null;
   }
@@ -339,14 +471,18 @@ function paseo(args: string[]): { ok: boolean; stdout: string; stderr: string } 
   return { ok: result.exitCode === 0, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
 }
 
-function handoffKey(path: string): string {
-  return createHash("sha256").update(path).digest("hex").slice(0, 16);
+function hash(value: string): string {
+  return createHash("sha256").update(value).digest("hex").slice(0, 16);
 }
 
 function sessionOrThrow(env: NodeJS.ProcessEnv = process.env): { provider: Provider; ref: string; id: string } {
   const session = currentProvider(env);
   if ("error" in session) throw new Refusal(session.error);
   return { ...session, id: session.ref.slice(session.ref.indexOf(":") + 1) };
+}
+
+function homeDir(): string {
+  return process.env.HOME ?? homedir();
 }
 
 function paseoHome(env: NodeJS.ProcessEnv): string {
@@ -362,6 +498,7 @@ function parseArgs(args: string[]): { positional: string[]; options: Options } {
     const value = () => inline ?? args[++index] ?? usage(`${flag} needs a value`);
     if (flag === "--task") options.task = value();
     else if (flag === "--workspace") options.workspace = value();
+    else if (flag === "--release") options.release = true;
     else if (flag === "--provider") {
       const provider = value();
       if (provider !== "claude" && provider !== "codex") usage(`--provider must be claude or codex, got ${JSON.stringify(provider)}`);

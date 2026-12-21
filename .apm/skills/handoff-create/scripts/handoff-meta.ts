@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
 
 export type Provider = "claude" | "codex";
 
@@ -20,6 +19,7 @@ export interface Frontmatter {
 }
 
 export const META_KEYS = ["workspace_id", "successor_name", "workspace_title"] as const;
+export const FRONTMATTER_ORDER = ["status", "created_by", "created_at", ...META_KEYS, "consumed_by", "consumed_at"];
 export const ACTIVE_EMOJI = "🔴";
 export const BODY_PLACEHOLDER = "<!-- handoff body -->";
 
@@ -29,7 +29,6 @@ const WORKSPACE_ID_RE = /^wks_[A-Za-z0-9_-]+$/;
 const SUCCESSOR_NAME_RE = new RegExp(`^(?:🔴|🟡|🟢) (${SLUG})(?: #([1-9][0-9]*))?$`, "u");
 const LEGACY_TYPED_NAME_RE = new RegExp(`^(?:🔴|🟡|🟢) [a-z]+/(${SLUG})$`, "u");
 const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
-const PICKUP_PROMPT_RE = /^\s*[/$](?:dev-)?handoff-pickup\s+(.+?)\s*$/;
 const MAX_NAME_LEN = 80;
 
 export function isTaskSlug(value: string): boolean {
@@ -71,10 +70,6 @@ export function validateMeta(meta: HandoffMeta): string[] {
   return errors;
 }
 
-export function formatMetaLines(meta: HandoffMeta): string[] {
-  return META_KEYS.flatMap((key) => (meta[key] === undefined ? [] : [`${key}: ${JSON.stringify(meta[key])}`]));
-}
-
 export function splitFrontmatter(content: string): Frontmatter | null {
   const match = content.match(FRONTMATTER_RE);
   if (!match) return null;
@@ -84,6 +79,11 @@ export function splitFrontmatter(content: string): Frontmatter | null {
     if (kv) entries.push([kv[1], kv[2]]);
   }
   return { entries, body: match[2] };
+}
+
+export function formatFrontmatter(kv: ReadonlyMap<string, string>): string {
+  const keys = [...FRONTMATTER_ORDER.filter((k) => kv.has(k)), ...[...kv.keys()].filter((k) => !FRONTMATTER_ORDER.includes(k))];
+  return `---\n${keys.map((k) => `${k}: ${kv.get(k)}`).join("\n")}\n---\n`;
 }
 
 export function readScalar(raw: string): string {
@@ -107,28 +107,26 @@ export function readMeta(entries: readonly [string, string][]): HandoffMeta {
   return meta;
 }
 
-export function pickupCommand(provider: Provider, path: string, scriptDir: string): string {
-  const skill = basename(dirname(scriptDir)).startsWith("dev-") ? "dev-handoff-pickup" : "handoff-pickup";
-  return `${provider === "codex" ? "$" : "/"}${skill} ${path}`;
+export function parseList(value: string | undefined): string[] {
+  if (!value) return [];
+  const s = value.trim();
+  if (s.startsWith("[") && s.endsWith("]")) {
+    return s.slice(1, -1).split(",").map((x) => x.trim()).filter(Boolean);
+  }
+  return [s];
 }
 
-export function pickupPathFromPrompt(prompt: string): string | null {
-  const firstLine = prompt.split("\n").find((line) => line.trim().length > 0) ?? "";
-  const match = firstLine.match(PICKUP_PROMPT_RE);
-  if (!match) return null;
-  const rest = match[1].replace(/\s+(?:--)?force$/, "").trim();
-  const unquoted = rest.replace(/^(["'])(.*)\1$/, "$2");
-  return unquoted.length > 0 ? unquoted : null;
+export function normalizedSessionRef(ref: string): string {
+  return ref.includes(":") ? ref : `claude:${ref}`;
 }
 
-export function legacyTaskSlug(path: string): string | null {
-  const words = basename(path)
-    .replace(/\.md$/i, "")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-    .slice(0, 5);
-  return words.length >= 2 ? words.join("-") : null;
+export function isUnwritten(body: string): boolean {
+  return body.trim() === BODY_PLACEHOLDER;
+}
+
+export function pickupCommand(provider: Provider, path: string): string {
+  const arg = /[\s"']/.test(path) ? JSON.stringify(path) : path;
+  return `${provider === "codex" ? "$" : "/"}handoff-pickup ${arg}`;
 }
 
 export function currentProvider(env: NodeJS.ProcessEnv): { provider: Provider; ref: string } | { error: string } {
@@ -140,12 +138,17 @@ export function currentProvider(env: NodeJS.ProcessEnv): { provider: Provider; r
   return { error: refs.length === 0 ? "no session id found" : "multiple session ids found" };
 }
 
-export function createHandoffFile(home: string, cwd: string, slug: string, ref: string, meta: HandoffMeta): string {
+export function createHandoffFile(home: string, cwd: string, slug: string, ref: string, meta: HandoffMeta = {}): string {
   const dir = `${home}/.agents/handoffs/${cwd.replaceAll("/", "-")}`;
   const path = `${dir}/${slug}.md`;
   if (existsSync(path)) throw new Error(`already exists: ${path}`);
   mkdirSync(dir, { recursive: true });
-  const frontmatter = ["status: open", `created_by: ${ref}`, `created_at: ${new Date().toISOString()}`, ...formatMetaLines(meta)];
-  writeFileSync(path, `---\n${frontmatter.join("\n")}\n---\n\n${BODY_PLACEHOLDER}\n`, { flag: "wx" });
+  const kv = new Map<string, string>([
+    ["status", "open"],
+    ["created_by", ref],
+    ["created_at", new Date().toISOString()],
+  ]);
+  for (const key of META_KEYS) if (meta[key] !== undefined) kv.set(key, JSON.stringify(meta[key]));
+  writeFileSync(path, `${formatFrontmatter(kv)}\n${BODY_PLACEHOLDER}\n`, { flag: "wx" });
   return path;
 }

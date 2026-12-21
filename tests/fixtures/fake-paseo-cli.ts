@@ -18,8 +18,10 @@ interface FakeWorkspace {
 interface FakeState {
   agents: FakeAgent[]
   workspaces: FakeWorkspace[]
-  failRun?: 'before-create' | 'after-create'
+  failRun?: 'before-create' | 'after-create' | 'malformed'
   failLsAfterRun?: boolean
+  hideRunAgentFromLs?: number
+  runDelayMs?: number
   ranOnce?: boolean
   nextId?: number
 }
@@ -54,7 +56,14 @@ if (args[0] === 'ls') {
     process.exit(1)
   }
   const label = flag('--label')
+  const hidden = new Set<string>()
+  if (state.ranOnce && state.hideRunAgentFromLs !== undefined && state.hideRunAgentFromLs > 0) {
+    state.hideRunAgentFromLs -= 1
+    for (const agent of state.agents) if (agent.labels.handoff !== undefined) hidden.add(agent.id)
+    save()
+  }
   const listed = state.agents.filter((agent) => {
+    if (hidden.has(agent.id)) return false
     if (!args.includes('-a') && agent.archivedAt !== null) return false
     if (label === undefined) return true
     const [key, value] = label.split('=')
@@ -72,6 +81,8 @@ if (args[0] === 'ls') {
   workspace.title = args[3] ?? null
   save()
 } else if (args[0] === 'run') {
+  if (state.runDelayMs) Bun.sleepSync(state.runDelayMs)
+  Object.assign(state, JSON.parse(readFileSync(statePath, 'utf8')) as FakeState)
   state.ranOnce = true
   const workspaceId = flag('--workspace')
   if (!workspaceId || !state.workspaces.some((w) => w.workspaceId === workspaceId)) {
@@ -93,6 +104,10 @@ if (args[0] === 'ls') {
   if (state.failRun === 'after-create') {
     process.stderr.write('fake paseo: connection lost\n')
     process.exit(1)
+  }
+  if (state.failRun === 'malformed') {
+    process.stdout.write('Using workspace\n')
+    process.exit(0)
   }
   process.stdout.write(JSON.stringify({ agentId: id, status: 'running', provider: flag('--provider'), title: flag('--title') }))
 } else {
