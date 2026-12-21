@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { speakerOf, summarizeTurns, type TranscriptRecord } from '../.apm/skills/catch-up/scripts/lib/transcript.ts'
+import { speakerOf, summarizeTurns, TurnTracker, type TranscriptRecord } from '../.apm/skills/catch-up/scripts/lib/transcript.ts'
 
 const user = (ts: string, content: unknown, extra: object = {}): TranscriptRecord =>
   ({ type: 'user', timestamp: ts, message: { content }, ...extra }) as TranscriptRecord
@@ -83,4 +83,49 @@ test('the first switch into a watched branch records the branch it came from', (
     cwds: ['/r', '/w'],
     first: '2026-11-01T10:00:00Z',
   })
+})
+
+test('notifications, reminders, skill bodies, interrupts and empty replies do not move the last work time', () => {
+  const tracker = new TurnTracker(new Set())
+  const records = [
+    user('2026-11-01T10:00:00Z', 'do it'),
+    { type: 'assistant', timestamp: '2026-11-01T10:01:00Z', message: { content: [{ type: 'tool_use', id: 't', name: 'Bash', input: {} }] } } as TranscriptRecord,
+    user('2026-11-01T10:02:00Z', [{ type: 'tool_result', tool_use_id: 't', content: 'out' }]),
+    user('2026-11-01T10:03:00Z', '<task-notification>agent finished</task-notification>'),
+    assistant('2026-11-01T10:04:00Z', 'No response requested.'),
+    user('2026-11-01T10:05:00Z', 'skill body', { isMeta: true }),
+    user('2026-11-01T10:06:00Z', '<system-reminder>x</system-reminder>'),
+    user('2026-11-01T10:07:00Z', '[Request interrupted by user]'),
+  ]
+  const work = records.map((r) => tracker.add(r))
+  const s = tracker.summary()
+
+  expect(work).toEqual([true, true, true, false, false, false, false, false])
+  expect({ lastWork: s.lastWork, touched: s.touched, lastAsstTs: s.lastAsstTs }).toEqual({
+    lastWork: '2026-11-01T10:02:00Z',
+    touched: '2026-11-01T10:07:00Z',
+    lastAsstTs: '',
+  })
+})
+
+test('a task notification starts a service turn: the reply and tool calls after it are not work until the owner speaks again', () => {
+  const tracker = new TurnTracker(new Set())
+  const records = [
+    user('2026-11-01T10:00:00Z', 'do it'),
+    assistant('2026-11-01T10:01:00Z', 'done'),
+    user('2026-11-01T11:00:00Z', '<task-notification>agent finished</task-notification>'),
+    assistant('2026-11-01T11:01:00Z', 'The agent reports success.'),
+    { type: 'assistant', timestamp: '2026-11-01T11:02:00Z', message: { content: [{ type: 'tool_use', id: 't', name: 'Bash', input: {} }] } } as TranscriptRecord,
+    user('2026-11-01T11:03:00Z', [{ type: 'tool_result', tool_use_id: 't', content: 'out' }]),
+    user('2026-11-01T11:04:00Z', '<system-reminder>x</system-reminder>'),
+    assistant('2026-11-01T11:05:00Z', 'still the notification turn'),
+    user('2026-11-01T12:00:00Z', 'next'),
+    assistant('2026-11-01T12:01:00Z', 'ok'),
+  ]
+  const work = records.map((r) => tracker.add(r))
+  const s = tracker.summary()
+
+  expect(work).toEqual([true, true, false, false, false, false, false, false, true, true])
+  expect({ lastWork: s.lastWork, lastAsstText: s.lastAsstText }).toEqual({ lastWork: '2026-11-01T12:01:00Z', lastAsstText: 'ok' })
+  expect(summarizeTurns(records.slice(0, 8)).lastWork).toBe('2026-11-01T10:01:00Z')
 })

@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -16,6 +16,7 @@ import { createLimiter } from './lib/limit.ts'
 import { cell, EMPTY } from './lib/md.ts'
 import { writeReport } from './lib/report.ts'
 import { resumeOf } from './lib/resume.ts'
+import { spawnRg } from './lib/rg.ts'
 import { isoMinute } from './lib/time.ts'
 import {
   bareTitleOf,
@@ -150,18 +151,10 @@ function warn(message: string): void {
   process.stderr.write(`${PROG}: ${message}\n`)
 }
 
-function spawnRg(args: string[]) {
-  try {
-    return Bun.spawn(['rg', ...args], { stdout: 'pipe', stderr: 'pipe' })
-  } catch {
-    return fail(PROG, 'ripgrep (rg) is required')
-  }
-}
-
 const RG_BASE_ARGS = ['-F', '--no-heading', '--with-filename', '--null', '--no-line-number', '--no-messages']
 
-async function* rgLines(args: string[]): AsyncGenerator<{ path: string; body: string }> {
-  const proc = spawnRg([...RG_BASE_ARGS, ...args])
+async function* rgLines(flags: string[], patterns: string[], roots: string[]): AsyncGenerator<{ path: string; body: string }> {
+  const proc = spawnRg(PROG, [...RG_BASE_ARGS, ...flags], patterns, roots)
   for await (const line of streamLines(proc.stdout)) {
     const nul = line.indexOf('\0')
     if (nul >= 0) yield { path: line.slice(0, nul), body: line.slice(nul + 1) }
@@ -293,7 +286,7 @@ class Scanner {
       const ids = [...new Set(missing.map((p) => p.toolUseId))]
       const files = [...new Set(missing.map((p) => p.file))]
       const wanted = new Set(ids)
-      for await (const { body } of rgLines([...ids.flatMap((id) => ['-e', `"id":"${id}"`]), ...files])) {
+      for await (const { body } of rgLines([], ids.map((id) => `"id":"${id}"`), files)) {
         const rec = parseRecord(body)
         if (rec?.type !== 'assistant') continue
         for (const block of blocksOf(rec)) {
@@ -316,7 +309,7 @@ async function scan(args: Args, branches: BranchMatcher): Promise<Scan> {
   const scanner = new Scanner(args, branches)
   const patterns = [...new Set([...args.subs, ...branches.tokens])]
   const prefix = PROJECTS + '/'
-  const lines = rgLines(['-i', '--no-ignore', '--hidden', '--glob', '*.jsonl', ...patterns.flatMap((p) => ['-e', p]), PROJECTS])
+  const lines = rgLines(['-i', '--no-ignore', '--hidden', '--glob', '*.jsonl'], patterns, [PROJECTS])
   for await (const { path, body } of lines) {
     if (!path.startsWith(prefix)) continue
     const m = path.slice(prefix.length).match(PATH_RE)

@@ -28,6 +28,7 @@ export type UserKind =
   | { kind: 'text'; text: string }
   | { kind: 'command'; name: string; text: string }
   | { kind: 'interrupt' }
+  | { kind: 'notice' }
   | { kind: 'ignore' }
 
 export interface TurnSummary {
@@ -37,6 +38,8 @@ export interface TurnSummary {
   lastWork: string
   probe: { name: string; ts: string } | null
   lastUserTs: string
+  lastUserCommand: string | null
+  workBeforeLastUser: string
   lastAsstTs: string
   lastAsstText: string
   interruptedAfter: boolean
@@ -65,8 +68,8 @@ export const PROBE_COMMANDS: ReadonlySet<string> = new Set([
   'exit',
 ])
 
+const NOTICE_PREFIXES = ['<task-notification>']
 const IGNORED_USER_PREFIXES = [
-  '<task-notification>',
   '<system-reminder>',
   '<local-command-',
   '<bash-input>',
@@ -77,7 +80,14 @@ const IGNORED_USER_PREFIXES = [
 ]
 const STATUS_MARKS = ['🔴', '🟡', '🟢'] as const
 const SYNTHETIC_MODEL = '<synthetic>'
+export const NO_RESPONSE = 'No response requested.'
 const TITLE_HEAD = '{"type":"custom-title"'
+
+const DEV_PREFIX = 'dev-'
+
+export function isProbeCommand(name: string): boolean {
+  return PROBE_COMMANDS.has(name.startsWith(DEV_PREFIX) ? name.slice(DEV_PREFIX.length) : name)
+}
 
 export async function* streamLines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder()
@@ -130,6 +140,10 @@ export function blocksOf(rec: TranscriptRecord): ContentBlock[] {
   return Array.isArray(content) ? content.filter((b): b is ContentBlock => typeof b === 'object' && b !== null) : []
 }
 
+function isToolResult(rec: TranscriptRecord): boolean {
+  return !rec.isMeta && blocksOf(rec).some((c) => c.type === 'tool_result')
+}
+
 export function classifyUser(rec: TranscriptRecord): UserKind {
   if (rec.isMeta || rec.isCompactSummary || rec.isVisibleInTranscriptOnly) return { kind: 'ignore' }
   const content = rec.message?.content
@@ -141,6 +155,7 @@ export function classifyUser(rec: TranscriptRecord): UserKind {
     const name = text.match(/<command-name>\/?([^<]+)<\/command-name>/)?.[1]?.trim() ?? ''
     return { kind: 'command', name: name.split(':').pop() ?? name, text }
   }
+  if (NOTICE_PREFIXES.some((p) => text.startsWith(p))) return { kind: 'notice' }
   if (IGNORED_USER_PREFIXES.some((p) => text.startsWith(p))) return { kind: 'ignore' }
   return { kind: 'text', text }
 }
@@ -162,6 +177,8 @@ export class TurnTracker {
     lastWork: '',
     probe: null,
     lastUserTs: '',
+    lastUserCommand: null,
+    workBeforeLastUser: '',
     lastAsstTs: '',
     lastAsstText: '',
     interruptedAfter: false,
@@ -169,24 +186,24 @@ export class TurnTracker {
     cwds: new Set(),
     branchSwitches: new Map(),
   }
-  private segment: 'work' | 'probe' = 'work'
+  private segment: 'work' | 'probe' | 'notice' = 'work'
   private probeName = ''
   private prevBranch: string | null = null
 
   constructor(private readonly branches: ReadonlySet<string>) {}
 
-  add(rec: TranscriptRecord): void {
+  add(rec: TranscriptRecord): boolean {
     const s = this.s
     if (rec.type === 'custom-title') {
       if (typeof rec.customTitle === 'string' && rec.customTitle) s.title = rec.customTitle
-      return
+      return false
     }
     const ts = rec.timestamp ?? ''
     if (ts) {
       if (!s.first || ts < s.first) s.first = ts
       if (ts > s.touched) s.touched = ts
     }
-    if (rec.isSidechain) return
+    if (rec.isSidechain) return false
     if (typeof rec.cwd === 'string') {
       s.lastCwd = rec.cwd
       s.cwds.add(rec.cwd)
@@ -197,33 +214,42 @@ export class TurnTracker {
       }
       this.prevBranch = rec.gitBranch
     }
-    if (rec.type === 'user') this.addUser(rec, ts)
-    else if (this.segment === 'work' && rec.message?.model !== SYNTHETIC_MODEL) {
-      const text = textOf(rec.message?.content).trim()
-      if (text) {
-        s.lastAsstTs = ts
-        s.lastAsstText = text
-        s.interruptedAfter = false
-      }
-    }
-    if (!ts) return
-    if (this.segment === 'work') s.lastWork = ts
-    else s.probe = { name: this.probeName, ts }
+    const work = rec.type === 'user' ? this.addUser(rec, ts) : this.addAssistant(rec, ts)
+    if (!ts) return false
+    if (this.segment === 'probe') s.probe = { name: this.probeName, ts }
+    else if (work) s.lastWork = ts
+    return work && this.segment === 'work'
   }
 
-  private addUser(rec: TranscriptRecord, ts: string): void {
+  private addAssistant(rec: TranscriptRecord, ts: string): boolean {
+    const s = this.s
+    if (this.segment !== 'work' || rec.message?.model === SYNTHETIC_MODEL) return false
+    const text = textOf(rec.message?.content).trim()
+    if (text === NO_RESPONSE) return false
+    if (text) {
+      s.lastAsstTs = ts
+      s.lastAsstText = text
+      s.interruptedAfter = false
+    }
+    return true
+  }
+
+  private addUser(rec: TranscriptRecord, ts: string): boolean {
     const s = this.s
     const u = classifyUser(rec)
-    if (u.kind === 'text' || (u.kind === 'command' && !PROBE_COMMANDS.has(u.name))) {
+    if (u.kind === 'command') this.probeName = u.name
+    if (u.kind === 'text' || (u.kind === 'command' && !isProbeCommand(u.name))) {
       this.segment = 'work'
+      s.workBeforeLastUser = s.lastWork
+      s.lastUserCommand = u.kind === 'command' ? u.name : null
       s.lastUserTs = ts
       s.interruptedAfter = false
-    } else if (u.kind === 'command') {
-      this.segment = 'probe'
-    } else if (u.kind === 'interrupt' && this.segment === 'work') {
-      s.interruptedAfter = true
+      return true
     }
-    if (u.kind === 'command') this.probeName = u.name
+    if (u.kind === 'command') this.segment = 'probe'
+    else if (u.kind === 'notice') this.segment = 'notice'
+    else if (u.kind === 'interrupt' && this.segment === 'work') s.interruptedAfter = true
+    return this.segment === 'work' && isToolResult(rec)
   }
 
   summary(): TurnSummary {

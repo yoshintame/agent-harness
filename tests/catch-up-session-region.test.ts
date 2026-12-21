@@ -379,3 +379,21 @@ test('a chain pulls in upstream handoffs that match nothing themselves', () => {
     '- OPEN because: last link bbbbbbbb 🔴 «impl/widget-land»',
   ])
 })
+
+test('a late task notification and an empty reply move neither the last work nor the quoted answer', () => {
+  const NOTIFIED = 'eeeeeeee-0000-4000-8000-000000000005'
+  writeSession(slug(workDir), NOTIFIED, [
+    user(NOTIFIED, '2026-11-23T10:00:00.000Z', 'check widget-x against TICKET-7'),
+    assistant(NOTIFIED, '2026-11-23T10:01:00.000Z', [{ type: 'text', text: 'Checked, all good.' }]),
+    user(NOTIFIED, '2026-11-26T10:00:00.000Z', '<task-notification>background agent finished</task-notification>'),
+    assistant(NOTIFIED, '2026-11-26T10:01:00.000Z', [{ type: 'text', text: 'No response requested.' }]),
+    title(NOTIFIED, '🔴 ask/widget-check'),
+  ])
+
+  const r = run(['widget-x', 'TICKET-7'])
+
+  expect(section(r.out, '4. Unfinished')).toContain(
+    `### 🔴 ask/widget-check — ${NOTIFIED}\n- last work: 2026-11-23 10:01 · last speaker: assistant (waiting on the user)\n`,
+  )
+  expect(section(r.out, '4. Unfinished')).toContain('> Checked, all good.')
+})
