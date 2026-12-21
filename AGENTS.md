@@ -75,7 +75,19 @@ its darwin modules (`darwinModules.default`) for the system-level files.
 - `codex/` — Codex only: `config.toml`, `hooks.toml` (hook list with
   harness-relative commands, rendered by the `nix/darwin/codex` module into
   `/etc/codex/requirements.toml`), `hooks/main-session.sh` (delivers
-  `shared/prompts/main-session.md` on root `SessionStart`), `rules/`,
+  `shared/prompts/main-session.md` on root `SessionStart`),
+  `hooks/heavy-rewrite.sh` (the `PreToolUse` counterpart of the Claude shell
+  prefix: classifies the command with `claude/hooks/lib/heavy.bash` and returns
+  it with `heavy` inserted as `updatedInput`. Codex runs exec policy and
+  approval on the rewritten command, where a rule for the original no longer
+  matches, so the hook first runs `codex execpolicy check` on the original —
+  the `<shell> -lc|-c <command>` wrapper and every segment's argv — against the
+  system, `CODEX_HOME` and project `.codex/rules`, and rewrites only on no match
+  or `allow`; a failed check, a `sudo` anywhere in the command or
+  `tool_target_is_remote` leave the command alone. Hooks get the Codex process
+  environment, not `shell_environment_policy.set`, so the hook takes `HEAVY_DIR`
+  from `shell_environment_policy.set` in `$CODEX_HOME/config.toml` and ignores
+  an inherited one), `rules/`,
   `instructions/AGENTS.md` (linked as `~/.codex/AGENTS.md`).
 - `paseo/` — Paseo only: `plugins/<id>/` holds Paseo plugins, each a package
   of its own (`package.json`, `bun.lock`, gitignored `node_modules`: run

@@ -11,7 +11,7 @@ project_doc_fallback_filenames = ["CLAUDE.md"]
 notify = ["/Users/yoshintame/.codex/computer-use/Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient", "turn-ended"]
 
 [shell_environment_policy]
-set = { AGENT_ZSH_COMPAT = "1" }
+set = { AGENT_ZSH_COMPAT = "1", HEAVY_DIR = "/tmp/claude-501/heavy", HEAVY_LOG = "/tmp/claude-501/heavy/log.jsonl", HEAVY_TIMEOUT = "1800", HEAVY_ON_TIMEOUT = "fail" }
 
 [sandbox_workspace_write]
 network_access = false
