@@ -184,6 +184,87 @@ const wrapped: [string, string][] = [
   ['if [[ -n $CI || -f x ]]; then bun run lint; fi', `if [[ -n $CI || -f x ]]; then ${C('bun run lint')}; fi`],
   ['echo $(bun run lint)', `echo $(${C('bun run lint')})`],
   ['diff <(tsc) out.txt', `diff <(${C('tsc')}) out.txt`],
+  ['nix build', F('nix build')],
+  ['nix build .#mise -L', F('nix build .#mise -L')],
+  ["nix --extra-experimental-features 'nix-command flakes' build .#x", F("nix --extra-experimental-features 'nix-command flakes' build .#x")],
+  ['nix flake check', F('nix flake check')],
+  ['nix-build -A hello', F('nix-build -A hello')],
+  ['darwin-rebuild build --flake .', F('darwin-rebuild build --flake .')],
+  ['darwin-rebuild switch --flake ~/.dotfiles', F('darwin-rebuild switch --flake ~/.dotfiles')],
+  ['darwin-rebuild --flake . check', F('darwin-rebuild --flake . check')],
+  ['sudo darwin-rebuild switch --flake .', F('sudo darwin-rebuild switch --flake .')],
+  ['sudo -H -u root darwin-rebuild switch', F('sudo -H -u root darwin-rebuild switch')],
+  ['cd ~/.dotfiles && sudo darwin-rebuild switch', `cd ~/.dotfiles && ${F('sudo darwin-rebuild switch')}`],
+  ['timeout 3600 sudo nix build', F('timeout 3600 sudo nix build')],
+  ['cargo build --release -j12', F('cargo build --release -j12')],
+  ['cargo test -p core', F('cargo test -p core')],
+  ['cargo check --all-targets', F('cargo check --all-targets')],
+  ['cargo clippy -- -D warnings', F('cargo clippy -- -D warnings')],
+  ['cargo +nightly build', F('cargo +nightly build')],
+  ['cargo -C crates/x t', F('cargo -C crates/x t')],
+  ['RUSTFLAGS=-Dwarnings cargo b', `RUSTFLAGS=-Dwarnings ${F('cargo b')}`],
+  ['docker run img bun run test', F('docker run img bun run test')],
+  ['docker run --rm -it -v "$PWD:/app" -w /app node:22 bun run test', F('docker run --rm -it -v "$PWD:/app" -w /app node:22 bun run test')],
+  ['docker run --rm -e CI=1 --network host img ls -d /', F('docker run --rm -e CI=1 --network host img ls -d /')],
+  ['docker run --detach=false img', F('docker run --detach=false img')],
+  ['docker run -d=false img', F('docker run -d=false img')],
+  ['docker run -it -d=false img', F('docker run -it -d=false img')],
+  ['docker run -id=false img', F('docker run -id=false img')],
+  ['docker run -d=0 img', F('docker run -d=0 img')],
+  ['docker run --detach=0 img', F('docker run --detach=0 img')],
+  ['docker compose run -d=false web', F('docker compose run -d=false web')],
+  ['docker run --detach=1 --detach=false img', F('docker run --detach=1 --detach=false img')],
+  ['docker run -d --detach=false img', F('docker run -d --detach=false img')],
+  ['docker run -itd -d=false img', F('docker run -itd -d=false img')],
+  ['docker compose run -d --detach=false web', F('docker compose run -d --detach=false web')],
+  ['docker container run --rm img', F('docker container run --rm img')],
+  ['docker --context orbstack run img', F('docker --context orbstack run img')],
+  ['docker compose run --rm tests', F('docker compose run --rm tests')],
+  ['docker compose -f ci.yml run -T tests pytest', F('docker compose -f ci.yml run -T tests pytest')],
+  ['docker-compose run tests', F('docker-compose run tests')],
+  ['docker build -t app .', F('docker build -t app .')],
+  ['docker buildx build --platform linux/amd64 .', F('docker buildx build --platform linux/amd64 .')],
+  ['docker image build .', F('docker image build .')],
+  ['docker compose build', F('docker compose build')],
+  ['docker-compose -p ci build api', F('docker-compose -p ci build api')],
+  ['nix --option max-jobs 2 build .#x', F('nix --option max-jobs 2 build .#x')],
+  ['nix --option sandbox false flake check', F('nix --option sandbox false flake check')],
+  ['darwin-rebuild --option cores 4 switch --flake .', F('darwin-rebuild --option cores 4 switch --flake .')],
+  ['darwin-rebuild --override-input nixpkgs ../nixpkgs build --flake .', F('darwin-rebuild --override-input nixpkgs ../nixpkgs build --flake .')],
+  ['darwin-rebuild --log-format raw build', F('darwin-rebuild --log-format raw build')],
+  ['darwin-rebuild --substituters https://cache.nixos.org switch --flake .', F('darwin-rebuild --substituters https://cache.nixos.org switch --flake .')],
+  ['darwin-rebuild --switch-generation 42 check', F('darwin-rebuild --switch-generation 42 check')],
+  ['darwin-rebuild -G 42 build', F('darwin-rebuild -G 42 build')],
+  ['cargo test -- --help', F('cargo test -- --help')],
+  ['cargo test -p core -- --version', F('cargo test -p core -- --version')],
+  ['nix build .#x -- --help', F('nix build .#x -- --help')],
+  ['/usr/bin/sudo -n darwin-rebuild switch', F('/usr/bin/sudo -n darwin-rebuild switch')],
+  ['cd ~/.dotfiles && /usr/bin/sudo darwin-rebuild switch', `cd ~/.dotfiles && ${F('/usr/bin/sudo darwin-rebuild switch')}`],
+  ['docker run -p 8080:80 nginx', F('docker run -p 8080:80 nginx')],
+  ['docker run -it --rm -e A=1 img', F('docker run -it --rm -e A=1 img')],
+  ['docker run -e d img', F('docker run -e d img')],
+  ['docker run -ed img', F('docker run -ed img')],
+  ['docker run img -d', F('docker run img -d')],
+  ['docker run --rm img sh -c "sleep 1 && ls -d /"', F('docker run --rm img sh -c "sleep 1 && ls -d /"')],
+  ['docker run --unknown-opt value -d img', F('docker run --unknown-opt value -d img')],
+  ['docker compose run -e A=1 web', F('docker compose run -e A=1 web')],
+  ['docker compose run -p 80:80 web', F('docker compose run -p 80:80 web')],
+  ['docker compose run web -d', F('docker compose run web -d')],
+  ['pnpm t', F('pnpm t')],
+  ['pnpm t src/a.test.ts', C('pnpm t src/a.test.ts')],
+  ['npm t', F('npm t')],
+  ['npm tst', F('npm tst')],
+  ['bun test', F('bun test')],
+  ['bun --cwd app test', F('bun --cwd app test')],
+  ['bun test --coverage', F('bun test --coverage')],
+  ['bun test --timeout 5000', F('bun test --timeout 5000')],
+  ['bun test --bail 3', F('bun test --bail 3')],
+  ['bun test src/a.test.ts', C('bun test src/a.test.ts')],
+  ['bun test auth', C('bun test auth')],
+  ['bun test --timeout 5000 auth', C('bun test --timeout 5000 auth')],
+  ['bun test -t "adds rows"', C('bun test -t "adds rows"')],
+  ['bun test --test-name-pattern=rows', C('bun test --test-name-pattern=rows')],
+  ['bun test --bail src/a.test.ts', C('bun test --bail src/a.test.ts')],
 ]
 
 const passthrough = [
@@ -196,7 +277,10 @@ const passthrough = [
   'grep oxlint package.json',
   'git commit -m "bun run test"',
   "echo 'bun run test; tsc'",
-  'bun test',
+  'bun test --watch',
+  'bun test --help',
+  'bun test -h',
+  'bun test --version',
   'bun build ./index.ts',
   'bun run dev',
   'bun run test:e2e',
@@ -214,7 +298,69 @@ const passthrough = [
   'echo "unterminated && bun run test',
   'cat <<EOF\nno terminator && bun run test',
   'ls # bun run test',
-  'docker run img bun run test',
+  'nix --version',
+  'nix build --help',
+  'nix build --dry-run',
+  'nix develop --command bun run dev',
+  'nix flake update',
+  'nix flake check --no-build',
+  'nix eval .#x',
+  'nix-build --version',
+  'darwin-rebuild --help',
+  'darwin-rebuild switch --help',
+  'darwin-rebuild --list-generations',
+  'darwin-rebuild --log-format build',
+  'darwin-rebuild --substituters switch',
+  'darwin-rebuild --switch-generation build',
+  'darwin-rebuild -G check',
+  'sudo -v',
+  'sudo -l',
+  'cargo --version',
+  'cargo -V',
+  'cargo run',
+  'cargo fmt',
+  'cargo build --help',
+  'cargo help build',
+  'cargo install ripgrep',
+  'docker ps',
+  'docker --version',
+  'docker run --help',
+  'docker run -d img',
+  'docker run -dit --name db postgres',
+  'docker run --detach img',
+  'docker run -d=true img',
+  'docker run --detach=true img',
+  'docker run -id=true img',
+  'docker run -it -d=1 img',
+  'docker run --detach=1 img',
+  'docker compose run -d=true web',
+  'docker run -d=false -d img',
+  'docker run --detach=false -itd img',
+  'docker compose run --detach=false -d web',
+  'docker run -de A=1 img',
+  'docker run -p 5432:5432 -d postgres',
+  'docker compose up',
+  'docker compose up -d',
+  'docker compose exec app bun run test',
+  'docker compose logs -f',
+  'docker compose ps',
+  'docker compose run -d worker',
+  'docker compose run -p 80:80 -d web',
+  'docker compose run --env-from-file x.env -d web',
+  'docker compose run -dT worker',
+  'docker run -dp 8080:80 nginx',
+  'docker run -itd img',
+  'docker run --dns-search example.org -d alpine',
+  'docker run -e A=1 --name db -p 5432:5432 -d postgres',
+  'docker run -v /a:/b -w /b --detach img',
+  'docker run --rm',
+  'cargo test --help',
+  'cargo test -p core --help',
+  'darwin-rebuild --option cores 4 switch --help',
+  'docker-compose up',
+  'docker build --help',
+  'docker exec ctr bun run test',
+  'docker logs ctr',
   'ssh host bun run test',
   'tools=(vitest tsc); echo "${tools[@]}"',
   'tools+=(tsc) && bun run lint',
@@ -369,6 +515,56 @@ test('creates a missing heavy directory with mode 0700 and tightens an existing 
   chmodSync(loose, 0o755)
   expect(rewrite('bun run lint', { heavyDir: loose })).toBe(C('bun run lint').replace('D', loose))
   expect(statSync(loose).mode & 0o777).toBe(0o700)
+})
+
+describe('when a concurrent call creates the heavy directory first', () => {
+  const racePath = (name: string, body: string) => {
+    const raceBin = join(tmp, name)
+    mkdirSync(raceBin)
+    script(join(raceBin, 'mkdir'), body)
+    return `${raceBin}:${bin}:/usr/bin:/bin`
+  }
+
+  test('still wraps when mkdir fails because the directory now exists', () => {
+    const raced = join(tmp, 'raced')
+    const path = racePath('race-exists', '#!/bin/sh\n/bin/mkdir "$@" || exit 2\necho "mkdir: File exists" >&2\nexit 1\n')
+    expect(rewrite('bun run lint', { heavyDir: raced, path })).toBe(C('bun run lint').replace('D', raced))
+    expect(statSync(raced).mode & 0o777).toBe(0o700)
+  })
+
+  test('tightens a directory that won the race with a loose mode', () => {
+    const raced = join(tmp, 'raced-loose')
+    const path = racePath('race-loose', '#!/bin/sh\nfor a; do last=$a; done\n/bin/mkdir "$last" && chmod 755 "$last"\nexit 1\n')
+    expect(rewrite('bun run lint', { heavyDir: raced, path })).toBe(C('bun run lint').replace('D', raced))
+    expect(statSync(raced).mode & 0o777).toBe(0o700)
+  })
+
+  test('leaves the command alone when a symlink won the race', () => {
+    const raced = join(tmp, 'raced-link')
+    const target = join(tmp, 'raced-target')
+    mkdirSync(target, { mode: 0o700 })
+    const path = racePath('race-link', `#!/bin/sh\nfor a; do last=$a; done\nln -s '${target}' "$last"\nexit 1\n`)
+    expect(rewrite('bun run lint', { heavyDir: raced, path })).toBeNull()
+    expect(lstatSync(raced).isSymbolicLink()).toBe(true)
+  })
+})
+
+describe('the shared prefilter', () => {
+  const prefilter = join(import.meta.dir, '../claude/hooks/lib/heavy-prefilter.bash')
+  const check = (cmd: string) =>
+    Bun.spawnSync(['/bin/bash', '-c', '. "$1" && heavy_prefilter "$2"', 'bash', prefilter, cmd]).exitCode === 0
+
+  test('lets through every wrapped command', () => {
+    expect(wrapped.map(([cmd]) => cmd).filter((cmd) => !check(cmd))).toEqual([])
+  })
+
+  test.each(['pnpm t', 'npm t -- -x', 'npm tst', 'cd a && pnpm t', 'bun test', 'cargo b', 'docker compose run web'])('lets %j through', (cmd) => {
+    expect(check(cmd)).toBe(true)
+  })
+
+  test.each(['git status', 'ls -la', 'echo hi', 'cat a.txt', 'git commit -m x', 'mkdir -p out/t/x', 'rm t.json'])('stops %j', (cmd) => {
+    expect(check(cmd)).toBe(false)
+  })
 })
 
 test('quotes a heavy path that holds a space', () => {
