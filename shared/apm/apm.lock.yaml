@@ -779,18 +779,6 @@ dependencies:
     .claude/skills/chrome-devtools-cli/references/installation.md: sha256:e1517c49bfd8f22117fcd2cfb2193e082d0e8d0f96d0675619c346f48a1b6e32
   content_hash: sha256:9903bc198932b5e5b5d4d85dec9712c080011a837a047d49c78594ee5b49a00d
 - repo_url: senate-exchange/ai-skills
-  name: senate-skills
-  host: github.com
-  resolved_commit: ea3511c3b794a3d8144ba43a6d85ebf44cc90c82
-  resolved_ref: v1.11.1
-  version: 1.11.1
-  package_type: marketplace_plugin
-  content_hash: sha256:7c42b989c1d4f0ee41a7e76d38a0ee0846795c878159e3ce1c8d1ce36196b0f8
-  constraint: ^1.1.0
-  resolved_tag: v1.11.1
-  resolved_at: '2026-11-30T03:28:30+00:00'
-  declared_license: UNLICENSED
-- repo_url: senate-exchange/ai-skills
   name: ai-skills
   host: github.com
   resolved_commit: 6c81e5a337f0334df7f0f5d7a60aa164ff931441
