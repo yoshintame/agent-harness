@@ -13,9 +13,9 @@
 #
 #   --no-edit             like default but `git commit -m` (no editor): the
 #                         message is used verbatim and the flow is
-#                         non-interactive. Hooks still run. Unsigned by default
-#                         (commit.gpgsign forced off; signing deferred to push
-#                         via `git sp`) unless -S is passed. Race-safety:
+#                         non-interactive. Hooks still run. Signed only with -S
+#                         (commit.gpgsign is forced off without it), which
+#                         agents always pass. Race-safety:
 #                         .git/index.lock. For a solo worktree that wants hooks
 #                         without an editor prompt.
 #
@@ -24,7 +24,8 @@
 #                         via atomic compare-and-swap (commit-tree +
 #                         update-ref HEAD <new> <expected>). On lost CAS
 #                         retry with the new HEAD snapshot. Hooks are NOT
-#                         run (plumbing flow); unsigned.
+#                         run (plumbing flow). Signed only with -S, which
+#                         agents always pass.
 #
 #   --auto and --no-edit are mutually exclusive.
 #
@@ -201,8 +202,8 @@ if [ "$AUTO" -eq 0 ]; then
     if [ "$NO_EDIT" -eq 1 ]; then
         # No editor: message used verbatim, non-interactive. Force signing
         # off (unless an explicit -S was passed) so no Touch ID / 1Password
-        # prompt can block the flow; signing is deferred to push via `git
-        # sp`, same stance as --auto.
+        # prompt can block the flow; agents always pass -S, same stance as
+        # --auto.
         gpgoff=()
         [ ${#GPG_SIGN[@]} -eq 0 ] && gpgoff=(-c commit.gpgsign=false)
         git ${gpgoff[@]+"${gpgoff[@]}"} commit -m "$MSG" ${extras[@]+"${extras[@]}"}

@@ -48,7 +48,7 @@ const NAME_REGEX = /^(🔴|🟡|🟢) ([a-z0-9]+(?:-[a-z0-9]+){1,4})(?: #([1-9][
 const LEGACY_NAME_REGEX = /^(🔴|🟡|🟢) [a-z0-9-]+\/[a-z0-9-]+$/u
 const STATUS_PREFIX_REGEX = /^(🔴|🟡|🟢) /u
 const PASEO_PARENT_LABEL = 'paseo.parent-agent-id'
-const PASEO_PROMPT_TITLE_LIMIT = 60
+export const PASEO_PROMPT_TITLE_LIMIT = 60
 const CODEX_RENAME_TIMEOUT_MS = 10_000
 
 export function statusFromEmoji(emoji: string): SessionStatus | undefined {

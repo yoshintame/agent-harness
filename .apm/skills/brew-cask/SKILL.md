@@ -155,13 +155,9 @@ If adopt fails due to version mismatch (installed version differs from cask vers
 brew install --cask --force yoshintame/cask/<cask-name>
 ```
 
-## Step 6 — Push and update Brewfile
+## Step 6 — Commit, push and update Brewfile
 
-```bash
-git -C /opt/homebrew/Library/Taps/yoshintame/homebrew-cask add -A
-git -C /opt/homebrew/Library/Taps/yoshintame/homebrew-cask commit -m "feat: add <cask-name> cask"
-git -C /opt/homebrew/Library/Taps/yoshintame/homebrew-cask push
-```
+In `/opt/homebrew/Library/Taps/yoshintame/homebrew-cask`, follow `/git-flow`: a signed commit of `Casks/<cask-name>.rb` only, then push as the project permits.
 
 Then dump Brewfile to capture the new entry:
 

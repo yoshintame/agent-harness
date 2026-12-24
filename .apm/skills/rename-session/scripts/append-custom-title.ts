@@ -8,6 +8,8 @@ import {
   formatSessionName,
   isManualTitle,
   MAX_VISIBLE_LEN,
+  PASEO_PROMPT_TITLE_LIMIT,
+  type PaseoAgent,
   type ProviderTarget,
   providerTarget,
   readPromptTitle,
@@ -46,14 +48,16 @@ async function main(): Promise<void> {
     die(`CLAUDE_CODE_SESSION_ID=${target.id} set, but ${target.id}.jsonl not found under the Claude projects root`)
   }
   const previousTitle = readProviderTitle(target)
-  const customTitle = composeName(status, name, previousTitle)
+  const { agent, manualTab } = readPaseoTab(target, name === undefined ? { previousTitle, status } : undefined)
+  const customTitle = composeName(status, name, sessionSource(manualTab, previousTitle))
   if (status === SessionStatus.Done) runUncommittedGate(target, leaves)
 
   await writeProviderTitle(target, customTitle).catch((error: unknown) => die(error instanceof Error ? error.message : String(error)))
 
-  const tab = updatePaseo(target, name === undefined ? { previousTitle, status } : undefined, customTitle, feature)
+  const tabName = manualTab ?? customTitle
+  updatePaseo(agent, tabName, feature)
   process.stdout.write(`${previousTitle ?? '(unnamed)'} → ${customTitle}\n`)
-  if (tab !== undefined) process.stdout.write(`Paseo tab keeps its own name: ${tab}\n`)
+  if (tabName !== customTitle) process.stdout.write(`Paseo tab keeps its own name: ${tabName}\n`)
   for (const leave of leaves) process.stdout.write(`left uncommitted: ${leave}\n`)
 }
 
@@ -169,26 +173,38 @@ function validateFeature(value: string): void {
   if ([...value].length > MAX_VISIBLE_LEN) die(`workspace feature length exceeds ${MAX_VISIBLE_LEN}: ${JSON.stringify(value)}`)
 }
 
-function updatePaseo(
+function readPaseoTab(
   target: ProviderTarget,
   statusOnly: { previousTitle: string | undefined; status: SessionStatus } | undefined,
-  sessionName: string,
-  feature: string | undefined,
-): string | undefined {
+): { agent?: PaseoAgent; manualTab?: string } {
   try {
     const agent = resolvePaseoAgent(target.id)
-    if (agent === undefined) return undefined
-    const manualTab = statusOnly !== undefined && isManualTab(agent.title, statusOnly.previousTitle, readPromptTitle(target))
-    const tabName = manualTab ? `${STATUS_EMOJI[statusOnly.status]} ${stripStatus(agent.title).trim()}` : sessionName
+    if (agent === undefined || statusOnly === undefined) return { agent }
+    if (!isManualTab(agent.title, statusOnly.previousTitle, readPromptTitle(target))) return { agent }
+    return { agent, manualTab: `${STATUS_EMOJI[statusOnly.status]} ${stripStatus(agent.title).trim()}` }
+  } catch {
+    return {}
+  }
+}
+
+function sessionSource(manualTab: string | undefined, previousTitle: string | undefined): string | undefined {
+  if (manualTab === undefined || [...manualTab].length > MAX_VISIBLE_LEN || manualTab.includes('\n')) return previousTitle
+  const tab = stripStatus(manualTab)
+  if (tab.startsWith('/') || tab.length === PASEO_PROMPT_TITLE_LIMIT) return previousTitle
+  const session = stripStatus(previousTitle ?? '').trim()
+  const isFork = session.startsWith(tab) && /^( \(fork\))+$/.test(session.slice(tab.length))
+  return isFork ? previousTitle : manualTab
+}
+
+function updatePaseo(agent: PaseoAgent | undefined, tabName: string, feature: string | undefined): void {
+  if (agent === undefined) return
+  try {
     if (agent.title !== tabName) runPaseo(['agent', 'update', agent.id, '--name', tabName])
     const workspaceTitle = feature === undefined ? undefined : readWorkspaceTitle(agent.workspaceId)
     if (feature !== undefined && workspaceTitle !== undefined) {
       applyPaseoTitle(workspaceTitle, feature, undefined, () => runPaseo(['workspace', 'rename', agent.workspaceId, feature]))
     }
-    return manualTab ? tabName : undefined
-  } catch {
-    return undefined
-  }
+  } catch {}
 }
 
 function isManualTab(tabTitle: string, previousTitle: string | undefined, promptTitle: string | undefined): boolean {
