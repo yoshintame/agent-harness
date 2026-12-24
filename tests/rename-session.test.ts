@@ -390,6 +390,22 @@ test('a tab title too long for a session name leaves the session name', () => {
   expect(claudeTitles(jsonl)).toEqual(['🔴 old-task-name', '🟡 old-task-name'])
 })
 
+test.each([
+  ['/catch-up по ci cd'],
+  ['нужно релизнуть main, сделай тэг версии минор, запуш и зарел'],
+])('a tab holding the text of the first prompt leaves the session name: %s', (title) => {
+  const jsonl = writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'claude-1', title, workspaceId: 'wks-1' })
+
+  const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe(`🔴 old-task-name → 🟡 old-task-name\nPaseo tab keeps its own name: 🟡 ${title}\n`)
+  expect(claudeTitles(jsonl)).toEqual(['🔴 old-task-name', '🟡 old-task-name'])
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', `🟡 ${title}`]])
+})
+
 test('an unnamed session takes the name of a tab renamed by hand', () => {
   const jsonl = writeClaudeSession('claude-1', '{"type":"user"}\n')
   writePaseoStub()

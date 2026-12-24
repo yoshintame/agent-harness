@@ -8,6 +8,7 @@ import {
   formatSessionName,
   isManualTitle,
   MAX_VISIBLE_LEN,
+  PASEO_PROMPT_TITLE_LIMIT,
   type PaseoAgent,
   type ProviderTarget,
   providerTarget,
@@ -189,6 +190,7 @@ function readPaseoTab(
 function sessionSource(manualTab: string | undefined, previousTitle: string | undefined): string | undefined {
   if (manualTab === undefined || [...manualTab].length > MAX_VISIBLE_LEN || manualTab.includes('\n')) return previousTitle
   const tab = stripStatus(manualTab)
+  if (tab.startsWith('/') || tab.length === PASEO_PROMPT_TITLE_LIMIT) return previousTitle
   const session = stripStatus(previousTitle ?? '').trim()
   const isFork = session.startsWith(tab) && /^( \(fork\))+$/.test(session.slice(tab.length))
   return isFork ? previousTitle : manualTab
