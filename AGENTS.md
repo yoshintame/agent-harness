@@ -40,7 +40,7 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   `~/.claude`, Claude tools in `~/.local/bin`, `~/.claude/shell-prefix`,
   `heavy`), `codex/` (`agentHarness.codex.enable`: links into `~/.codex`, except
   `config.toml`, a regular file where `merge-config.py` sets the keys of the
-  store copy of `codex/config.toml` on every activation) and
+  store copy of `codex/config.harness.toml` on every activation) and
   `telemetry/` (`agentHarness.telemetry.enable`: the launchd agent
   `agent-telemetry` runs otelcol-contrib with `shared/telemetry/collector.yaml`
   from the store copy, writing `~/.local/state/agent-telemetry`; the agent
@@ -74,8 +74,8 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   `instructions/dev-profile.md`, `hooks/` (with `hooks/lib/`), `tools/`.
   There is no global `CLAUDE.md`: orchestrator rules live in its agent,
   executor rules in `general-purpose`.
-- `codex/` — Codex only: `config.toml` (harness keys only: no trust paths,
-  plugins, model or MCP entries), `hooks.toml` (hook list with
+- `codex/` — Codex only: `config.harness.toml` (harness keys only: no trust
+  paths, plugins, model or MCP entries), `hooks.toml` (hook list with
   harness-relative commands, rendered by the `nix/darwin/codex` module into
   `/etc/codex/requirements.toml`), `hooks/main-session.sh` (delivers
   `shared/prompts/main-session.md` on root `SessionStart`),

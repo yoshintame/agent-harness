@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 setDefaultTimeout(60_000)
 const root = join(import.meta.dir, '..')
-const source = join(root, 'codex/config.toml')
+const source = join(root, 'codex/config.harness.toml')
 const tmp = mkdtempSync(join(tmpdir(), 'codex-merge-config-test-'))
 let config: string
 let cases = 0

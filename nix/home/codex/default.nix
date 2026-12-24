@@ -25,7 +25,7 @@
     home.activation.codexConfig = lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
       run ${
         pkgs.python3.withPackages (ps: [ ps.tomlkit ])
-      }/bin/python3 ${./merge-config.py} ${self}/codex/config.toml "$HOME/.codex/config.toml"
+      }/bin/python3 ${./merge-config.py} ${self}/codex/config.harness.toml "$HOME/.codex/config.toml"
     '';
   };
 }

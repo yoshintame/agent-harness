@@ -25,7 +25,7 @@ try:
     previous = config.read_text(encoding="utf-8") if exists else ""
     live = tomlkit.parse(previous)
 except (OSError, TOMLKitError) as error:
-    sys.exit(f"error: cannot read {config}: {error}")
+    sys.exit(f"error: cannot read {config.resolve()}: {error}")
 
 for key, value in tomlkit.parse(source.read_text(encoding="utf-8")).items():
     if isinstance(value, dict):

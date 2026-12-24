@@ -93,7 +93,7 @@ test('the shell prefix wrapper target and its library exist in the repo layout a
 
 test('Codex shells share the heavy queue settings of Claude Code', () => {
   const { env } = JSON.parse(readFileSync(join(root, 'claude/settings.json'), 'utf8')) as { env: Record<string, string> }
-  const config = Bun.TOML.parse(readFileSync(join(root, 'codex/config.toml'), 'utf8')) as {
+  const config = Bun.TOML.parse(readFileSync(join(root, 'codex/config.harness.toml'), 'utf8')) as {
     shell_environment_policy: { set: Record<string, string> }
   }
   const names = ['HEAVY_DIR', 'HEAVY_LOG', 'HEAVY_TIMEOUT', 'HEAVY_ON_TIMEOUT']

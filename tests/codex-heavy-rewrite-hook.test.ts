@@ -11,7 +11,7 @@ const { hooks } = Bun.TOML.parse(readFileSync(join(root, 'codex/hooks.toml'), 'u
 }
 const bashHooks = (hooks.PreToolUse ?? []).filter((group) => group.matcher === '^Bash$').flatMap((group) => group.hooks)
 const hook = join(root, 'codex/hooks/heavy-rewrite.sh')
-const repoConfig = readFileSync(join(root, 'codex/config.toml'), 'utf8')
+const repoConfig = readFileSync(join(root, 'codex/config.harness.toml'), 'utf8')
 
 let tmp: string
 let bin: string
