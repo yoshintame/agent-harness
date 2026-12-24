@@ -14,6 +14,11 @@ from the installed skills directory. This is required: the default agent habit
 of editing a materialized copy, or installing the package globally to try a
 change, corrupts this repo's source-of-truth and global state.
 
+## Publishing
+
+Agents push branches, open draft PRs and merge them after a clean independent
+review. Merging builds release archives and changes no working installation.
+
 ## Layout
 
 The repo also holds the agent configuration of this Mac; the originals live

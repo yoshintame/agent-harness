@@ -26,4 +26,4 @@ Dev-серверы (`wt dev`, `wt dev:local`, `bun run dev`, `vite`) всегд�
 - TypeScript и React — `/ts-react-style`.
 - Пишешь или правишь тесты — `/test-discipline`.
 - Рефакторинг и чистка кода — `/refactor`.
-- Воркдеревья и worktrunk — `/wt-workflow`.
+- Ветки, воркдеревья, коммиты, публикация и слияние — `/git-flow`.

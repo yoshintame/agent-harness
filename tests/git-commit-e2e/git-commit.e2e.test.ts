@@ -356,6 +356,22 @@ describe("git-commit-atomic e2e", () => {
     expect(runGit(repo, ["log", "--oneline"]).split("\n")).toHaveLength(1);
   });
 
+  test("refuses to commit while a merge is in progress", () => {
+    const repo = makeRepo("atomic-merge");
+    const base = runGit(repo, ["rev-parse", "HEAD"]);
+    writeRepoFile(repo, "merged.txt", "from branch\n");
+    runAtomic(repo, "feat: branch work", ["merged.txt"], [], { auto: true });
+    const branch = runGit(repo, ["rev-parse", "HEAD"]);
+    runGit(repo, ["reset", "--hard", base]);
+    runGit(repo, ["merge", "--no-ff", "--no-commit", branch]);
+    writeRepoFile(repo, "tracked.txt", "resolved\n");
+
+    expect(() => runAtomic(repo, "fix: resolve", ["tracked.txt"], [], { auto: true })).toThrow("a merge is in progress");
+
+    expect(runGit(repo, ["rev-parse", "HEAD"])).toBe(base);
+    expect(runGit(repo, ["diff", "--cached", "--name-only"])).toBe("merged.txt");
+  });
+
   test("--author overrides commit author", () => {
     const repo = makeRepo("atomic-author");
     writeRepoFile(repo, "x.txt", "x\n");
