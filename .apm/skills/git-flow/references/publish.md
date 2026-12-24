@@ -14,14 +14,14 @@ gh pr create --draft --head <ветка> --base <default> --title "<title>" --bo
 
 ## Слияние через PR
 
-Проект с remote вливай только через PR, после чистого ревью ровно этого SHA. Не сливай локально, чтобы опубликовать потом.
+Проект с remote вливай только через PR, после чистого ревью ровно этого SHA и зелёного CI, если в проекте есть проверки. Не сливай локально, чтобы опубликовать потом.
 
 ```
 gh pr ready <номер>
 gh pr merge <номер> --merge --match-head-commit <sha>
 ```
 
-Конфликт решай в ветке: `git fetch <remote>`, `git merge -S <remote>/<default>`, затем заверши слияние по [commit.md](commit.md). Новый SHA заново проходит проверки и ревью.
+Конфликт решай в ветке: `git fetch <remote>`, `git merge -S <remote>/<default>`, затем заверши слияние по [commit.md](commit.md). Новый SHA заново проходит проверки и ревью по `git diff <remote>/<default>...<sha>`. Влитый SHA target становится новым `base`.
 
 ## Репозиторий без remote
 
@@ -32,6 +32,6 @@ gh pr merge <номер> --merge --match-head-commit <sha>
 Удаляй только своё воркдерево, в которое больше никто не пишет, когда верно всё:
 
 - после `fetch` ветка влита: `git merge-base --is-ancestor <ветка> <remote>/<default>` (без remote — `<default>`);
-- `git status --porcelain --ignored` показывает только то, что пересоздаётся сборкой. Незакоммиченная работа, `.env` и локальные данные останавливают уборку.
+- `git status --porcelain --ignored` показывает только то, что пересоздаётся сборкой. Незакоммиченная работа, локальные данные и `.env`, отличный от `.env` основного клона, останавливают уборку.
 
 Из основного клона: `wt remove <ветка> -f -y --foreground`.

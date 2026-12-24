@@ -3,7 +3,7 @@ name: homelab-add-service
 description: Добавить сервис в lasthaze-homelab.
 ---
 
-Репо `~/Development/personal/lasthaze-homelab`, работа в отдельном worktree (`/git-flow`). Сервис — один файл `services/<name>/default.nix`, в нём только `homelab.services.<name>`. Схема — `modules/service-options/`, `modules/collectors/`, `modules/runtimes/podman.nix`; прочитай их до записи файла. Эталоны с разбором — [examples.md](references/examples.md).
+Репо `~/Development/personal/lasthaze-homelab`, работа прямо в `main`, без ветки и PR. Сервис — один файл `services/<name>/default.nix`, в нём только `homelab.services.<name>`. Схема — `modules/service-options/`, `modules/collectors/`, `modules/runtimes/podman.nix`; прочитай их до записи файла. Эталоны с разбором — [examples.md](references/examples.md).
 
 ## 1. Апстрим
 
@@ -76,7 +76,7 @@ printf 'POSTGRES_PASSWORD: "%s"\nDATABASE_URL: "postgres://<user>:%s@postgres/<d
 1. `git add -N services/<name>` — флейк видит только tracked-файлы.
 2. `nix flake check`. Каждое сообщение assertion говорит, что поправить; не обходи его через `extraOptions`.
 3. После шифрования секрета — `nix run .#dev-<name>`: все контейнеры healthy, приложение отвечает на `127.0.0.1:<hostPort>`. `connectsTo` в dev не воспроизводится, `egress = false` соблюдается только под podman, юнит `tofu` не запускается.
-4. Коммит — `/git-flow`. Деплой — `/homelab-deploy`, push только по просьбе пользователя.
+4. Коммит в `main` — по правилам коммита `/git-flow`, без PR. Деплой — `/homelab-deploy`, когда попросит пользователь.
 
 ## 6. Отчёт
 
