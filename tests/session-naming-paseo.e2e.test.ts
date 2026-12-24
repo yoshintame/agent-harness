@@ -15,6 +15,8 @@ let daemon: ChildProcess | null = null
 let mock: ReturnType<typeof Bun.serve> | null = null
 let proxy: net.Server | null = null
 const namingPrompts: string[] = []
+const namingKeys: Array<string | null> = []
+const fileKey = 'sk-synthetic-file-key'
 const proxyHits: string[] = []
 
 beforeAll(async () => {
@@ -42,16 +44,9 @@ beforeAll(async () => {
   const base = `http://127.0.0.1:${mock.port}`
   const deadProxy = `http://127.0.0.1:${proxyPort}`
 
-  writeFileSync(
-    join(dirs.stub, 'op'),
-    [
-      '#!/usr/bin/env bun',
-      "const separator = process.argv.indexOf('--')",
-      "const env = { ...process.env, ANTHROPIC_API_KEY: 'sk-synthetic-e2e' }",
-      "process.exit(Bun.spawnSync(process.argv.slice(separator + 1), { env, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' }).exitCode ?? 1)",
-    ].join('\n'),
-  )
-  writeFileSync(join(dirs.stub, 'osascript'), '#!/bin/sh\nexit 0\n')
+  writeFileSync(join(root, 'anthropic-api-key'), `${fileKey}\n`)
+  writeFileSync(join(dirs.stub, 'op'), `#!/bin/sh\necho op >> ${JSON.stringify(join(root, 'unexpected-calls'))}\nexit 1\n`)
+  writeFileSync(join(dirs.stub, 'osascript'), `#!/bin/sh\necho osascript >> ${JSON.stringify(join(root, 'unexpected-calls'))}\nexit 0\n`)
   for (const name of ['op', 'osascript']) chmodSync(join(dirs.stub, name), 0o755)
   writeFileSync(join(dirs.claude, 'settings.json'), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: hook, timeout: 15 }] }] } }))
   writeFileSync(join(dirs.codex, 'config.toml'), `openai_base_url = "${base}/v1"\n`)
@@ -89,7 +84,7 @@ beforeAll(async () => {
     no_proxy: '127.0.0.1,localhost',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     DISABLE_AUTOUPDATER: '1',
-    SESSION_NAMING_OP_REF: 'op://Synthetic/anthropic/credential',
+    SESSION_NAMING_API_KEY_FILE: join(root, 'anthropic-api-key'),
     SESSION_NAMING_STATE_DIR: join(root, 'state'),
     SESSION_NAMING_CONFIG: join(root, 'no-config.json'),
     GIT_CONFIG_GLOBAL: join(dirs.home, '.gitconfig'),
@@ -163,6 +158,8 @@ test.skipIf(!E2E)('a manual workspace title is kept', async () => {
   expect(workspaceRecord(workspaceId).title).toBe('Release planning')
   expect(proxyHits).toEqual([])
   expect(namingPrompts).toHaveLength(4)
+  expect(namingKeys).toEqual([fileKey, fileKey, fileKey, fileKey])
+  expect(existsSync(join(root, 'unexpected-calls'))).toBe(false)
 }, 120_000)
 
 async function answer(request: Request): Promise<Response> {
@@ -170,6 +167,7 @@ async function answer(request: Request): Promise<Response> {
   const text = JSON.stringify(body.messages ?? '')
   if (body.output_config?.format !== undefined) {
     namingPrompts.push(text)
+    namingKeys.push(request.headers.get('x-api-key'))
     const title = /blank/.test(text) ? 'blank-workspace-probe' : /derived/.test(text) ? 'derived-workspace-probe' : 'manual-workspace-probe'
     return Response.json({ type: 'message', role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ title }) }] })
   }

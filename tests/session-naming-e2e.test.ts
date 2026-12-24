@@ -8,6 +8,7 @@ const enabled = process.env.SESSION_NAMING_E2E === '1'
 const claudeBin = Bun.which('claude')
 const codexBin = Bun.which('codex')
 const syntheticKey = 'sk-synthetic-e2e'
+const fileKey = 'sk-synthetic-file-key'
 
 setDefaultTimeout(180_000)
 
@@ -16,7 +17,7 @@ let home: string
 let work: string
 let bin: string
 let calls: string
-let requests: Array<{ format?: string; model?: string; path: string; prompt: string; stream?: boolean }>
+let requests: Array<{ apiKey?: string; format?: string; model?: string; path: string; prompt: string; stream?: boolean }>
 let server: ReturnType<typeof Bun.serve>
 
 beforeEach(() => {
@@ -28,6 +29,8 @@ beforeEach(() => {
   mkdirSync(bin, { recursive: true })
   mkdirSync(work, { recursive: true })
   mkdirSync(join(root, 'tmp'), { recursive: true })
+  mkdirSync(join(root, 'secrets'), { recursive: true })
+  writeFileSync(join(root, 'secrets', 'anthropic-api-key'), `${fileKey}\n`)
   requests = []
   server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: handleRequest })
   writeTools()
@@ -45,6 +48,7 @@ async function handleRequest(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname
   const body = (request.method === 'POST' ? await request.json().catch(() => ({})) : {}) as Record<string, any>
   requests.push({
+    apiKey: request.headers.get('x-api-key') ?? undefined,
     format: body.output_config?.format?.type,
     model: body.model,
     path,
@@ -123,13 +127,7 @@ function writeTools(): void {
   if (codexBin) symlinkSync(codexBin, join(bin, 'codex'))
   const record = (command: string) =>
     `require('node:fs').appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ command: ${JSON.stringify(command)}, args: process.argv.slice(2) }) + '\\n')`
-  writeExecutable('op', [
-    '#!/usr/bin/env bun',
-    record('op'),
-    "const separator = process.argv.indexOf('--')",
-    `const env = { ...process.env, ANTHROPIC_API_KEY: ${JSON.stringify(syntheticKey)} }`,
-    "process.exit(Bun.spawnSync(process.argv.slice(separator + 1), { env, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' }).exitCode ?? 1)",
-  ])
+  writeExecutable('op', ['#!/usr/bin/env bun', record('op'), 'process.exit(1)'])
   writeExecutable('claude', ['#!/usr/bin/env bun', record('claude'), 'process.exit(1)'])
   writeExecutable('osascript', ['#!/usr/bin/env bun', record('osascript')])
   writeExecutable('paseo', ['#!/usr/bin/env bun', record('paseo')])
@@ -150,7 +148,7 @@ function baseEnv(): Record<string, string> {
     PASEO_LISTEN: `127.0.0.1:${40000 + Math.floor(Math.random() * 20000)}`,
     PATH: `${bin}:/usr/bin:/bin`,
     SESSION_NAMING_CONFIG: join(root, 'no-config.json'),
-    SESSION_NAMING_OP_REF: 'op://Synthetic/anthropic/credential',
+    SESSION_NAMING_API_KEY_FILE: join(root, 'secrets', 'anthropic-api-key'),
     SESSION_NAMING_STATE_DIR: join(root, 'state'),
     TMPDIR: join(root, 'tmp'),
   }
@@ -213,20 +211,46 @@ test.skipIf(!enabled || !claudeBin)('real Claude Code delivers the cold-start pr
       .map((file) => join(projects, project, file)),
   )
   expect(transcripts).toHaveLength(1)
-  const titles = readFileSync(transcripts[0]!, 'utf8')
+  const titleRecords = readFileSync(transcripts[0]!, 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line))
     .filter((record) => record.type === 'custom-title')
-    .map((record) => record.customTitle)
-  expect(titles).toEqual(['🔴 claude-cold-start-probe'])
+  expect(titleRecords[0]).toEqual({ type: 'custom-title', sessionId: expect.any(String), customTitle: '🔴 claude-cold-start-probe' })
+  expect([...new Set(titleRecords.map((record) => record.customTitle))]).toEqual(['🔴 claude-cold-start-probe'])
 
   const naming = requests.filter((request) => request.format === 'json_schema')
   expect(naming).toHaveLength(1)
   expect(naming[0]?.model).toBe('claude-haiku-5-5')
+  expect(naming[0]?.apiKey).toBe(fileKey)
   expect(naming[0]?.prompt).toContain('please fix the flaky upload retry')
   expect(requests.some((request) => request.stream === true)).toBe(true)
-  expect(recordedCommands()).toEqual(['op'])
+  expect(requests.filter((request) => request.format !== 'json_schema').every((request) => request.apiKey !== fileKey)).toBe(true)
+  expect(recordedCommands()).toEqual([])
+  expectNoFileKey(join(root, 'state'))
+})
+
+test.skipIf(!enabled || !claudeBin)('real Claude Code without session persistence answers but starts no naming job', async () => {
+  const settings = { hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: hook, timeout: 15 }] }] } }
+  const run = await runCli(
+    [claudeBin!, '-p', '--no-session-persistence', '--settings', JSON.stringify(settings), '--model', 'claude-sonnet-5-5', 'please fix the flaky upload retry'],
+    {
+      ...baseEnv(),
+      ANTHROPIC_API_KEY: syntheticKey,
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      DISABLE_AUTOUPDATER: '1',
+    },
+  )
+  expect(run.exitCode, run.output).toBe(0)
+  await Bun.sleep(3000)
+
+  expect(requests.some((request) => request.stream === true)).toBe(true)
+  expect(requests.filter((request) => request.format === 'json_schema')).toEqual([])
+  expect(existsSync(join(root, 'state'))).toBe(false)
+  const projects = join(home, '.claude', 'projects')
+  const transcripts = existsSync(projects) ? readdirSync(projects, { recursive: true }).filter((file) => String(file).endsWith('.jsonl')) : []
+  expect(transcripts).toEqual([])
+  expect(recordedCommands()).toEqual([])
 })
 
 test.skipIf(!enabled || !codexBin)('real Codex delivers the cold-start prompt to the hook and gets a background name', async () => {
@@ -271,8 +295,16 @@ test.skipIf(!enabled || !codexBin)('real Codex delivers the cold-start prompt to
   const naming = requests.filter((request) => request.format === 'json_schema')
   expect(naming).toHaveLength(1)
   expect(naming[0]?.prompt).toContain('please fix the flaky codex upload retry')
-  expect(recordedCommands()).toEqual(['op'])
+  expect(naming[0]?.apiKey).toBe(fileKey)
+  expect(recordedCommands()).toEqual([])
+  expectNoFileKey(join(root, 'state'))
 })
+
+function expectNoFileKey(dir: string): void {
+  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) expect(readFileSync(join(entry.parentPath, entry.name), 'utf8')).not.toContain(fileKey)
+  }
+}
 
 async function trustUserHooks(codexHome: string): Promise<void> {
   const child = Bun.spawn([codexBin!, 'app-server', '--stdio'], {

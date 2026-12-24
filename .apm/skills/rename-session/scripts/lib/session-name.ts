@@ -17,7 +17,7 @@ export interface ProviderSession {
   kind: ProviderKind
 }
 
-export type ProviderTarget = { id: string; kind: 'claude'; transcriptPath: string } | { id: string; kind: 'codex' }
+export type ProviderTarget = { id: string; kind: 'claude'; transcriptPath: string } | { id: string; kind: 'codex'; rolloutPath?: string }
 
 export interface ParsedSessionName {
   number?: number
@@ -119,7 +119,11 @@ export function claudeTranscriptPath(sessionId: string, cwd: string): string {
 }
 
 export function providerTarget(session: ProviderSession, cwd: string, transcriptPath?: string): ProviderTarget {
-  if (session.kind === 'codex') return { id: session.id, kind: 'codex' }
+  if (session.kind === 'codex') {
+    return transcriptPath !== undefined && transcriptPath.length > 0
+      ? { id: session.id, kind: 'codex', rolloutPath: transcriptPath }
+      : { id: session.id, kind: 'codex' }
+  }
   if (transcriptPath !== undefined && transcriptPath.length > 0) return { id: session.id, kind: 'claude', transcriptPath }
   return { id: session.id, kind: 'claude', transcriptPath: findClaudeTranscript(session.id, cwd) ?? claudeTranscriptPath(session.id, cwd) }
 }
