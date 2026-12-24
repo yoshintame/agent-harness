@@ -1,52 +1,72 @@
 ---
 name: handoff-create
-description: Create a handoff / init-prompt file for the next session from the current session's context.
+description: Создать handoff / init-промпт для следующей сессии из контекста текущей.
 ---
 
-## Input
+## Вход
 
-One argument: a short description of what the next session does. If none is given, ask — never guess.
+`[stage|side|review] <описание>` — короткое описание того, что делает следующая сессия. Если его нет — спроси, не угадывай. Сам этот скил новую сессию не запускает.
 
-## Run the script — it owns the file
+## Выбери шаблон
 
-Derive a short ascii kebab-slug from the description, then:
+Явное первое слово решает. Без него выбери шаблон по описанию; ни один не подходит — бери общий список из «Что идёт в файл».
+
+- `stage` — следующий этап работы, например реализация после груминга: [references/stage.md](references/stage.md).
+- `side` — отдельная сайд-задача, которая всплыла в этой сессии: [references/side.md](references/side.md).
+- `review` — оценка, критика или независимый пересмотр: [references/review.md](references/review.md).
+
+Прочитай файл шаблона до запуска скрипта: его список блоков заменяет раздел «Что идёт в файл», «Правила» ниже действуют всё равно.
+
+Если этот скил загружен другим скилом handoff, шаблон не выбирай: список блоков даёт тот скил, а где он расходится с «Правилами», прав он.
+
+## Запусти скрипт — файлом владеет он
+
+Выведи из описания короткий ascii kebab-slug, затем:
 
 ```
 bun ~/.agents/skills/handoff-create/scripts/handoff-create.ts <slug>
 ```
 
-Run the command outside the project sandbox: the shared mutable store under `~/.agents/handoffs` requires host write access.
+Запускай вне песочницы проекта: общему изменяемому хранилищу в `~/.agents/handoffs` нужен доступ на запись к хосту.
 
-The script writes `~/.agents/handoffs/<cwd>/<slug>.md` with the frontmatter (`status: open`, provider-qualified `created_by`, `created_at`) and a `<!-- handoff body -->` placeholder. Stdout is two lines:
+Скрипт пишет `~/.agents/handoffs/<cwd>/<slug>.md` с frontmatter (`status: open`, `created_by` с префиксом провайдера, `created_at`) и плейсхолдером `<!-- handoff body -->`. В stdout две строки:
 
-- line 1: absolute path to the new file
-- line 2: the pickup command for the next session, with path already substituted: `/handoff-pickup <path>` from Claude Code, `$handoff-pickup <path>` from Codex; a path with spaces comes in double quotes
+- строка 1: абсолютный путь к новому файлу
+- строка 2: команда pickup для следующей сессии, путь уже подставлен: `/handoff-pickup <path>` из Claude Code, `$handoff-pickup <path>` из Codex; путь с пробелами — в двойных кавычках
 
-Read the file, then `Edit` to replace `<!-- handoff body -->` with the body content. Do NOT use `Write` and do NOT touch the frontmatter — the script owns it.
+Прочитай файл, затем через `Edit` замени `<!-- handoff body -->` телом. НЕ используй `Write` и НЕ трогай frontmatter — им владеет скрипт.
 
-Reply (no body in chat):
+Ответ (тело в чат не выводить):
 
-1. inline clickable link to line 1's path
-2. line 2 wrapped in a triple-backtick code block — so the chat UI renders a copy button on it
+1. кликабельная inline-ссылка на путь из строки 1
+2. строка 2 в блоке из тройных обратных кавычек — чтобы UI чата показал на нём кнопку копирования
 
-The file is an editable artifact: the user opens it, selects parts, asks for fixes — apply those with `Edit` on the file, do not regenerate.
+Файл — редактируемый артефакт: пользователь открывает его, выделяет куски, просит поправить — правь через `Edit` по файлу, не генерируй заново.
 
-## Skills referenced in arguments
+## Скилы в аргументах
 
-If the description or arguments mention `/skill-name`, load each via Skill tool before writing the body — you need their conventions to write the handoff correctly. The next session will invoke these skills itself; your job is to reference them accurately (in Goal, Must-read, Conventions), not to execute them now.
+Если в описании или аргументах упомянуты `/skill-name`, загрузи каждый через Skill tool до того, как писать тело — без их конвенций handoff не написать правильно. Следующая сессия вызовет эти скилы сама; твоя задача — точно на них сослаться (в «Цели», «Сначала прочитать», «Конвенциях»), а не выполнять их сейчас.
 
-## What goes in the file
+## Что идёт в файл
 
-From the live conversation, not the session JSONL. Include only blocks that apply, shortest first:
+Из живого разговора, не из JSONL сессии. Читатель — агент, у которого есть только этот файл и который разговора не видел. Блоки в этом порядке, только применимые:
 
-- **Goal** — `# Init: <one-line goal>`. If a stage skill was named, reference it here as `/skill-name`.
-- **Context** — what's done, current state, what's merged.
-- **Must-read first** — the load-bearing block: absolute file paths, `/skill` references, vault notes to load before acting.
-- **Working tree** — repo, branch, worktree, uncommitted (code sessions only).
-- **Task** — what to do, linking the plan doc by path.
-- **Conventions** — only non-default ones (e.g. `/git-flow`, TDD).
-- **Scope-guards** — only session-specific don'ts; stage guards live in the referenced skill.
+- **Цель** — `# Init: <цель одной строкой>`: чего добьётся следующая сессия, а не что сделала эта. Если назван скил этапа, сошлись на него здесь как `/skill-name`.
+- **Контекст** — зачем нужна задача и куда она встраивается, ровно столько, чтобы читатель понял остальное.
+- **Результат** — что следующая сессия должна получить, простыми словами.
+- **Позиции пользователя** — что пользователь уже сказал и что следующая сессия не переоткрывает, строка на позицию. Позиция, у которой есть документ, сначала дописывается в него; здесь — ссылка.
+- **Как сейчас** — минимальная картина того, что задача меняет и на что опирается, в текущем состоянии.
+- **Сначала прочитать** — несущий блок: абсолютные пути к файлам, ссылки на `/skill`, заметки vault, которые надо загрузить до начала работы.
+- **Порядок работы** — шаги следующей сессии, со ссылкой на план по пути.
+- **Рабочее дерево** — репозиторий, ветка, worktree, незакоммиченное (только для сессий с кодом).
+- **Конвенции** — только не дефолтные (например `/git-flow`, TDD), плюс грабли окружения, на которые наступила эта сессия.
+- **Ограничения** — только запреты этой сессии; ограничения этапа живут в упомянутом скиле.
 
-## Rules
+## Правила
 
-- Don't duplicate what already lives in a PRD, plan, ADR, issue, commit, or diff — reference it by absolute path or URL.
+- Не дублируй то, что уже лежит в PRD, плане, ADR, issue, коммите или diff — ссылайся абсолютным путём или URL.
+- Никаких ярлыков, придуманных в разговоре: номера тем, «дорожка B», «шаг A2», «эпик», прозвища файлов, подходов и сессий. Называй вещь так, как она называется в репозитории или vault, с путём, или описывай словами.
+- Не начинай с родословной сессии («наследник сессии X», «подхвачено из handoff Y») и с отчёта о том, что сделала эта сессия; история попадает в текст, только когда объясняет текущее состояние.
+- Оценку, выбор или критику передавай словами пользователя: шаги сбора фактов не подменяют её. Сессия, которая целиком оценивает, — шаблон `review`.
+- Запрет «только с согласия пользователя» переноси с порогом: прямое утверждение пользователя в разговоре — согласие, предложение агента без ответа — нет.
+- Перед ответом перечитай тело глазами того читателя. Если первому абзацу нужен разговор или другой документ, чтобы стать понятным, — перепиши его.
