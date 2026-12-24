@@ -44,7 +44,7 @@ From the live conversation, not the session JSONL. Include only blocks that appl
 - **Must-read first** — the load-bearing block: absolute file paths, `/skill` references, vault notes to load before acting.
 - **Working tree** — repo, branch, worktree, uncommitted (code sessions only).
 - **Task** — what to do, linking the plan doc by path.
-- **Conventions** — only non-default ones (e.g. `/git-commit`, TDD).
+- **Conventions** — only non-default ones (e.g. `/git-flow`, TDD).
 - **Scope-guards** — only session-specific don'ts; stage guards live in the referenced skill.
 
 ## Rules
