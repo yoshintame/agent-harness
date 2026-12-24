@@ -14,8 +14,8 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 const CONNECT_TIMEOUT_MS = 5000
 const PROVIDER_READY_TIMEOUT_MS = 60_000
 const SNAPSHOT_ROOT = process.platform === 'darwin' ? '/tmp' : tmpdir()
-const PAGE_LIMIT = 200
 const DENIED_TOOLS = ['Edit', 'Write', 'NotebookEdit', 'Agent', 'Task']
+const READ_ONLY_GIT = ['show', 'ls-tree', 'log']
 const LIVE_STATUSES = new Set(['initializing', 'idle', 'running'])
 
 export enum Exit {
@@ -31,7 +31,6 @@ export interface LaunchInput {
   repo: string
   serverId: string
   parentId: string
-  workspaceId: string | null
   model: string | null
   sha: string | null
   target: string
@@ -42,7 +41,7 @@ export interface LaunchSession {
   serverId: string | null
   version: string | null
   api: {
-    workspaces: Pick<PaseoApi['workspaces'], 'list' | 'ref'>
+    workspaces: Pick<PaseoApi['workspaces'], 'ref'>
     agents: Pick<PaseoApi['agents'], 'ref'>
     providers: Pick<PaseoApi['providers'], 'snapshot' | 'waitForReady'>
   }
@@ -69,13 +68,12 @@ export async function launchAuditor(session: LaunchSession, input: LaunchInput) 
   if (session.serverId !== input.serverId) throw new Refusal(`daemon serverId ${session.serverId ?? 'unknown'} is not the expected ${input.serverId}`)
   checkVersion(session.version)
   const model = await confirmModel(session.api.providers, input.model)
-  await confirmParent(session.api.agents, input.parentId)
-  const workspace = await pickWorkspace(session.api.workspaces, input.repo, input.workspaceId)
-  const agent = await session.api.workspaces.ref(workspace).agents.create(createOptions({ ...input, model }))
+  const workspace = await confirmParent(session.api, input.parentId)
+  const agent = await session.api.workspaces.ref(workspace).agents.create(createOptions({ ...input, model, launchDirectory: workspace.workspaceDirectory }))
   return { agentId: agent.id, serverId: input.serverId, workspaceId: workspace.id, model, parentId: input.parentId, sha: input.sha, target: input.target }
 }
 
-export function createOptions({ repo, model, parentId, sha, target, brief }: LaunchInput & { model: string }): PaseoWorkspaceAgentCreateOptions {
+export function createOptions({ repo, model, launchDirectory, parentId, sha, target, brief }: LaunchInput & { model: string; launchDirectory: string }): PaseoWorkspaceAgentCreateOptions {
   return {
     config: {
       provider: `claude/${model}`,
@@ -90,12 +88,12 @@ export function createOptions({ repo, model, parentId, sha, target, brief }: Lau
           'mcp-config': JSON.stringify({ mcpServers: {} }),
         },
         settings: {
-          permissions: { allow: ['Read(//tmp/**)', 'Read(//private/tmp/**)'], deny: DENIED_TOOLS },
+          permissions: { allow: ['Read(//tmp/**)', 'Read(//private/tmp/**)', `Read(/${repo}/**)`, `Read(/${target})`, ...READ_ONLY_GIT.map((command) => `Bash(git -C ${repo} ${command} *)`)], deny: DENIED_TOOLS },
           sandbox: {
             enabled: true,
             failIfUnavailable: true,
             allowUnsandboxedCommands: false,
-            filesystem: { denyWrite: [repo, '~'] },
+            filesystem: { denyWrite: [repo, target, launchDirectory, '~'] },
           },
         },
       },
@@ -145,39 +143,13 @@ async function confirmModel(providers: LaunchSession['api']['providers'], reques
   return model
 }
 
-async function confirmParent(agents: LaunchSession['api']['agents'], parentId: string): Promise<void> {
+async function confirmParent({ agents, workspaces }: LaunchSession['api'], parentId: string): Promise<PaseoWorkspace> {
   const found = await agents.ref(parentId).refresh().catch(() => null)
   const agent = found?.agent
   if (!agent || agent.archivedAt || !LIVE_STATUSES.has(agent.status)) throw new Refusal(`parent agent ${parentId} is not a live Paseo agent`)
-}
-
-async function pickWorkspace(workspaces: LaunchSession['api']['workspaces'], repo: string, requested: string | null): Promise<PaseoWorkspace> {
-  const target = canonical(repo)
-  const matches: PaseoWorkspace[] = []
-  let cursor: string | undefined
-  do {
-    const page = await workspaces.list({ includeBackground: true, page: { limit: PAGE_LIMIT, ...(cursor ? { cursor } : {}) } })
-    matches.push(...page.entries.filter((workspace) => !workspace.archivingAt && canonical(workspace.workspaceDirectory) === target))
-    cursor = page.pageInfo.hasMore ? (page.pageInfo.nextCursor ?? undefined) : undefined
-  } while (cursor !== undefined)
-  const listed = matches.map(({ id, projectId }) => `${id} (project ${projectId})`).join(', ')
-  if (requested !== null) {
-    const chosen = matches.find(({ id }) => id === requested)
-    if (chosen === undefined) throw new Refusal(`workspace ${requested} is not on ${target} (matching: ${listed || 'none'})`)
-    return chosen
-  }
-  if (matches.length === 0) throw new Refusal(`no Paseo workspace on ${target}; none created`)
-  if (matches.length > 1) throw new Refusal(`several Paseo workspaces on ${target}: ${listed}; pass --workspace`)
-  return matches[0]
-}
-
-function canonical(path: string | null | undefined): string | null {
-  if (!path) return null
-  try {
-    return realpathSync(path)
-  } catch {
-    return path
-  }
+  const workspace = agent.workspaceId ? await workspaces.ref(agent.workspaceId).refresh() : null
+  if (!workspace) throw new Refusal(`parent agent ${parentId} has no Paseo workspace`)
+  return workspace
 }
 
 async function withDaemon<T>(url: string, use: (session: LaunchSession) => Promise<T>): Promise<T> {
@@ -199,14 +171,14 @@ async function withDaemon<T>(url: string, use: (session: LaunchSession) => Promi
 
 function parseInput(argv: string[], brief: string): LaunchInput {
   const usage = (message: string): never => {
-    process.stderr.write(`launch-auditor: ${message}\nusage: launch-auditor.ts --repo <abs> --server-id <id> --parent <agent-id> --target <abs snapshot|file|dir> [--sha <sha>] [--workspace <id>] [--model <id>] < brief\n`)
+    process.stderr.write(`launch-auditor: ${message}\nusage: launch-auditor.ts --repo <abs> --server-id <id> --parent <agent-id> --target <abs snapshot|file|dir> [--sha <sha>] [--model <id>] < brief\n`)
     process.exit(Exit.Usage)
   }
   const { values } = (() => {
     try {
       return parseArgs({
         args: argv,
-        options: Object.fromEntries(['repo', 'server-id', 'parent', 'sha', 'target', 'workspace', 'model'].map((name) => [name, { type: 'string' as const }])),
+        options: Object.fromEntries(['repo', 'server-id', 'parent', 'sha', 'target', 'model'].map((name) => [name, { type: 'string' as const }])),
         strict: true,
       })
     } catch (error) {
@@ -217,12 +189,11 @@ function parseInput(argv: string[], brief: string): LaunchInput {
   if (brief.trim() === '') usage('brief on stdin is empty')
   const optional = (name: string) => (typeof values[name] === 'string' ? (values[name] as string) : null)
   return {
-    repo: required('repo'),
+    repo: isAbsolute(required('repo')) ? required('repo') : usage('--repo must be an absolute path'),
     serverId: required('server-id'),
     parentId: required('parent'),
     sha: optional('sha'),
     target: isAbsolute(required('target')) ? required('target') : usage('--target must be an absolute path'),
-    workspaceId: optional('workspace'),
     model: optional('model'),
     brief,
   }

@@ -84,11 +84,11 @@ Workflow для добавления/изменения клавиатурных
 
 Спросить пользователя проверить и подтвердить, что бинд работает в нужном контексте. UI/keymap не тестируется напрямую.
 
-Karabiner и Hammerspoon правятся в worktree по `/wt-workflow` и пробуются живьём до landing:
+Karabiner и Hammerspoon правятся в worktree по `/git-flow` и пробуются живьём до слияния:
 
 1. `dot dev kar <ветка>` / `dot dev hs <ветка>` — живой конфиг смотрит в worktree; пользователь пробует.
-2. Правки по фидбеку — новым коммитом поверх ветки, без amend и squash, ничего не пушится; после правки Karabiner снова `dot dev kar <ветка>`.
-3. Landing по `/wt-land` — только после явного OK пользователя. Затем `dot dev kar off` / `dot dev hs off`, `bun run build` в основном клоне karabiner-config, проверить, что `readlink -f ~/.config/karabiner/karabiner.json` и `readlink -f ~/.hammerspoon` ведут в клоны под `~/Development/yoshintame/`. Дальше шаг 7.
+2. Правки по фидбеку — новым коммитом поверх ветки, без amend и squash; после правки Karabiner снова `dot dev kar <ветка>`.
+3. Слияние по `/git-flow` — только после явного OK пользователя. Затем `git pull --ff-only` в основном клоне, `dot dev kar off` / `dot dev hs off`, `bun run build` в основном клоне karabiner-config, проверить, что `readlink -f ~/.config/karabiner/karabiner.json` и `readlink -f ~/.hammerspoon` ведут в клоны под `~/Development/yoshintame/`. Дальше шаг 7.
 
 `dot link` / `dot rebuild` (часто из параллельной сессии) молча возвращают dev-ссылки на home-manager, и проба вдруг ведёт себя как старая версия. Проверить `readlink -f` (или `dot dev kar` / `dot dev hs` без аргумента) и повторить `dot dev …`.
 

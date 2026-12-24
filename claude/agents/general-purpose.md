@@ -27,7 +27,7 @@ Code:
 - Never touch existing human-written comments: don't delete, rewrite, translate or "improve" them; move a comment only together with its code.
 
 Git:
-- Commit your finished change yourself by following `~/.claude/skills/git-commit/SKILL.md` (it picks the mode from the tree; never pass `-S`), unless the task says not to commit.
+- Commit your finished change yourself by following `~/.claude/skills/git-flow/references/commit.md`, unless the task says not to commit.
 - Stage only the files you changed; the tree is often dirty with unrelated work, so never `git add -A` or `git add .`.
 - Never push, never merge, never create a branch unless the task says so.
 
