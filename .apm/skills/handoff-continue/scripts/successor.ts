@@ -45,7 +45,9 @@ export interface Plan {
   workspaceTitle: string | null;
 }
 
-type Source = { agent: PaseoAgent } | { ambiguous: string } | null;
+type Settings = Partial<Record<(typeof SETTINGS)[number], string>>;
+
+type Source = { agent: PaseoAgent; settings: Settings } | { ambiguous: string } | null;
 
 interface Options {
   task?: string;
@@ -66,6 +68,7 @@ interface LockRecord {
 }
 
 const HANDOFF_LABEL = "handoff";
+const SETTINGS = ["model", "mode", "thinking"] as const;
 const STATUS_EMOJI_PREFIX = /^(?:🔴|🟡|🟢) /u;
 const SCRIPT = import.meta.path;
 const USAGE = [
@@ -129,10 +132,13 @@ function launch(args: string[]): void {
   if (isUnwritten(fm.body)) throw new Refusal("handoff body is still the placeholder; write it first");
 
   const locks = LaunchLocks.acquire(path, meta.workspace_id, meta.successor_name);
+  let settings: Settings = {};
   try {
     const agents = listAgents();
     checkLaunchable(agents, meta.workspace_id, meta.successor_name, locks.key);
     if (!listWorkspaceIds().includes(meta.workspace_id)) throw new Refusal(`workspace ${meta.workspace_id} is not an active Paseo workspace`);
+    const source = provider === session.provider ? sourceAgent(agents, session.id, process.env) : null;
+    if (source !== null && "agent" in source) settings = source.settings;
   } catch (error) {
     locks.release();
     throw error;
@@ -147,6 +153,7 @@ function launch(args: string[]): void {
     meta.successor_name,
     "--provider",
     provider,
+    ...Object.entries(settings).flatMap(([name, value]) => [`--${name}`, value]),
     "--label",
     `${HANDOFF_LABEL}=${locks.key}`,
     "--no-wait",
@@ -164,7 +171,10 @@ function launch(args: string[]): void {
   }
 
   locks.markLaunched(agentId);
-  process.stdout.write(`${JSON.stringify({ agentId, workspaceId: meta.workspace_id, name: meta.successor_name, provider, workspaceTitle: titled })}\n`);
+  const paseoDefaults = SETTINGS.filter((name) => settings[name] === undefined);
+  process.stdout.write(
+    `${JSON.stringify({ agentId, workspaceId: meta.workspace_id, name: meta.successor_name, provider, settings, paseoDefaults, workspaceTitle: titled })}\n`,
+  );
 }
 
 function resolveLaunch(args: string[]): void {
@@ -330,6 +340,7 @@ function sourceAgent(agents: readonly PaseoAgent[], sessionId: string, env: Node
   const records = readAgentRecords(env);
   const agentId = env.PASEO_AGENT_ID;
   let agent: PaseoAgent | undefined;
+  let settings: Settings = {};
   if (agentId) {
     agent = agents.find((candidate) => candidate.id === agentId);
     if (!agent) return { ambiguous: `PASEO_AGENT_ID ${agentId} is not a Paseo agent on this daemon` };
@@ -337,19 +348,21 @@ function sourceAgent(agents: readonly PaseoAgent[], sessionId: string, env: Node
     if (record && record.sessionIds.length > 0 && !record.sessionIds.includes(sessionId)) {
       return { ambiguous: `PASEO_AGENT_ID ${agentId} belongs to provider session ${record.sessionIds.join(" / ")}, not this session ${sessionId}` };
     }
+    settings = record?.settings ?? {};
   } else {
     const matches = records.filter((record) => record.sessionIds.includes(sessionId));
     if (matches.length > 1) return { ambiguous: `several Paseo agents hold session ${sessionId}: ${matches.map((m) => m.id).join(", ")}` };
     if (matches.length === 0) return null;
     agent = agents.find((candidate) => candidate.id === matches[0].id);
     if (!agent) return null;
+    settings = matches[0].settings;
   }
   if (!agent.workspaceId) return null;
   const declared = env.PASEO_WORKSPACE_ID;
   if (declared && declared !== agent.workspaceId) {
     return { ambiguous: `PASEO_WORKSPACE_ID ${declared} differs from agent ${agent.id}'s workspace ${agent.workspaceId}` };
   }
-  return { agent };
+  return { agent, settings };
 }
 
 function resolveWorkspace(explicit: string | undefined, source: Source): string {
@@ -398,6 +411,7 @@ function applyWorkspaceTitle(workspaceId: string, title: string | undefined): st
 interface AgentRecord {
   id: string;
   sessionIds: string[];
+  settings: Settings;
 }
 
 function readAgentRecords(env: NodeJS.ProcessEnv): AgentRecord[] {
@@ -412,7 +426,11 @@ function readAgentRecords(env: NodeJS.ProcessEnv): AgentRecord[] {
       const sessionIds = [persistence.nativeHandle, persistence.sessionId, runtime.sessionId].filter(
         (v): v is string => typeof v === "string" && v.length > 0,
       );
-      return [{ id: value.id, sessionIds: [...new Set(sessionIds)] }];
+      const config = isRecord(value.config) ? value.config : {};
+      const settings = Object.fromEntries(
+        Object.entries({ model: config.model, mode: config.modeId, thinking: config.thinkingOptionId }).filter(([, v]) => typeof v === "string" && v),
+      );
+      return [{ id: value.id, sessionIds: [...new Set(sessionIds)], settings }];
     } catch {
       return [];
     }

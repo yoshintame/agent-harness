@@ -56,10 +56,10 @@ function seed(workspaces: Workspace[], agents: Agent[], extra: Record<string, un
   for (const agent of agents) writeAgentRecord(agent.id, agent.sessionId ?? null)
 }
 
-function writeAgentRecord(id: string, sessionId: string | null): void {
+function writeAgentRecord(id: string, sessionId: string | null, config?: Record<string, string>): void {
   const dir = join(paseoHome, 'agents', cwd.replaceAll('/', '-'))
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, `${id}.json`), JSON.stringify({ id, persistence: sessionId === null ? null : { provider: 'claude', sessionId, nativeHandle: sessionId } }))
+  writeFileSync(join(dir, `${id}.json`), JSON.stringify({ id, persistence: sessionId === null ? null : { provider: 'claude', sessionId, nativeHandle: sessionId }, config }))
 }
 
 function state(): { agents: Agent[]; workspaces: Workspace[] } {
@@ -130,7 +130,7 @@ describe('two continuations', () => {
 
     const launched = exec(successor, ['launch', first.path], sourceSession())
     expect(launched.code).toBe(0)
-    expect(JSON.parse(launched.stdout)).toEqual({ agentId: 'agent-1', workspaceId: W1, name: '🔴 test-task #2', provider: 'claude', workspaceTitle: null })
+    expect(JSON.parse(launched.stdout)).toEqual({ agentId: 'agent-1', workspaceId: W1, name: '🔴 test-task #2', provider: 'claude', settings: {}, paseoDefaults: ['model', 'mode', 'thinking'], workspaceTitle: null })
     const labels = state().agents.find((a) => a.id === 'agent-1')!.labels
     const key = labels.handoff!
     expect(key).toMatch(/^[0-9a-f]{16}$/)
@@ -187,6 +187,56 @@ describe('two continuations', () => {
     const run = runCalls()[0]!
     expect(run.slice(5, 7)).toEqual(['--provider', 'codex'])
     expect(run.at(-1)).toBe(`$handoff-pickup ${path}`)
+  })
+})
+
+describe('successor settings', () => {
+  const CONFIG = { model: 'claude-opus-5-6', modeId: 'auto', thinkingOptionId: 'high' }
+  const NONE = { settings: {}, paseoDefaults: ['model', 'mode', 'thinking'] }
+
+  function launchWith(config: Record<string, string>, session: Record<string, string> = sourceSession(), args: string[] = []) {
+    seed([titled(W1)], [agent('agent-src', '🔴 test-task', W1, SOURCE_SESSION)])
+    const { path } = createHandoff('continue-test-task', session)
+    writeBody(path)
+    writeAgentRecord('agent-src', SOURCE_SESSION, config)
+    const r = exec(successor, ['launch', path, ...args], session)
+    expect(r.code).toBe(0)
+    const { settings, paseoDefaults } = JSON.parse(r.stdout)
+    const run = runCalls()[0]!
+    return { reported: { settings, paseoDefaults }, flags: run.slice(run.indexOf('--provider'), run.indexOf('--label')) }
+  }
+
+  test.each([
+    ['PASEO_AGENT_ID', sourceSession()],
+    ['the provider session id', { CLAUDE_CODE_SESSION_ID: SOURCE_SESSION }],
+  ])('the successor gets the settings the source agent, found by %s, has at launch', (_, session) => {
+    expect(launchWith(CONFIG, session)).toEqual({
+      reported: { settings: { model: 'claude-opus-5-6', mode: 'auto', thinking: 'high' }, paseoDefaults: [] },
+      flags: ['--provider', 'claude', '--model', 'claude-opus-5-6', '--mode', 'auto', '--thinking', 'high'],
+    })
+  })
+
+  test('a setting missing from the record gets no flag and is reported as a Paseo default', () => {
+    expect(launchWith({ model: 'claude-opus-5-6', modeId: 'auto' })).toEqual({
+      reported: { settings: { model: 'claude-opus-5-6', mode: 'auto' }, paseoDefaults: ['thinking'] },
+      flags: ['--provider', 'claude', '--model', 'claude-opus-5-6', '--mode', 'auto'],
+    })
+  })
+
+  test('a successor on another provider gets none of the settings', () => {
+    expect(launchWith(CONFIG, sourceSession(), ['--provider', 'codex'])).toEqual({ reported: NONE, flags: ['--provider', 'codex'] })
+  })
+
+  test('a session without a Paseo agent launches with no settings', () => {
+    seed([titled(W1)], [])
+    const outsider = { CLAUDE_CODE_SESSION_ID: OUTSIDER_SESSION }
+    const { path } = createHandoff('next', outsider, ['--workspace', W1])
+    writeBody(path)
+
+    const r = exec(successor, ['launch', path], outsider)
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.stdout)).toMatchObject(NONE)
+    expect(runCalls()[0]!.slice(5, 8)).toEqual(['--provider', 'claude', '--label'])
   })
 })
 
