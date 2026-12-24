@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -18,8 +18,6 @@ beforeEach(() => {
 
 afterEach(() => rmSync(dir, { force: true, recursive: true }))
 
-type Workspace = { id: string; projectId: string; workspaceDirectory: string; archivingAt?: string | null }
-
 interface MockState {
   serverId: string | null
   version: string | null
@@ -28,8 +26,7 @@ interface MockState {
   afterTimeout: MockState['provider'] | null
   waits: number
   snapshots: number
-  parent: { status: string; archivedAt?: string | null } | null
-  pages: Workspace[][]
+  parent: { status: string; archivedAt?: string | null; workspaceId?: string } | null
   created: { workspaceId: string; options: Record<string, unknown> }[]
 }
 
@@ -42,8 +39,7 @@ function mock(overrides: Partial<MockState> = {}): { session: LaunchSession; sta
     afterTimeout: null,
     waits: 0,
     snapshots: 0,
-    parent: { status: 'running', archivedAt: null },
-    pages: [[{ id: 'ws-other', projectId: 'p1', workspaceDirectory: '/elsewhere' }], [{ id: 'ws-repo', projectId: 'p1', workspaceDirectory: repo }]],
+    parent: { status: 'running', archivedAt: null, workspaceId: 'ws-parent' },
     created: [],
     ...overrides,
   }
@@ -69,15 +65,11 @@ function mock(overrides: Partial<MockState> = {}): { session: LaunchSession; sta
         }),
       },
       workspaces: {
-        list: async ({ page }: { page?: { cursor?: string } }) => {
-          const index = Number(page?.cursor ?? 0)
-          const hasMore = index + 1 < state.pages.length
-          return { entries: state.pages[index] ?? [], pageInfo: { hasMore, nextCursor: hasMore ? String(index + 1) : null } }
-        },
-        ref: (workspace: Workspace) => ({
+        ref: (workspace: string | { id: string }) => ({
+          refresh: async () => ({ id: workspace, workspaceDirectory: '/launch' }),
           agents: {
             create: async (options: Record<string, unknown>) => {
-              state.created.push({ workspaceId: workspace.id, options })
+              state.created.push({ workspaceId: typeof workspace === 'string' ? workspace : workspace.id, options })
               return { id: 'agent-new' }
             },
           },
@@ -93,7 +85,6 @@ function input(overrides: Partial<LaunchInput> = {}): LaunchInput {
     repo,
     serverId: 'srv-local',
     parentId: 'orchestrator-1',
-    workspaceId: null,
     model: null,
     sha: 'abcdef1234567890',
     target: repo,
@@ -102,20 +93,23 @@ function input(overrides: Partial<LaunchInput> = {}): LaunchInput {
   }
 }
 
-test('creates one hidden read-only Opus agent under the parent on the matching workspace', async () => {
+test('creates one hidden read-only Opus agent in the workspace of its parent', async () => {
   const { session, state } = mock()
-  const result = await launchAuditor(session, input())
+  const target = join(dir, 'docs')
+  Bun.spawnSync(['mkdir', target])
+  const result = await launchAuditor(session, input({ target }))
   expect(result).toEqual({
     agentId: 'agent-new',
     serverId: 'srv-local',
-    workspaceId: 'ws-repo',
+    workspaceId: 'ws-parent',
     model: DEFAULT_MODEL,
     parentId: 'orchestrator-1',
     sha: 'abcdef1234567890',
-    target: repo,
+    target,
   })
   expect(state.created).toHaveLength(1)
-  const { options } = state.created[0]
+  const { workspaceId, options } = state.created[0]
+  expect(workspaceId).toBe('ws-parent')
   expect(options).toMatchObject({
     parent: 'orchestrator-1',
     background: true,
@@ -128,8 +122,10 @@ test('creates one hidden read-only Opus agent under the parent on the matching w
       options: {
         extraArgs: { 'permission-mode': 'dontAsk', agent: 'general-purpose', 'strict-mcp-config': null, 'mcp-config': '{"mcpServers":{}}' },
         settings: {
-          permissions: { allow: ['Read(//tmp/**)', 'Read(//private/tmp/**)'] },
-          sandbox: { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, filesystem: { denyWrite: [repo, '~'] } },
+          permissions: {
+            allow: ['Read(//tmp/**)', 'Read(//private/tmp/**)', `Read(/${repo}/**)`, `Read(/${target})`, `Bash(git -C ${repo} show *)`, `Bash(git -C ${repo} ls-tree *)`, `Bash(git -C ${repo} log *)`],
+          },
+          sandbox: { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, filesystem: { denyWrite: [repo, target, '/launch', '~'] } },
         },
       },
     },
@@ -140,14 +136,6 @@ test('creates one hidden read-only Opus agent under the parent on the matching w
     expect(denied.settings.permissions.deny).toContain(tool)
   }
   expect(options).not.toHaveProperty('cwd')
-})
-
-test('a workspace reached through a symlinked path still matches the real repo', async () => {
-  const link = join(dir, 'link')
-  symlinkSync(repo, link)
-  const { session, state } = mock({ pages: [[{ id: 'ws-link', projectId: 'p1', workspaceDirectory: link }]] })
-  expect((await launchAuditor(session, input())).workspaceId).toBe('ws-link')
-  expect(state.created).toHaveLength(1)
 })
 
 const refusals: [string, () => Partial<MockState>, Partial<LaunchInput>, string][] = [
@@ -166,10 +154,7 @@ const refusals: [string, () => Partial<MockState>, Partial<LaunchInput>, string]
   ['a missing parent', () => ({ parent: null }), {}, 'not a live Paseo agent'],
   ['an archived parent', () => ({ parent: { status: 'idle', archivedAt: '2026-12-01' } }), {}, 'not a live Paseo agent'],
   ['a closed parent', () => ({ parent: { status: 'closed' } }), {}, 'not a live Paseo agent'],
-  ['no workspace on the repo', () => ({ pages: [[{ id: 'ws-other', projectId: 'p1', workspaceDirectory: '/elsewhere' }]] }), {}, 'none created'],
-  ['an archiving workspace', () => ({ pages: [[{ id: 'ws-repo', projectId: 'p1', workspaceDirectory: repo, archivingAt: 'now' }]] }), {}, 'none created'],
-  ['several workspaces', () => ({ pages: [[{ id: 'ws-a', projectId: 'p1', workspaceDirectory: repo }, { id: 'ws-b', projectId: 'p2', workspaceDirectory: repo }]] }), {}, 'ws-a (project p1), ws-b (project p2)'],
-  ['a workspace on another path', () => ({}), { workspaceId: 'ws-other' }, 'is not on'],
+  ['a parent without a workspace', () => ({ parent: { status: 'running' } }), {}, 'has no Paseo workspace'],
 ]
 
 for (const [name, state, overrides, message] of refusals) {
@@ -182,15 +167,9 @@ for (const [name, state, overrides, message] of refusals) {
   })
 }
 
-test('an explicit workspace picks one of several matches', async () => {
-  const { session, state } = mock({ pages: [[{ id: 'ws-a', projectId: 'p1', workspaceDirectory: repo }, { id: 'ws-b', projectId: 'p2', workspaceDirectory: repo }]] })
-  expect((await launchAuditor(session, input({ workspaceId: 'ws-b' }))).workspaceId).toBe('ws-b')
-  expect(state.created[0].workspaceId).toBe('ws-b')
-})
-
 test('a creation error propagates as a failure, not a refusal', async () => {
   const { session } = mock()
-  ;(session.api.workspaces as unknown as { ref: () => unknown }).ref = () => ({ agents: { create: async () => Promise.reject(new Error('boom')) } })
+  ;(session.api.workspaces as unknown as { ref: () => unknown }).ref = () => ({ refresh: async () => ({ id: 'ws-parent', workspaceDirectory: '/launch' }), agents: { create: async () => Promise.reject(new Error('boom')) } })
   const attempt = launchAuditor(session, input())
   await expect(attempt).rejects.toThrow('boom')
   await expect(attempt).rejects.not.toBeInstanceOf(Refusal)
@@ -250,10 +229,12 @@ test('a snapshot target requires the SHA it was taken at', async () => {
   }
 })
 
-test('a relative target is a usage error', () => {
-  const result = Bun.spawnSync(['bun', script, '--repo', repo, '--server-id', 's', '--parent', 'p', '--target', 'docs'], { stdin: Buffer.from('brief'), stderr: 'pipe' })
-  expect(result.exitCode).toBe(Exit.Usage)
-  expect(result.stderr.toString()).toContain('absolute')
+test('a relative repository or target is a usage error', () => {
+  for (const [from, target] of [[repo, 'docs'], ['.', repo]]) {
+    const result = Bun.spawnSync(['bun', script, '--repo', from, '--server-id', 's', '--parent', 'p', '--target', target], { stdin: Buffer.from('brief'), stderr: 'pipe' })
+    expect(result.exitCode).toBe(Exit.Usage)
+    expect(result.stderr.toString()).toContain('absolute')
+  }
 })
 
 test('a wait that times out on another provider rereads one snapshot and launches on a fresh ready claude', async () => {

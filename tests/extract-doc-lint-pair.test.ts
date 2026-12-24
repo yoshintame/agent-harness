@@ -117,13 +117,11 @@ test('without dev-extract the pair falls back to an older extract and reports th
   }
 })
 
-test('launch rules keep the snapshot while a workspace is chosen and never wait without a bound', () => {
+test('launch rules keep the snapshot while the auditor works and never wait without a bound', () => {
   const launch = readFileSync(join(skills, 'doc-lint', 'references', 'launch.md'), 'utf8')
   const docLint = readFileSync(join(skills, 'doc-lint', 'SKILL.md'), 'utf8')
-  expect(launch).toContain('Несколько workspace — ещё не отказ: снимок не трогай')
   expect(launch).toMatch(/paseo wait <agentId> --timeout \d+ --json/)
   expect(launch).toContain('[--sha <sha>]')
-  expect(docLint).toContain('при повторе с `--workspace`')
   expect(docLint).toContain('ручную цель и путь из чужого JSON не удаляй никогда')
   expect(launch).toContain('Истёкшее ожидание не значит, что агент закончил')
   expect(launch).toContain('Ещё работает — снимок не трогай')
