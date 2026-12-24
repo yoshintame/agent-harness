@@ -5,7 +5,6 @@ import { join, resolve } from 'node:path'
 
 const hook = join(import.meta.dir, '../shared/hooks/session-title.sh')
 const namer = resolve(import.meta.dir, '../.apm/skills/rename-session/scripts/session-namer.ts')
-const opReference = 'op://Synthetic/anthropic/credential'
 const syntheticSecret = 'sk-synthetic-test-secret'
 
 setDefaultTimeout(30_000)
@@ -16,6 +15,7 @@ let tmp: string
 let home: string
 let bin: string
 let calls: string
+let keyFile: string
 let apiRequests: Array<{ body: Record<string, unknown>; headers: Record<string, string> }>
 let apiMode: ApiMode
 let server: ReturnType<typeof Bun.serve>
@@ -25,7 +25,10 @@ beforeEach(() => {
   home = join(tmp, 'home')
   bin = join(tmp, 'bin')
   calls = join(tmp, 'calls.jsonl')
+  keyFile = join(tmp, 'anthropic-api-key')
   mkdirSync(home)
+  writeFileSync(keyFile, `${syntheticSecret}\n`)
+  writeFileSync(join(tmp, 'session-naming.json'), JSON.stringify({ apiKeyFile: keyFile }))
   mkdirSync(bin)
   for (const tool of ['jq', 'bun']) {
     const path = Bun.which(tool)
@@ -71,10 +74,9 @@ function env(extra: Record<string, string> = {}): Record<string, string> {
     PASEO_HOME: join(home, '.paseo'),
     PASEO_LISTEN: `127.0.0.1:${40000 + Math.floor(Math.random() * 20000)}`,
     PATH: `${bin}:/usr/bin:/bin`,
-    SESSION_NAMING_OP_REF: opReference,
+    SESSION_NAMING_CONFIG: join(tmp, 'session-naming.json'),
     SESSION_NAMING_TRANSCRIPT_WAIT_MS: '3000',
     TEST_CALLS: calls,
-    TEST_OP_SECRET: syntheticSecret,
     ...extra,
   }
 }
@@ -125,13 +127,23 @@ function claudeInput(prompt = 'почини редирект после логи
   return { session_id: 'sess-1', cwd: '/work/repo', transcript_path: transcriptPath(), prompt }
 }
 
+function rolloutPath(): string {
+  return join(home, '.codex', 'sessions', '2026', '12', '24', `rollout-2026-12-24T10-00-00-thread-1.jsonl`)
+}
+
 function codexInput(prompt = 'fix the flaky login test'): Record<string, unknown> {
-  return { session_id: 'thread-1', turn_id: 'turn-1', cwd: '/work/repo', prompt }
+  return { session_id: 'thread-1', turn_id: 'turn-1', cwd: '/work/repo', transcript_path: rolloutPath(), prompt }
+}
+
+function writeRollout(): void {
+  mkdirSync(join(home, '.codex', 'sessions', '2026', '12', '24'), { recursive: true })
+  writeFileSync(rolloutPath(), `${JSON.stringify({ type: 'session_meta', payload: { id: 'thread-1', cwd: '/work/repo' } })}\n`)
 }
 
 function writeTranscript(records: Record<string, unknown>[]): void {
+  const owned = (records.length === 0 ? [{ type: 'user', message: { content: 'first prompt' } }] : records).map((record) => ({ sessionId: 'sess-1', ...record }))
   mkdirSync(join(home, '.claude', 'projects', '-work-repo'), { recursive: true })
-  writeFileSync(transcriptPath(), records.map((record) => `${JSON.stringify(record)}\n`).join(''))
+  writeFileSync(transcriptPath(), owned.map((record) => `${JSON.stringify(record)}\n`).join(''))
 }
 
 function claudeTitles(): string[] {
@@ -213,16 +225,6 @@ function writeStubs(): void {
     "import { appendFileSync } from 'node:fs'",
     record("command: 'osascript', args: process.argv.slice(2)"),
   ])
-  writeExecutable('op', [
-    '#!/usr/bin/env bun',
-    "import { appendFileSync } from 'node:fs'",
-    record("command: 'op', args: process.argv.slice(2), keyReference: process.env.ANTHROPIC_API_KEY"),
-    "const separator = process.argv.indexOf('--')",
-    'const env = { ...process.env }',
-    "if (env.ANTHROPIC_API_KEY?.startsWith('op://')) env.ANTHROPIC_API_KEY = process.env.TEST_OP_SECRET",
-    "const child = Bun.spawnSync(process.argv.slice(separator + 1), { env, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })",
-    'process.exit(child.exitCode ?? 1)',
-  ])
   writeExecutable('claude', [
     '#!/usr/bin/env bun',
     "import { appendFileSync } from 'node:fs'",
@@ -265,9 +267,6 @@ test('a cold Claude start gets no instruction and is named in the background thr
   expect(request?.body.model).toBe('claude-haiku-5-5')
   expect(request?.body.output_config).toMatchObject({ format: { type: 'json_schema' } })
   expect(JSON.stringify(request?.body.messages)).toContain('почини редирект после логина')
-  expect(callsOf('op')).toEqual([
-    expect.objectContaining({ args: ['run', '--', expect.any(String), namer, 'api'], keyReference: opReference }),
-  ])
   expect(paseoArgs()).toEqual([
     ['agent', 'update', 'agent-1', '--name', '🔴 fix-login-redirect'],
     ['workspace', 'rename', 'wks_example', 'fix-login-redirect'],
@@ -281,6 +280,7 @@ test('a cold Claude start gets no instruction and is named in the background thr
 test('a cold Codex start is named through the App Server and keeps a titled workspace', async () => {
   apiMode = { kind: 'ok', title: 'stabilize-login-test' }
   writePaseo(null, 'existing-task')
+  writeRollout()
 
   expect(runHook(codexInput(), paseoEnv)).toBe('')
   const result = await waitForResult('codex', 'thread-1')
@@ -312,7 +312,6 @@ test('a Claude handoff pickup takes the contract fields without a model and leav
     ['workspace', 'rename', 'wks_example', 'test-task'],
   ])
   expect(apiRequests).toEqual([])
-  expect(callsOf('op')).toEqual([])
   expect(callsOf('claude')).toEqual([])
   expect(readFileSync(handoff, 'utf8')).toBe(before)
 })
@@ -373,7 +372,6 @@ test('a pickup of a missing handoff file still uses no model', async () => {
 
   expect(result).toMatchObject({ status: 'named', name: '🔴 gone-away-handoff', source: 'handoff' })
   expect(apiRequests).toEqual([])
-  expect(callsOf('op')).toEqual([])
   expect(callsOf('claude')).toEqual([])
 })
 
@@ -455,6 +453,7 @@ test('a Paseo child agent gets no job and no model call', () => {
 test('a legacy Codex pickup is named from the handoff filename without a model', async () => {
   const handoff = writeHandoff('2026-12-20-sample-feature-rollout-plan.md', [])
   writePaseo()
+  writeRollout()
 
   runHook(codexInput(`$handoff-pickup ${handoff}`), paseoEnv)
   const result = await waitForResult('codex', 'thread-1')
@@ -468,37 +467,37 @@ test('a legacy Codex pickup is named from the handoff filename without a model',
   expect(callsOf('claude')).toEqual([])
 })
 
-test('an API failure falls back to claude -p as a harness child and posts a notification', async () => {
+test('an API failure falls back to one claude -p child call and stays silent once the name is written', async () => {
   apiMode = { kind: 'error', status: 500 }
   writeTranscript([])
 
   runHook(claudeInput())
   const result = await waitForResult('claude', 'sess-1')
 
-  expect(result).toMatchObject({ status: 'named', name: '🔴 fallback-named-task', source: 'fallback' })
+  expect(result).toMatchObject({ status: 'named', name: '🔴 fallback-named-task', source: 'fallback', apiError: 'Anthropic API returned 500 api_error' })
   expect(claudeTitles()).toEqual(['🔴 fallback-named-task'])
-  const [fallback] = callsOf('claude')
-  expect(fallback?.child).toBe('1')
-  expect(fallback?.args).toEqual(expect.arrayContaining(['-p', '--model', 'haiku', '--no-session-persistence']))
-  expect(String(fallback?.input)).toContain('почини редирект после логина')
-  const notifications = callsOf('osascript')
-  expect(notifications).toHaveLength(1)
-  expect(JSON.stringify(notifications[0]?.args)).toContain('Anthropic API returned 500')
+  const fallbacks = callsOf('claude')
+  expect(fallbacks).toHaveLength(1)
+  expect(fallbacks[0]?.child).toBe('1')
+  expect(fallbacks[0]?.args).toEqual(expect.arrayContaining(['-p', '--model', 'haiku', '--no-session-persistence']))
+  expect(String(fallbacks[0]?.input)).toContain('почини редирект после логина')
+  expect(callsOf('osascript')).toEqual([])
 })
 
-test('without an op reference the namer skips the API and uses the fallback', async () => {
+test('a missing key file falls back silently without calling the API', async () => {
+  rmSync(keyFile)
   writeTranscript([])
 
-  runHook(claudeInput(), { SESSION_NAMING_OP_REF: '' })
+  runHook(claudeInput())
   const result = await waitForResult('claude', 'sess-1')
 
-  expect(result).toMatchObject({ status: 'named', source: 'fallback' })
-  expect(callsOf('op')).toEqual([])
+  expect(result).toMatchObject({ status: 'named', name: '🔴 fallback-named-task', source: 'fallback' })
+  expect(String(result.apiError)).toContain(keyFile)
   expect(apiRequests).toEqual([])
-  expect(JSON.stringify(callsOf('osascript')[0]?.args)).toContain('no 1Password reference')
+  expect(callsOf('osascript')).toEqual([])
 })
 
-test('when the API and the fallback both fail nothing is renamed and a notification says so', async () => {
+test('when the API and the fallback both fail one notification names both causes and never the key', async () => {
   apiMode = { kind: 'error', status: 529 }
   writeTranscript([])
   writePaseo()
@@ -506,10 +505,25 @@ test('when the API and the fallback both fail nothing is renamed and a notificat
   runHook(claudeInput(), { ...paseoEnv, TEST_CLAUDE_FAIL: '1' })
   const result = await waitForResult('claude', 'sess-1')
 
-  expect(result).toMatchObject({ status: 'failed' })
+  const reason = 'API (Anthropic API returned 529 api_error) and claude -p fallback (claude -p exited with 1: )'
+  expect(result).toMatchObject({ status: 'failed', reason })
   expect(claudeTitles()).toEqual([])
   expect(paseoArgs()).toEqual([])
-  expect(JSON.stringify(callsOf('osascript')[0]?.args)).toContain('Session naming failed')
+  const dir = jobDir('claude', 'sess-1')
+  expect(notificationTexts()).toEqual([`Session naming failed: ${reason}. Details: ${join(dir, 'result.json')}`])
+  for (const file of [join(dir, 'log'), join(dir, 'result.json'), calls]) expect(readFileSync(file, 'utf8')).not.toContain(syntheticSecret)
+})
+
+test('a failure in a session that got a manual name meanwhile stays silent', async () => {
+  apiMode = { kind: 'error', status: 529 }
+  writeTranscript([])
+  const job = prepare(claudeInput())
+  writeTranscript([{ type: 'custom-title', customTitle: 'my manual title' }])
+
+  await runJob(job, { TEST_CLAUDE_FAIL: '1' })
+
+  expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({ status: 'skipped', reason: 'session was named meanwhile' })
+  expect(notificationTexts()).toEqual([])
 })
 
 test('a repeat prompt in a named session starts no job', () => {
@@ -595,6 +609,17 @@ test('a paused session is reactivated on the next prompt and keeps its continuat
   runHook(claudeInput('продолжаем'))
 
   expect(claudeTitles()).toEqual(['🟡 test-task #2', '🔴 test-task #2'])
+})
+
+test('a paused Codex thread is reactivated on the next prompt with its continuation number and no model call', () => {
+  writeRollout()
+  writeFileSync(join(home, '.codex', 'session_index.jsonl'), `${JSON.stringify({ id: 'thread-1', thread_name: '🟡 test-task #2' })}\n`)
+
+  runHook(codexInput('продолжаем'))
+
+  expect(callsOf('codex')).toEqual([expect.objectContaining({ params: { name: '🔴 test-task #2', threadId: 'thread-1' } })])
+  expect(apiRequests).toEqual([])
+  expect(existsSync(jobDir('codex', 'thread-1'))).toBe(false)
 })
 
 test('a done legacy-named session is reactivated without losing its old name', () => {
@@ -695,7 +720,7 @@ test('planName keeps its three-argument form for callers without a session', asy
 function sideEffectCalls(): string[] {
   return readCalls()
     .map((call) => call.command)
-    .filter((command) => ['op', 'claude', 'osascript', 'paseo', 'codex'].includes(command))
+    .filter((command) => ['claude', 'osascript', 'paseo', 'codex'].includes(command))
 }
 
 test('an internal Paseo agent with PASEO_AGENT_ID, no workspace and no record starts no job', () => {
@@ -792,4 +817,92 @@ test('an agent record that gains another session before the write is left alone 
     workspace: 'skipped',
   })
   expect(paseoArgs()).toEqual([])
+})
+
+function notificationTexts(): string[] {
+  return callsOf('osascript').map((call) => String((call.args as string[]).at(-2)))
+}
+
+test('a transcript that appears after the reply is waited for and then named', async () => {
+  const job = prepare(claudeInput())
+  const running = runJob(job, { SESSION_NAMING_TRANSCRIPT_WAIT_MS: '5000' })
+  await Bun.sleep(700)
+  writeTranscript([])
+  await running
+
+  expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({ status: 'named', name: '🔴 fix-login-redirect' })
+  expect(claudeTitles()).toEqual(['🔴 fix-login-redirect'])
+  expect(callsOf('osascript')).toEqual([])
+})
+
+test('a transcript that never appears fails with one notification and writes nothing', async () => {
+  const job = prepare(claudeInput())
+
+  await runJob(job, { SESSION_NAMING_TRANSCRIPT_WAIT_MS: '600' })
+
+  expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({
+    status: 'failed',
+    reason: 'the session transcript did not appear',
+  })
+  expect(existsSync(join(home, '.claude', 'projects'))).toBe(false)
+  expect(notificationTexts()).toEqual([
+    `Session naming failed: the session transcript did not appear. Details: ${join(job, 'result.json')}`,
+  ])
+})
+
+test('a transcript at the session path recorded by another session stays untouched', async () => {
+  const job = prepare(claudeInput())
+  writeTranscript([{ type: 'user', sessionId: 'sess-9' }])
+  const before = readFileSync(transcriptPath(), 'utf8')
+
+  await runJob(job, { SESSION_NAMING_TRANSCRIPT_WAIT_MS: '600' })
+
+  expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({
+    status: 'failed',
+    reason: 'the transcript belongs to another session',
+  })
+  expect(readFileSync(transcriptPath(), 'utf8')).toBe(before)
+  expect(notificationTexts()).toHaveLength(1)
+})
+
+test('an ephemeral Codex thread without a rollout path starts no job and no model call', () => {
+  expect(runHook({ ...codexInput(), transcript_path: null })).toBe('')
+
+  expect(existsSync(join(home, '.local', 'state', 'agent-harness'))).toBe(false)
+  expect(apiRequests).toEqual([])
+  expect(sideEffectCalls()).toEqual([])
+})
+
+const psWorks = (() => {
+  try {
+    return Bun.spawnSync(['ps', '-o', 'pid=', '-p', String(process.pid)], { stdout: 'ignore', stderr: 'ignore' }).success
+  } catch {
+    return false
+  }
+})()
+
+function runHookUnder(flags: string[], input: Record<string, unknown>): void {
+  writeExecutable('claude', ['#!/bin/bash', `bash ${JSON.stringify(hook)} < "$HOOK_INPUT"`, 'exit $?'])
+  const inputFile = join(tmp, 'hook-input.json')
+  writeFileSync(inputFile, JSON.stringify(input))
+  const result = Bun.spawnSync([join(bin, 'claude'), ...flags], { env: { ...env(), HOOK_INPUT: inputFile } })
+  expect(result.exitCode).toBe(0)
+}
+
+test.skipIf(!psWorks)('a Claude session launched without session persistence starts no job and no model call', () => {
+  writeTranscript([])
+
+  runHookUnder(['-p', '--no-session-persistence', '--model', 'haiku'], claudeInput())
+
+  expect(existsSync(join(home, '.local', 'state', 'agent-harness'))).toBe(false)
+  expect(apiRequests).toEqual([])
+})
+
+test.skipIf(!psWorks)('a prompt that only mentions the persistence flag is still named', async () => {
+  const prompt = 'explain --no-session-persistence'
+  writeTranscript([])
+
+  runHookUnder(['-p', prompt], claudeInput(prompt))
+
+  expect(await waitForResult('claude', 'sess-1')).toMatchObject({ status: 'named', source: 'api' })
 })

@@ -325,6 +325,33 @@ test('keeps a successful provider rename when Paseo commands fail', () => {
   expect(paseoCalls()).toHaveLength(2)
 })
 
+test('a tab renamed by hand in Paseo keeps its name on a status change', () => {
+  const jsonl = writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'claude-1', title: 'git-workflow', workspaceId: 'wks-1' })
+
+  const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe('🔴 old-task-name → 🟡 old-task-name\nPaseo tab keeps its own name: 🟡 git-workflow\n')
+  expect(readFileSync(jsonl, 'utf8')).toContain('"customTitle":"🟡 old-task-name"')
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 git-workflow']])
+})
+
+test('a tab title Paseo derived from the first prompt takes the session name on a status change', () => {
+  writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
+  const job = join(home, '.local', 'state', 'agent-harness', 'session-naming', 'claude-claude-1')
+  mkdirSync(job, { recursive: true })
+  writeFileSync(join(job, 'result.json'), JSON.stringify({ promptTitle: 'fix the login redirect' }))
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'claude-1', title: 'fix the login redirect', workspaceId: 'wks-1' })
+
+  const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 old-task-name']])
+})
+
 test('refuses done while a file the session edited stays uncommitted', () => {
   const file = join(initRepo(), 'a.txt')
   writeFileSync(file, 'changed\n')
@@ -652,11 +679,13 @@ function writePaseoAgent({
   agentId = 'agent-1',
   nativeHandle,
   runtimeSessionId,
+  title,
   workspaceId,
 }: {
   agentId?: string
   nativeHandle?: string
   runtimeSessionId?: string
+  title?: string
   workspaceId: string
 }): void {
   const agentDir = join(home, '.paseo', 'agents', 'project')
@@ -668,6 +697,7 @@ function writePaseoAgent({
       persistence: nativeHandle === undefined ? {} : { nativeHandle },
       runtimeInfo:
         runtimeSessionId === undefined ? {} : { sessionId: runtimeSessionId },
+      ...(title === undefined ? {} : { title }),
       workspaceId,
     }),
   )
