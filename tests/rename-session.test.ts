@@ -325,21 +325,85 @@ test('keeps a successful provider rename when Paseo commands fail', () => {
   expect(paseoCalls()).toHaveLength(2)
 })
 
-test('a tab renamed by hand in Paseo keeps its name on a status change', () => {
+test('a status change gives the session the name of a tab renamed by hand in Paseo', () => {
   const jsonl = writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'claude-1', title: 'Git workflow', workspaceId: 'wks-1' })
+
+  const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe('🔴 old-task-name → 🟡 Git workflow\n')
+  expect(claudeTitles(jsonl)).toEqual(['🔴 old-task-name', '🟡 Git workflow'])
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 Git workflow']])
+})
+
+test('a status change gives a Codex thread the name of a tab renamed by hand, even when Paseo commands fail', () => {
+  writeCodexStub()
+  mkdirSync(join(home, '.codex'), { recursive: true })
+  writeFileSync(
+    join(home, '.codex', 'session_index.jsonl'),
+    `${JSON.stringify({ id: 'codex-thread-1', thread_name: '🔴 old-task-name' })}\n`,
+  )
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'codex-thread-1', title: '🔴 git-workflow', workspaceId: 'wks-1' })
+
+  const result = run(['--status', 'paused'], { CODEX_THREAD_ID: 'codex-thread-1', TEST_FAIL_PASEO: '1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe('🔴 old-task-name → 🟡 git-workflow\n')
+  const [codexCall] = readCalls()
+  expect(JSON.parse(codexCall?.input?.trim().split('\n')[1] ?? '')).toEqual({
+    id: 2,
+    method: 'thread/name/set',
+    params: { name: '🟡 git-workflow', threadId: 'codex-thread-1' },
+  })
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 git-workflow']])
+})
+
+test.each([
+  ['test-task', 'test-task (fork)'],
+  ['test-task (fork)', 'test-task (fork) (fork)'],
+])('a fork keeps its own name next to the tab %s', (tab, session) => {
+  const jsonl = writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: `🔴 ${session}` })}\n`)
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'claude-1', title: `🔴 ${tab}`, workspaceId: 'wks-1' })
+
+  const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe(`🔴 ${session} → 🟡 ${session}\nPaseo tab keeps its own name: 🟡 ${tab}\n`)
+  expect(claudeTitles(jsonl)).toEqual([`🔴 ${session}`, `🟡 ${session}`])
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', `🟡 ${tab}`]])
+})
+
+test('a tab title too long for a session name leaves the session name', () => {
+  const longTitle = 'a'.repeat(79)
+  const jsonl = writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'claude-1', title: longTitle, workspaceId: 'wks-1' })
+
+  const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(result.stdout).toBe(`🔴 old-task-name → 🟡 old-task-name\nPaseo tab keeps its own name: 🟡 ${longTitle}\n`)
+  expect(claudeTitles(jsonl)).toEqual(['🔴 old-task-name', '🟡 old-task-name'])
+})
+
+test('an unnamed session takes the name of a tab renamed by hand', () => {
+  const jsonl = writeClaudeSession('claude-1', '{"type":"user"}\n')
   writePaseoStub()
   writePaseoAgent({ nativeHandle: 'claude-1', title: 'git-workflow', workspaceId: 'wks-1' })
 
   const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
 
   expect(result.success, result.stderr).toBe(true)
-  expect(result.stdout).toBe('🔴 old-task-name → 🟡 old-task-name\nPaseo tab keeps its own name: 🟡 git-workflow\n')
-  expect(readFileSync(jsonl, 'utf8')).toContain('"customTitle":"🟡 old-task-name"')
-  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 git-workflow']])
+  expect(result.stdout).toBe('(unnamed) → 🟡 git-workflow\n')
+  expect(claudeTitles(jsonl)).toEqual(['🟡 git-workflow'])
 })
 
 test('a tab title Paseo derived from the first prompt takes the session name on a status change', () => {
-  writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
+  const jsonl = writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
   const job = join(home, '.local', 'state', 'agent-harness', 'session-naming', 'claude-claude-1')
   mkdirSync(job, { recursive: true })
   writeFileSync(join(job, 'result.json'), JSON.stringify({ promptTitle: 'fix the login redirect' }))
@@ -349,6 +413,7 @@ test('a tab title Paseo derived from the first prompt takes the session name on 
   const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
 
   expect(result.success, result.stderr).toBe(true)
+  expect(claudeTitles(jsonl)).toEqual(['🔴 old-task-name', '🟡 old-task-name'])
   expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 old-task-name']])
 })
 
@@ -636,6 +701,15 @@ function writeClaudeSession(sessionId: string, content: string): string {
   const path = join(projectDir, `${sessionId}.jsonl`)
   writeFileSync(path, content)
   return path
+}
+
+function claudeTitles(path: string): string[] {
+  return readFileSync(path, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+    .filter((record) => record.type === 'custom-title')
+    .map((record) => record.customTitle)
 }
 
 function writeCodexStub(): void {

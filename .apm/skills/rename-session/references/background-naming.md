@@ -10,6 +10,6 @@
 - A `claude -p` session with `--no-session-persistence` and a Codex thread whose hook input has `transcript_path: null` have no history and get no job.
 - Before the write the namer waits up to 30 seconds (`SESSION_NAMING_TRANSCRIPT_WAIT_MS`) for the history of this session, found by the hook path or by session ID, and never writes into a transcript of another session. After the write it reads the name back.
 - A final failure posts one macOS notification with the `reason` from `result.json`. If the session has a name by then, the job ends as skipped, without a notification.
-- `--status` without a new name keeps a manual Paseo tab title and changes only its emoji. A tab title derived from the first prompt (`promptTitle` in `result.json`) is not manual and takes the session name.
+- `--status` without a new name gives a manual Paseo tab title to the session, with the new emoji in both. The two names stay different, and only the emoji changes, when the session name is the tab name plus ` (fork)` markers, or the tab title is longer than 80 characters with its emoji. A tab title derived from the first prompt (`promptTitle` in `result.json`) is not manual and takes the session name.
 
 Workspace titles are read from `~/.paseo/projects/workspaces.v2.json`, or `workspaces.json` when the v2 file is absent; archived workspaces are skipped. Jobs and logs live in `~/.local/state/agent-harness/session-naming/<provider>-<session-id>/` (`log`, `result.json`).

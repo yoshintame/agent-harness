@@ -15,7 +15,7 @@ Let the bundled script validate and write the name. Never edit Claude JSONL or C
 
 ## Rename
 
-A hook names the first prompt in the background, so a status change is the usual call. It keeps the current slug and `#N`, legacy `type/slug` names included:
+A hook names the first prompt in the background, so a status change is the usual call. It keeps the current slug and `#N`, legacy `type/slug` names included. If the user renamed the Paseo tab, the session takes the tab's name:
 
 ```bash
 bun <skill-dir>/scripts/append-custom-title.ts --status <active|paused|done>
@@ -27,7 +27,7 @@ Pass a slug only when the user asks for a new name or the session has none (`<sk
 bun <skill-dir>/scripts/append-custom-title.ts --status <active|paused|done> [--feature <kebab-feature>] "<kebab-slug>[ #N]"
 ```
 
-Run outside the project sandbox. The script selects exactly one backend from `CODEX_THREAD_ID` or `CLAUDE_CODE_SESSION_ID`, writes the provider name, then best-effort updates the matching Paseo agent and seeds its workspace title with `--feature` only when that title is empty. Workspace status labels belong to `/rename-workspace`. Paseo absence or failure does not undo a provider rename.
+Run outside the project sandbox. The script selects exactly one backend from `CODEX_THREAD_ID` or `CLAUDE_CODE_SESSION_ID`, reads the matching Paseo agent, writes the provider name, then best-effort updates that agent and seeds its workspace title with `--feature` only when that title is empty. Workspace status labels belong to `/rename-workspace`. Paseo absence or failure does not undo a provider rename.
 
 Echo the script's stdout. If it exits non-zero, surface stderr verbatim and do not retry with a mutated name unless the user asks.
 
