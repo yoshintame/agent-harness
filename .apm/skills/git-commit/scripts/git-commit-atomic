@@ -109,6 +109,11 @@ if [ -n "$REPO" ]; then
     cd "$REPO" || { echo "git-commit-atomic: cannot chdir to $REPO" >&2; exit 1; }
 fi
 
+if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    echo "git-commit-atomic: a merge is in progress; finish it with git add <resolved files> and git commit -S --no-edit" >&2
+    exit 1
+fi
+
 [ $# -lt 1 ] && usage
 MSG="$1"; shift
 
