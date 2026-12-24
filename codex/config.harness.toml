@@ -1,0 +1,27 @@
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+tool_output_token_limit = 6000
+project_doc_fallback_filenames = ["CLAUDE.md"]
+
+[shell_environment_policy]
+set = { AGENT_ZSH_COMPAT = "1", HEAVY_DIR = "/tmp/claude-501/heavy", HEAVY_LOG = "/tmp/claude-501/heavy/log.jsonl", HEAVY_TIMEOUT = "1800", HEAVY_ON_TIMEOUT = "fail" }
+
+[sandbox_workspace_write]
+network_access = false
+writable_roots = [
+  "~/.dotfiles",
+  "~/Development",
+  "~/.config",
+  "~/Documents",
+  "~/.claude",
+  "/tmp",
+]
+
+[otel]
+environment = "dev"
+log_user_prompt = true
+log_agent_responses = true
+log_guardian_assessments = true
+exporter = { otlp-grpc = { endpoint = "http://127.0.0.1:4317" } }
+trace_exporter = { otlp-grpc = { endpoint = "http://127.0.0.1:4317" } }
+metrics_exporter = { otlp-grpc = { endpoint = "http://127.0.0.1:4317" } }
