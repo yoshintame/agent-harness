@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 import { spawn } from 'node:child_process'
-import { closeSync, type Dirent, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import {
   applyPaseoTitle,
@@ -14,6 +14,7 @@ import {
   isRecord,
   isStatusName,
   MAX_VISIBLE_LEN,
+  namingJobDir,
   nonEmpty,
   parseSessionName,
   promptDerivedTitle,
@@ -50,23 +51,11 @@ interface Job {
 
 interface NamerConfig {
   apiKeyFile?: string
-  configPath: string
   fallbackModel: string
   model: string
 }
 
-type NamingResult = Record<string, unknown> & { status: 'named' | 'skipped' | 'failed' }
-
-type FailureCause = 'generation' | 'transcript-missing' | 'session-switch' | 'write-error' | 'write-unconfirmed' | 'unexpected'
-
-type Located =
-  | { kind: 'owned'; target: ProviderTarget }
-  | { kind: 'foreign'; paths: string[]; sessions: string[] }
-  | { kind: 'missing'; searched: string[] }
-
-type Resolved =
-  | { name: string; source: string; workspaceTitle?: string; apiError?: string }
-  | { api: string; fallback: string }
+type NamingResult = Record<string, unknown> & { reason?: string; status: 'named' | 'skipped' | 'failed' }
 
 const DEFAULT_MODEL = 'claude-haiku-5-5'
 const DEFAULT_FALLBACK_MODEL = 'haiku'
@@ -76,9 +65,8 @@ const JOB_RETENTION_MS = 14 * 24 * 60 * 60_000
 const TRANSCRIPT_WAIT_MS = 30_000
 const AGENT_RECORD_WAIT_MS = 10_000
 const VERIFY_WAIT_MS = 3_000
-const WRITE_RETRY_MS = 500
-const CODEX_MISSING_ROLLOUT = 'no rollout found'
 const FOREIGN_AGENT = 'agent belongs to another session'
+const NAMED_MEANWHILE = 'session was named meanwhile'
 const NO_PERSISTENCE_FLAG = '--no-session-persistence'
 const ANCESTOR_DEPTH = 8
 const API_TIMEOUT_MS = 30_000
@@ -123,7 +111,7 @@ export function prepare(rawInput: string): string | undefined {
 
   if (readProviderTitle(target) !== undefined) return
   if (!isFirstPrompt(kind, target.kind === 'claude' ? target.transcriptPath : readString(input.transcript_path))) return
-  if (kind === 'claude' && launchedWithoutPersistence()) return
+  if (kind === 'claude' && !prompt.includes(NO_PERSISTENCE_FLAG) && launchedWithoutPersistence()) return
 
   const { agent, missingAgentId } = inspectPaseoAgent(sessionId)
   if (agent?.child === true) return
@@ -134,10 +122,9 @@ export function prepare(rawInput: string): string | undefined {
   const plan = planName(prompt, agent?.title, promptTitle, `${kind}:${sessionId}`)
   if (plan === undefined) return
 
-  const root = stateRoot()
-  mkdirSync(root, { recursive: true })
-  pruneJobs(root)
-  const jobDir = join(root, `${kind}-${sessionId.replace(/[^A-Za-z0-9_.-]/g, '_')}`)
+  const jobDir = namingJobDir(target)
+  mkdirSync(dirname(jobDir), { recursive: true })
+  pruneJobs(dirname(jobDir))
   try {
     mkdirSync(jobDir)
   } catch {
@@ -156,8 +143,8 @@ export function prepare(rawInput: string): string | undefined {
   return jobDir
 }
 
-export function launchedWithoutPersistence(startPid = process.ppid): boolean {
-  let pid = startPid
+function launchedWithoutPersistence(): boolean {
+  let pid = process.ppid
   for (let depth = 0; depth < ANCESTOR_DEPTH && pid > 1; depth++) {
     let output: string
     try {
@@ -170,8 +157,9 @@ export function launchedWithoutPersistence(startPid = process.ppid): boolean {
     const match = /^(\d+)\s+(.*)$/s.exec(output)
     if (match === null) return false
     const args = (match[2] ?? '').split(/\s+/)
-    if (args.includes(NO_PERSISTENCE_FLAG)) return true
-    if (basename(args[0] ?? '') === 'claude') return false
+    if (args.slice(0, 2).some((arg) => basename(arg) === 'claude')) {
+      return args.includes(NO_PERSISTENCE_FLAG) && (args.includes('-p') || args.includes('--print'))
+    }
     pid = Number(match[1])
   }
   return false
@@ -289,19 +277,21 @@ export function normalizeSlug(raw: string): string | undefined {
 export async function run(jobDir: string): Promise<void> {
   const jobPath = join(jobDir, 'job.json')
   if (!existsSync(jobPath)) return
+  const job = parseJob(readFileSync(jobPath, 'utf8'))
   let result: NamingResult
   try {
-    result = await nameJob(readFileSync(jobPath, 'utf8'))
+    result = job === undefined ? { status: 'failed', reason: 'invalid job file' } : await nameJob(job)
   } catch (error) {
-    result = failure('unexpected', `unexpected error: ${errorMessage(error)}`)
+    result = { status: 'failed', reason: errorMessage(error) }
   }
-  finish(jobDir, result)
-  if (result.status === 'failed') notify(notificationText(result, jobDir))
+  if (result.status === 'failed' && job !== undefined && currentTitle(job.target) !== undefined) {
+    result = { status: 'skipped', reason: NAMED_MEANWHILE, failure: result.reason }
+  }
+  finish(jobDir, { ...result, promptTitle: job?.promptTitle })
+  if (result.status === 'failed') notify(`Session naming failed: ${result.reason}. Details: ${join(jobDir, 'result.json')}`)
 }
 
-async function nameJob(raw: string): Promise<NamingResult> {
-  const job = parseJob(raw)
-  if (job === undefined) return failure('unexpected', 'invalid job file')
+async function nameJob(job: Job): Promise<NamingResult> {
   if (Date.now() - job.createdAt > JOB_MAX_AGE_MS) return { status: 'skipped', reason: 'stale job' }
   if (job.paseo.awaitAgentId !== undefined) {
     const agent = await waitForAgentRecord(job.paseo.awaitAgentId)
@@ -312,42 +302,24 @@ async function nameJob(raw: string): Promise<NamingResult> {
     job.paseo.workspaceId ??= nonEmpty(agent.workspaceId)
   }
 
-  const resolved = await resolveName(job)
-  if (!('name' in resolved)) {
-    return failure('generation', 'no name from the API or the fallback', { api: resolved.api, fallback: resolved.fallback })
-  }
-  const source = resolved.apiError === undefined ? { source: resolved.source } : { source: resolved.source, apiError: resolved.apiError }
-  if (Date.now() - job.createdAt > JOB_MAX_AGE_MS) return { status: 'skipped', reason: 'late reply', ...source }
+  const { name, workspaceTitle, ...origin } = await resolveName(job)
+  if (Date.now() - job.createdAt > JOB_MAX_AGE_MS) return { status: 'skipped', reason: 'late reply', ...origin }
 
-  const located = await locateSession(job.target)
-  if (located.kind === 'foreign') {
-    return failure('session-switch', 'the transcript belongs to another session', { ...source, paths: located.paths, sessions: located.sessions })
+  const target = await waitForSession(job.target)
+  if (target === undefined) {
+    const foreign = job.target.kind === 'claude' && existsSync(job.target.transcriptPath)
+    throw new Error(foreign ? 'the transcript belongs to another session' : 'the session transcript did not appear')
   }
-  if (located.kind === 'missing') {
-    return failure('transcript-missing', 'transcript did not appear', { ...source, searched: located.searched })
-  }
-  const target = located.target
-  if (readProviderTitle(target) !== undefined) return { status: 'skipped', reason: 'session was named meanwhile', ...source }
+  if (readProviderTitle(target) !== undefined) return { status: 'skipped', reason: NAMED_MEANWHILE, ...origin }
+  await writeProviderTitle(target, name)
+  if (!(await confirmTitle(target, name))) throw new Error(`${JSON.stringify(name)} was written but is not in the session`)
 
-  const write = await writeTitle(target, resolved.name)
-  if (write.kind === 'named-meanwhile') return { status: 'skipped', reason: 'session was named meanwhile', ...source }
-  if (write.kind === 'error') {
-    return failure('write-error', 'provider rename failed', { ...source, name: resolved.name, error: write.message, attempts: write.attempts })
-  }
-  const written = await readWrittenTitle(target, resolved.name)
-  if (written === undefined) return failure('write-unconfirmed', 'the written name is not in the session', { ...source, name: resolved.name })
-  if (written !== resolved.name) return { status: 'skipped', reason: 'session was renamed after the write', name: resolved.name, ...source }
-
-  const agent = applyAgentName(job, resolved.name)
-  const workspace = agent?.outcome === FOREIGN_AGENT ? 'skipped' : applyWorkspaceTitle(job, agent?.workspaceId, resolved.workspaceTitle)
-  return { status: 'named', name: resolved.name, ...source, agent: agent?.outcome, workspace }
+  const agent = applyAgentName(job, name)
+  const workspace = agent?.outcome === FOREIGN_AGENT ? 'skipped' : applyWorkspaceTitle(job, agent?.workspaceId, workspaceTitle)
+  return { status: 'named', name, ...origin, agent: agent?.outcome, workspace }
 }
 
-function failure(cause: FailureCause, reason: string, details: Record<string, unknown> = {}): NamingResult {
-  return { status: 'failed', cause, reason, ...details }
-}
-
-async function resolveName(job: Job): Promise<Resolved> {
+async function resolveName(job: Job): Promise<{ apiError?: string; name: string; source: string; workspaceTitle?: string }> {
   if (job.plan.kind === 'handoff') {
     return { name: job.plan.name, source: 'handoff', workspaceTitle: job.plan.workspaceTitle }
   }
@@ -370,28 +342,19 @@ async function resolveName(job: Job): Promise<Resolved> {
     const slug = distinctSlug(await nameWithFallback(job.prompt, config), job.promptTitle)
     return { name: formatSessionName(SessionStatus.Active, slug), source: 'fallback', workspaceTitle: slug, apiError }
   } catch (error) {
-    log(`fallback naming failed: ${errorMessage(error)}`)
-    return { api: apiError, fallback: errorMessage(error) }
+    throw new Error(`API (${apiError}) and claude -p fallback (${errorMessage(error)})`)
   }
 }
 
-function readApiKey(config: NamerConfig): string {
-  const path = config.apiKeyFile
-  if (path === undefined) throw new Error(`no API key file configured (apiKeyFile in ${config.configPath})`)
-  let raw: string
-  try {
-    raw = readFileSync(path, 'utf8')
-  } catch (error) {
-    throw new Error(`API key file ${path} is unavailable (${errorCode(error)})`)
-  }
-  const key = raw.trim()
-  if (key.length === 0) throw new Error(`API key file ${path} is empty`)
+function readApiKey(path: string | undefined): string {
+  if (path === undefined) throw new Error('no API key file configured')
+  const key = readFileSync(path, 'utf8').trim()
   if (!/^[\x21-\x7e]+$/.test(key)) throw new Error(`API key file ${path} does not hold a single-line key`)
   return key
 }
 
 async function nameWithApi(prompt: string, config: NamerConfig): Promise<string> {
-  const key = readApiKey(config)
+  const key = readApiKey(config.apiKeyFile)
   const base = (process.env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com').replace(/\/+$/, '')
   let response: Response
   let text: string
@@ -425,7 +388,7 @@ async function nameWithApi(prompt: string, config: NamerConfig): Promise<string>
     })
     text = await response.text()
   } catch (error) {
-    throw new Error(`Anthropic API request failed: ${errorMessage(error).split(key).join('[redacted]')}`)
+    throw new Error(`Anthropic API request failed: ${errorMessage(error)}`)
   }
 
   const body = parseJson(text)
@@ -474,111 +437,48 @@ async function nameWithFallback(prompt: string, config: NamerConfig): Promise<st
   return slug
 }
 
-async function locateSession(target: ProviderTarget): Promise<Located> {
+async function waitForSession(target: ProviderTarget): Promise<ProviderTarget | undefined> {
   const deadline = Date.now() + waitMs(process.env.SESSION_NAMING_TRANSCRIPT_WAIT_MS, TRANSCRIPT_WAIT_MS)
-  const foreignPaths = new Set<string>()
-  const foreignSessions = new Set<string>()
   for (;;) {
-    const candidates = sessionCandidates(target)
-    for (const path of candidates) {
-      const owners = recordedSessions(target.kind, path)
-      if (owners.includes(target.id)) {
-        return { kind: 'owned', target: target.kind === 'claude' ? { ...target, transcriptPath: path } : { ...target, rolloutPath: path } }
-      }
-      if (owners.length > 0) {
-        foreignPaths.add(path)
-        for (const owner of owners) foreignSessions.add(owner)
-      }
-    }
-    if (Date.now() > deadline) {
-      if (foreignPaths.size > 0) return { kind: 'foreign', paths: [...foreignPaths], sessions: [...foreignSessions] }
-      return { kind: 'missing', searched: searchedLocations(target) }
-    }
+    const found = findSession(target)
+    if (found !== undefined || Date.now() > deadline) return found
     await Bun.sleep(250)
   }
 }
 
-function sessionCandidates(target: ProviderTarget): string[] {
-  const given = target.kind === 'claude' ? target.transcriptPath : target.rolloutPath
-  const found =
-    target.kind === 'claude'
-      ? findFiles(join(claudeConfigDir(), 'projects'), (name) => name === `${target.id}.jsonl`, 1)
-      : findFiles(join(codexHome(), 'sessions'), (name) => name.startsWith('rollout-') && name.endsWith(`-${target.id}.jsonl`), 3)
-  return [...new Set([...(given === undefined ? [] : [given]), ...found])].filter((path) => existsSync(path))
-}
-
-function searchedLocations(target: ProviderTarget): string[] {
-  const given = target.kind === 'claude' ? target.transcriptPath : target.rolloutPath
-  const root = target.kind === 'claude' ? join(claudeConfigDir(), 'projects') : join(codexHome(), 'sessions')
-  return given === undefined ? [root] : [given, root]
-}
-
-function recordedSessions(kind: ProviderKind, path: string): string[] {
-  let records: Record<string, unknown>[]
-  try {
-    records = readJsonLines(path)
-  } catch {
-    return []
+function findSession(target: ProviderTarget): ProviderTarget | undefined {
+  if (target.kind === 'codex') {
+    return globFiles(join(codexHome(), 'sessions'), `*/*/*/rollout-*-${target.id}.jsonl`).length > 0 ? target : undefined
   }
-  const ids = records.flatMap((record) => {
-    if (kind === 'claude') return typeof record.sessionId === 'string' ? [record.sessionId] : []
-    const payload = isRecord(record.payload) ? record.payload : undefined
-    return record.type === 'session_meta' && typeof payload?.id === 'string' ? [payload.id] : []
-  })
-  return [...new Set(ids)]
+  const transcriptPath = [target.transcriptPath, ...globFiles(join(claudeConfigDir(), 'projects'), `*/${target.id}.jsonl`)].find(
+    (path) => existsSync(path) && readJsonLines(path).some((record) => record.sessionId === target.id),
+  )
+  return transcriptPath === undefined ? undefined : { ...target, transcriptPath }
 }
 
-function findFiles(root: string, matches: (name: string) => boolean, depth: number): string[] {
-  if (!existsSync(root)) return []
-  const found: string[] = []
-  let entries: Dirent[]
-  try {
-    entries = readdirSync(root, { withFileTypes: true })
-  } catch {
-    return []
-  }
-  for (const entry of entries) {
-    const path = join(root, entry.name)
-    if (entry.isDirectory() && depth > 0) found.push(...findFiles(path, matches, depth - 1))
-    else if (entry.isFile() && matches(entry.name)) found.push(path)
-  }
-  return found
+function globFiles(cwd: string, pattern: string): string[] {
+  return existsSync(cwd) ? [...new Bun.Glob(pattern).scanSync({ absolute: true, cwd })] : []
 }
 
-async function writeTitle(
-  target: ProviderTarget,
-  name: string,
-): Promise<{ kind: 'written' } | { kind: 'named-meanwhile' } | { kind: 'error'; message: string; attempts: number }> {
-  const deadline = Date.now() + waitMs(process.env.SESSION_NAMING_TRANSCRIPT_WAIT_MS, TRANSCRIPT_WAIT_MS)
-  for (let attempts = 1; ; attempts++) {
-    try {
-      await writeProviderTitle(target, name)
-      return { kind: 'written' }
-    } catch (error) {
-      const message = errorMessage(error)
-      if (target.kind !== 'codex' || !message.includes(CODEX_MISSING_ROLLOUT) || Date.now() > deadline) {
-        return { kind: 'error', message, attempts }
-      }
-    }
-    await Bun.sleep(WRITE_RETRY_MS)
-    if (readProviderTitle(target) !== undefined) return { kind: 'named-meanwhile' }
-  }
+function currentTitle(target: ProviderTarget): string | undefined {
+  const found = findSession(target)
+  return found === undefined ? undefined : readProviderTitle(found)
 }
 
-async function readWrittenTitle(target: ProviderTarget, name: string): Promise<string | undefined> {
+async function confirmTitle(target: ProviderTarget, name: string): Promise<boolean> {
   const deadline = Date.now() + VERIFY_WAIT_MS
-  for (;;) {
-    const title = readProviderTitle(target)
-    if (title === name || Date.now() > deadline) return title
+  while (readProviderTitle(target) !== name) {
+    if (Date.now() > deadline) return false
     await Bun.sleep(100)
   }
+  return true
 }
 
 function applyAgentName(job: Job, name: string): { outcome: string; workspaceId: string } | undefined {
   const agent = job.paseo.agentId === undefined ? resolvePaseoAgent(job.target.id) : readPaseoAgent(job.paseo.agentId)
   if (agent === undefined) return job.paseo.agentId === undefined ? undefined : { outcome: 'agent not found', workspaceId: '' }
   if (!belongsToSession(agent, job.target.id)) return { outcome: FOREIGN_AGENT, workspaceId: '' }
-  const outcome = applyPaseoTitle(agent.title, name, (title) => isPromptTitle(title, job), () =>
+  const outcome = applyPaseoTitle(agent.title, name, job.promptTitle, () =>
     runPaseo(['agent', 'update', agent.id, '--name', name]),
   )
   return { outcome, workspaceId: agent.workspaceId }
@@ -590,13 +490,9 @@ function applyWorkspaceTitle(job: Job, agentWorkspaceId: string | undefined, tit
   if (title === undefined || !isWorkspaceTitle(title)) return 'no title'
   const current = readWorkspaceTitle(workspaceId)
   if (current === undefined) return 'workspace not found'
-  return applyPaseoTitle(current, title, (existing) => isPromptTitle(existing, job), () =>
+  return applyPaseoTitle(current, title, job.promptTitle, () =>
     runPaseo(['workspace', 'rename', workspaceId, title]),
   )
-}
-
-function isPromptTitle(title: string, job: Job): boolean {
-  return job.promptTitle !== undefined && title.trim() === job.promptTitle
 }
 
 async function waitForAgentRecord(agentId: string): Promise<PaseoAgent | undefined> {
@@ -625,20 +521,11 @@ function loadConfig(): NamerConfig {
     process.env.SESSION_NAMING_CONFIG ??
     join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'agent-harness', 'session-naming.json')
   const file = existsSync(path) ? parseJson(readFileSync(path, 'utf8')) : undefined
-  const apiKeyFile = nonEmpty(process.env.SESSION_NAMING_API_KEY_FILE) ?? nonEmpty(readString(file?.apiKeyFile))
   return {
-    apiKeyFile: apiKeyFile?.startsWith('~/') ? join(homedir(), apiKeyFile.slice(2)) : apiKeyFile,
-    configPath: path,
+    apiKeyFile: nonEmpty(readString(file?.apiKeyFile)),
     fallbackModel: readString(file?.fallbackModel) ?? DEFAULT_FALLBACK_MODEL,
     model: readString(file?.model) ?? DEFAULT_MODEL,
   }
-}
-
-function stateRoot(): string {
-  return (
-    nonEmpty(process.env.SESSION_NAMING_STATE_DIR) ??
-    join(process.env.XDG_STATE_HOME ?? join(homedir(), '.local', 'state'), 'agent-harness', 'session-naming')
-  )
 }
 
 function pruneJobs(root: string): void {
@@ -650,24 +537,6 @@ function pruneJobs(root: string): void {
     } catch {
       continue
     }
-  }
-}
-
-function notificationText(result: NamingResult, jobDir: string): string {
-  const where = `Details: ${join(jobDir, 'result.json')}`
-  switch (result.cause) {
-    case 'generation':
-      return `Session naming failed: API (${String(result.api)}) and claude -p fallback (${String(result.fallback)}). ${where}`
-    case 'transcript-missing':
-      return `Session naming failed: the session transcript did not appear, no name written. ${where}`
-    case 'session-switch':
-      return `Session naming failed: the transcript found belongs to another session, no name written. ${where}`
-    case 'write-error':
-      return `Session naming failed: writing ${JSON.stringify(result.name)} failed (${String(result.error)}). ${where}`
-    case 'write-unconfirmed':
-      return `Session naming failed: ${JSON.stringify(result.name)} was written but is not in the session. ${where}`
-    default:
-      return `Session naming failed: ${String(result.reason)}. ${where}`
   }
 }
 
@@ -758,10 +627,6 @@ function parseJsonValue(raw: string): unknown {
   } catch {
     return undefined
   }
-}
-
-function errorCode(error: unknown): string {
-  return isRecord(error) && typeof error.code === 'string' ? error.code : 'read error'
 }
 
 function lastLine(text: string): string {

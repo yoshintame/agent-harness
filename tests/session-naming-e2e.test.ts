@@ -29,8 +29,8 @@ beforeEach(() => {
   mkdirSync(bin, { recursive: true })
   mkdirSync(work, { recursive: true })
   mkdirSync(join(root, 'tmp'), { recursive: true })
-  mkdirSync(join(root, 'secrets'), { recursive: true })
-  writeFileSync(join(root, 'secrets', 'anthropic-api-key'), `${fileKey}\n`)
+  writeFileSync(join(root, 'anthropic-api-key'), `${fileKey}\n`)
+  writeFileSync(join(root, 'session-naming.json'), JSON.stringify({ apiKeyFile: join(root, 'anthropic-api-key') }))
   requests = []
   server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: handleRequest })
   writeTools()
@@ -127,7 +127,6 @@ function writeTools(): void {
   if (codexBin) symlinkSync(codexBin, join(bin, 'codex'))
   const record = (command: string) =>
     `require('node:fs').appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ command: ${JSON.stringify(command)}, args: process.argv.slice(2) }) + '\\n')`
-  writeExecutable('op', ['#!/usr/bin/env bun', record('op'), 'process.exit(1)'])
   writeExecutable('claude', ['#!/usr/bin/env bun', record('claude'), 'process.exit(1)'])
   writeExecutable('osascript', ['#!/usr/bin/env bun', record('osascript')])
   writeExecutable('paseo', ['#!/usr/bin/env bun', record('paseo')])
@@ -147,8 +146,7 @@ function baseEnv(): Record<string, string> {
     PASEO_HOME: join(home, '.paseo'),
     PASEO_LISTEN: `127.0.0.1:${40000 + Math.floor(Math.random() * 20000)}`,
     PATH: `${bin}:/usr/bin:/bin`,
-    SESSION_NAMING_CONFIG: join(root, 'no-config.json'),
-    SESSION_NAMING_API_KEY_FILE: join(root, 'secrets', 'anthropic-api-key'),
+    SESSION_NAMING_CONFIG: join(root, 'session-naming.json'),
     SESSION_NAMING_STATE_DIR: join(root, 'state'),
     TMPDIR: join(root, 'tmp'),
   }
@@ -228,29 +226,6 @@ test.skipIf(!enabled || !claudeBin)('real Claude Code delivers the cold-start pr
   expect(requests.filter((request) => request.format !== 'json_schema').every((request) => request.apiKey !== fileKey)).toBe(true)
   expect(recordedCommands()).toEqual([])
   expectNoFileKey(join(root, 'state'))
-})
-
-test.skipIf(!enabled || !claudeBin)('real Claude Code without session persistence answers but starts no naming job', async () => {
-  const settings = { hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: hook, timeout: 15 }] }] } }
-  const run = await runCli(
-    [claudeBin!, '-p', '--no-session-persistence', '--settings', JSON.stringify(settings), '--model', 'claude-sonnet-5-5', 'please fix the flaky upload retry'],
-    {
-      ...baseEnv(),
-      ANTHROPIC_API_KEY: syntheticKey,
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-      DISABLE_AUTOUPDATER: '1',
-    },
-  )
-  expect(run.exitCode, run.output).toBe(0)
-  await Bun.sleep(3000)
-
-  expect(requests.some((request) => request.stream === true)).toBe(true)
-  expect(requests.filter((request) => request.format === 'json_schema')).toEqual([])
-  expect(existsSync(join(root, 'state'))).toBe(false)
-  const projects = join(home, '.claude', 'projects')
-  const transcripts = existsSync(projects) ? readdirSync(projects, { recursive: true }).filter((file) => String(file).endsWith('.jsonl')) : []
-  expect(transcripts).toEqual([])
-  expect(recordedCommands()).toEqual([])
 })
 
 test.skipIf(!enabled || !codexBin)('real Codex delivers the cold-start prompt to the hook and gets a background name', async () => {

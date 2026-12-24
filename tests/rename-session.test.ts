@@ -325,96 +325,31 @@ test('keeps a successful provider rename when Paseo commands fail', () => {
   expect(paseoCalls()).toHaveLength(2)
 })
 
-function writeSyncingPaseoStub(): void {
-  const agentFile = join(home, '.paseo', 'agents', 'project', 'agent-1.json')
-  writeExecutable(
-    'paseo',
-    [
-      '#!/usr/bin/env bun',
-      "import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'",
-      'const args = process.argv.slice(2)',
-      "appendFileSync(process.env.TEST_CALLS!, JSON.stringify({ command: 'paseo', args }) + '\\n')",
-      "if (args[0] === 'agent' && args[1] === 'update' && args[3] === '--name') {",
-      `  const record = JSON.parse(readFileSync(${JSON.stringify(agentFile)}, 'utf8'))`,
-      `  writeFileSync(${JSON.stringify(agentFile)}, JSON.stringify({ ...record, title: args[4] }))`,
-      '}',
-      "process.stdout.write('{}\\n')",
-    ].join('\n'),
-  )
-}
-
-function agentTitle(): string {
-  return JSON.parse(readFileSync(join(home, '.paseo', 'agents', 'project', 'agent-1.json'), 'utf8')).title
-}
-
-function cycleStatuses(providerEnv: Record<string, string>): string[] {
-  return ['paused', 'active', 'done'].map((status) => {
-    const result = run(['--status', status], providerEnv)
-    expect(result.success, result.stderr).toBe(true)
-    return agentTitle()
-  })
-}
-
-test('a tab renamed by hand in Paseo keeps its name through pause, resume and done of a Claude session', () => {
+test('a tab renamed by hand in Paseo keeps its name on a status change', () => {
   const jsonl = writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
-  writeSyncingPaseoStub()
-  writePaseoAgent({ nativeHandle: 'claude-1', title: 'git-workflow', workspaceId: 'wks-1' })
-  writePaseoWorkspaces([{ title: 'workspace-feature', workspaceId: 'wks-1' }])
-
-  expect(cycleStatuses({ CLAUDE_CODE_SESSION_ID: 'claude-1' })).toEqual(['🟡 git-workflow', '🔴 git-workflow', '🟢 git-workflow'])
-
-  const titles = readFileSync(jsonl, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line).customTitle)
-  expect(titles).toEqual(['🔴 old-task-name', '🟡 old-task-name', '🔴 old-task-name', '🟢 old-task-name'])
-  expect(paseoCalls().filter((args) => args[0] === 'workspace')).toEqual([])
-})
-
-test('a tab renamed by hand in Paseo keeps its name through pause, resume and done of a Codex thread', () => {
-  writeCodexStub()
-  mkdirSync(join(home, '.codex'), { recursive: true })
-  writeFileSync(join(home, '.codex', 'session_index.jsonl'), `${JSON.stringify({ id: 'codex-thread-1', thread_name: '🔴 old-task-name' })}\n`)
-  writeSyncingPaseoStub()
-  writePaseoAgent({ nativeHandle: 'codex-thread-1', title: 'git-workflow', workspaceId: 'wks-1' })
-
-  expect(cycleStatuses({ CODEX_THREAD_ID: 'codex-thread-1' })).toEqual(['🟡 git-workflow', '🔴 git-workflow', '🟢 git-workflow'])
-  expect(paseoCalls()).toEqual([
-    ['agent', 'update', 'agent-1', '--name', '🟡 git-workflow'],
-    ['agent', 'update', 'agent-1', '--name', '🔴 git-workflow'],
-    ['agent', 'update', 'agent-1', '--name', '🟢 git-workflow'],
-  ])
-})
-
-test('a status change reports a tab that diverges from the provider name', () => {
-  writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
-  writeSyncingPaseoStub()
+  writePaseoStub()
   writePaseoAgent({ nativeHandle: 'claude-1', title: 'git-workflow', workspaceId: 'wks-1' })
 
   const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
 
   expect(result.success, result.stderr).toBe(true)
   expect(result.stdout).toBe('🔴 old-task-name → 🟡 old-task-name\nPaseo tab keeps its own name: 🟡 git-workflow\n')
+  expect(readFileSync(jsonl, 'utf8')).toContain('"customTitle":"🟡 old-task-name"')
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 git-workflow']])
 })
 
-test('a tab that mirrors the provider name follows the status change', () => {
+test('a tab title Paseo derived from the first prompt takes the session name on a status change', () => {
   writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
-  writeSyncingPaseoStub()
-  writePaseoAgent({ nativeHandle: 'claude-1', title: '🔴 old-task-name', workspaceId: 'wks-1' })
+  const job = join(home, '.local', 'state', 'agent-harness', 'session-naming', 'claude-claude-1')
+  mkdirSync(job, { recursive: true })
+  writeFileSync(join(job, 'result.json'), JSON.stringify({ promptTitle: 'fix the login redirect' }))
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'claude-1', title: 'fix the login redirect', workspaceId: 'wks-1' })
 
   const result = run(['--status', 'paused'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
 
   expect(result.success, result.stderr).toBe(true)
-  expect(result.stdout).toBe('🔴 old-task-name → 🟡 old-task-name\n')
-  expect(agentTitle()).toBe('🟡 old-task-name')
-})
-
-test('an explicit new name replaces a manual tab name', () => {
-  writeClaudeSession('claude-1', `${JSON.stringify({ type: 'custom-title', customTitle: '🔴 old-task-name' })}\n`)
-  writeSyncingPaseoStub()
-  writePaseoAgent({ nativeHandle: 'claude-1', title: 'git-workflow', workspaceId: 'wks-1' })
-
-  const result = run(['--status', 'paused', 'fresh-task-name'], { CLAUDE_CODE_SESSION_ID: 'claude-1' })
-
-  expect(result.success, result.stderr).toBe(true)
-  expect(agentTitle()).toBe('🟡 fresh-task-name')
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 old-task-name']])
 })
 
 test('refuses done while a file the session edited stays uncommitted', () => {

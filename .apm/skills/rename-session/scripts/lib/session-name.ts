@@ -17,7 +17,7 @@ export interface ProviderSession {
   kind: ProviderKind
 }
 
-export type ProviderTarget = { id: string; kind: 'claude'; transcriptPath: string } | { id: string; kind: 'codex'; rolloutPath?: string }
+export type ProviderTarget = { id: string; kind: 'claude'; transcriptPath: string } | { id: string; kind: 'codex' }
 
 export interface ParsedSessionName {
   number?: number
@@ -86,6 +86,11 @@ export function promptDerivedTitle(prompt: string): string | undefined {
   return clamped.length > 0 ? clamped : undefined
 }
 
+export function isManualTitle(title: string, promptTitle: string | undefined): boolean {
+  const rest = stripStatus(title).trim()
+  return rest.length > 0 && rest !== promptTitle
+}
+
 export function stripStatus(name: string): string {
   return name.replace(STATUS_PREFIX_REGEX, '')
 }
@@ -100,6 +105,18 @@ export function codexHome(env: NodeJS.ProcessEnv = process.env): string {
 
 export function paseoHome(env: NodeJS.ProcessEnv = process.env): string {
   return nonEmpty(env.PASEO_HOME) ?? join(homedir(), '.paseo')
+}
+
+export function namingJobDir(session: ProviderSession, env: NodeJS.ProcessEnv = process.env): string {
+  const root =
+    nonEmpty(env.SESSION_NAMING_STATE_DIR) ??
+    join(env.XDG_STATE_HOME ?? join(homedir(), '.local', 'state'), 'agent-harness', 'session-naming')
+  return join(root, `${session.kind}-${session.id.replace(/[^A-Za-z0-9_.-]/g, '_')}`)
+}
+
+export function readPromptTitle(session: ProviderSession): string | undefined {
+  const path = join(namingJobDir(session), 'result.json')
+  return existsSync(path) ? readString(parseRecord(readFileSync(path, 'utf8'))?.promptTitle) : undefined
 }
 
 export function resolveProviderSession(env: NodeJS.ProcessEnv): ProviderSession {
@@ -119,11 +136,7 @@ export function claudeTranscriptPath(sessionId: string, cwd: string): string {
 }
 
 export function providerTarget(session: ProviderSession, cwd: string, transcriptPath?: string): ProviderTarget {
-  if (session.kind === 'codex') {
-    return transcriptPath !== undefined && transcriptPath.length > 0
-      ? { id: session.id, kind: 'codex', rolloutPath: transcriptPath }
-      : { id: session.id, kind: 'codex' }
-  }
+  if (session.kind === 'codex') return { id: session.id, kind: 'codex' }
   if (transcriptPath !== undefined && transcriptPath.length > 0) return { id: session.id, kind: 'claude', transcriptPath }
   return { id: session.id, kind: 'claude', transcriptPath: findClaudeTranscript(session.id, cwd) ?? claudeTranscriptPath(session.id, cwd) }
 }
@@ -280,11 +293,11 @@ export function readWorkspaceTitle(workspaceId: string): string | undefined {
 export function applyPaseoTitle(
   current: string,
   desired: string,
-  replaceable: (title: string) => boolean,
+  promptTitle: string | undefined,
   write: () => boolean,
 ): TitleOutcome {
   if (current === desired) return 'unchanged'
-  if (current.trim().length > 0 && !replaceable(current)) return 'kept-manual'
+  if (isManualTitle(current, promptTitle)) return 'kept-manual'
   return write() ? 'renamed' : 'failed'
 }
 

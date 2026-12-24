@@ -45,9 +45,9 @@ beforeAll(async () => {
   const deadProxy = `http://127.0.0.1:${proxyPort}`
 
   writeFileSync(join(root, 'anthropic-api-key'), `${fileKey}\n`)
-  writeFileSync(join(dirs.stub, 'op'), `#!/bin/sh\necho op >> ${JSON.stringify(join(root, 'unexpected-calls'))}\nexit 1\n`)
+  writeFileSync(join(root, 'session-naming.json'), JSON.stringify({ apiKeyFile: join(root, 'anthropic-api-key') }))
   writeFileSync(join(dirs.stub, 'osascript'), `#!/bin/sh\necho osascript >> ${JSON.stringify(join(root, 'unexpected-calls'))}\nexit 0\n`)
-  for (const name of ['op', 'osascript']) chmodSync(join(dirs.stub, name), 0o755)
+  chmodSync(join(dirs.stub, 'osascript'), 0o755)
   writeFileSync(join(dirs.claude, 'settings.json'), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: hook, timeout: 15 }] }] } }))
   writeFileSync(join(dirs.codex, 'config.toml'), `openai_base_url = "${base}/v1"\n`)
   writeFileSync(
@@ -84,9 +84,8 @@ beforeAll(async () => {
     no_proxy: '127.0.0.1,localhost',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     DISABLE_AUTOUPDATER: '1',
-    SESSION_NAMING_API_KEY_FILE: join(root, 'anthropic-api-key'),
     SESSION_NAMING_STATE_DIR: join(root, 'state'),
-    SESSION_NAMING_CONFIG: join(root, 'no-config.json'),
+    SESSION_NAMING_CONFIG: join(root, 'session-naming.json'),
     GIT_CONFIG_GLOBAL: join(dirs.home, '.gitconfig'),
   }
   sh(['git', 'init', '-q', '-b', 'main', dirs.repo])
