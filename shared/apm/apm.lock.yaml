@@ -1008,9 +1008,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: dd7c9dfc7bd147ad8236ce6984ca555160548ced
-  resolved_ref: v1.43.0+dd7c9df
-  version: 1.43.0+dd7c9df
+  resolved_commit: a55eef4e708724c8bb78fb9ab7c85567d99a0e81
+  resolved_ref: v1.44.0+a55eef4
+  version: 1.44.0+a55eef4
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1159,6 +1159,9 @@ dependencies:
   - .agents/skills/handoff-create-independent-deep-research
   - .agents/skills/handoff-create-independent-deep-research/SKILL.md
   - .agents/skills/handoff-create/SKILL.md
+  - .agents/skills/handoff-create/references/review.md
+  - .agents/skills/handoff-create/references/side.md
+  - .agents/skills/handoff-create/references/stage.md
   - .agents/skills/handoff-create/scripts/handoff-create.ts
   - .agents/skills/handoff-create/scripts/handoff-meta.ts
   - .agents/skills/handoff-pickup
@@ -1423,6 +1426,9 @@ dependencies:
   - .claude/skills/handoff-create-independent-deep-research
   - .claude/skills/handoff-create-independent-deep-research/SKILL.md
   - .claude/skills/handoff-create/SKILL.md
+  - .claude/skills/handoff-create/references/review.md
+  - .claude/skills/handoff-create/references/side.md
+  - .claude/skills/handoff-create/references/stage.md
   - .claude/skills/handoff-create/scripts/handoff-create.ts
   - .claude/skills/handoff-create/scripts/handoff-meta.ts
   - .claude/skills/handoff-pickup
@@ -1655,11 +1661,14 @@ dependencies:
     .agents/skills/git-flow/references/publish.md: sha256:a30d96f9dfe8f144c6871de2a3e4f457acb5ca4bebea9be3d62f7a19ed979fcb
     .agents/skills/git-review/SKILL.md: sha256:9667fae30e68c5b27d2ec2b90187b292826773b77be77164605740f658ea413e
     .agents/skills/git-review/scripts/git-review.ts: sha256:e55b54a42f630574b4742a94f7d272d4890a7d8ab53791f44b6ac0ca51736e5c
-    .agents/skills/handoff-continue/SKILL.md: sha256:b022b3d18ec09d915f1391aacf53c58a5037fe2535f7b987c279da5a3cbace62
+    .agents/skills/handoff-continue/SKILL.md: sha256:8b76a2fb288aeb026e79a411ca5f88d7c80a556ad906795fb89dfd1e5b007364
     .agents/skills/handoff-continue/scripts/handoff-meta.ts: sha256:ea49341d01a9f767de48714e0f056070ad8ce32931c0a121cf9f4476cc223ac5
-    .agents/skills/handoff-continue/scripts/successor.ts: sha256:dcdfcf88c8a051dec52b4781e8d1b6aee8127f67db5b66baedafe99ea7deaf39
+    .agents/skills/handoff-continue/scripts/successor.ts: sha256:8b306ad52373b24aa90246b3567d583b700ef3e21b931ccf95acd28954c7e5fa
     .agents/skills/handoff-create-independent-deep-research/SKILL.md: sha256:1e1c18f5ae63e8868edcbec3c532f5eee999f0338408d637b9198369c477264b
-    .agents/skills/handoff-create/SKILL.md: sha256:1f0ce106b294143b882137b609de2fc2a2d517ae5fe70204b1ceb08d2d058d70
+    .agents/skills/handoff-create/SKILL.md: sha256:2c3358be9870ad9c8ccd19dd6363567bed812a44a5e940e73a4540beaabddf1a
+    .agents/skills/handoff-create/references/review.md: sha256:70235ee98cf879ef6ea9866bba05667b10d6a8eac8e24b7123a7d44b61e192d6
+    .agents/skills/handoff-create/references/side.md: sha256:910c246f8e29de6e7f1fa50ddcc8d6fb0b0fa0e7331136d40844def893a2f507
+    .agents/skills/handoff-create/references/stage.md: sha256:67acfc87e2a2ab9fae3ccd6c958f723b6c9b68e61bcf3d2fa94088fc32de55af
     .agents/skills/handoff-create/scripts/handoff-create.ts: sha256:25f728407f0d11a80b4922ef010707f4ccc658435f368171e10983b5c40306e0
     .agents/skills/handoff-create/scripts/handoff-meta.ts: sha256:ea49341d01a9f767de48714e0f056070ad8ce32931c0a121cf9f4476cc223ac5
     .agents/skills/handoff-pickup/SKILL.md: sha256:2b67c8c1c47acb5712f218260b0b1ed671e19a7ff72a96225361c72b2b6e8727
@@ -1854,11 +1863,14 @@ dependencies:
     .claude/skills/git-flow/references/publish.md: sha256:a30d96f9dfe8f144c6871de2a3e4f457acb5ca4bebea9be3d62f7a19ed979fcb
     .claude/skills/git-review/SKILL.md: sha256:9667fae30e68c5b27d2ec2b90187b292826773b77be77164605740f658ea413e
     .claude/skills/git-review/scripts/git-review.ts: sha256:e55b54a42f630574b4742a94f7d272d4890a7d8ab53791f44b6ac0ca51736e5c
-    .claude/skills/handoff-continue/SKILL.md: sha256:b022b3d18ec09d915f1391aacf53c58a5037fe2535f7b987c279da5a3cbace62
+    .claude/skills/handoff-continue/SKILL.md: sha256:8b76a2fb288aeb026e79a411ca5f88d7c80a556ad906795fb89dfd1e5b007364
     .claude/skills/handoff-continue/scripts/handoff-meta.ts: sha256:ea49341d01a9f767de48714e0f056070ad8ce32931c0a121cf9f4476cc223ac5
-    .claude/skills/handoff-continue/scripts/successor.ts: sha256:dcdfcf88c8a051dec52b4781e8d1b6aee8127f67db5b66baedafe99ea7deaf39
+    .claude/skills/handoff-continue/scripts/successor.ts: sha256:8b306ad52373b24aa90246b3567d583b700ef3e21b931ccf95acd28954c7e5fa
     .claude/skills/handoff-create-independent-deep-research/SKILL.md: sha256:1e1c18f5ae63e8868edcbec3c532f5eee999f0338408d637b9198369c477264b
-    .claude/skills/handoff-create/SKILL.md: sha256:1f0ce106b294143b882137b609de2fc2a2d517ae5fe70204b1ceb08d2d058d70
+    .claude/skills/handoff-create/SKILL.md: sha256:2c3358be9870ad9c8ccd19dd6363567bed812a44a5e940e73a4540beaabddf1a
+    .claude/skills/handoff-create/references/review.md: sha256:70235ee98cf879ef6ea9866bba05667b10d6a8eac8e24b7123a7d44b61e192d6
+    .claude/skills/handoff-create/references/side.md: sha256:910c246f8e29de6e7f1fa50ddcc8d6fb0b0fa0e7331136d40844def893a2f507
+    .claude/skills/handoff-create/references/stage.md: sha256:67acfc87e2a2ab9fae3ccd6c958f723b6c9b68e61bcf3d2fa94088fc32de55af
     .claude/skills/handoff-create/scripts/handoff-create.ts: sha256:25f728407f0d11a80b4922ef010707f4ccc658435f368171e10983b5c40306e0
     .claude/skills/handoff-create/scripts/handoff-meta.ts: sha256:ea49341d01a9f767de48714e0f056070ad8ce32931c0a121cf9f4476cc223ac5
     .claude/skills/handoff-pickup/SKILL.md: sha256:2b67c8c1c47acb5712f218260b0b1ed671e19a7ff72a96225361c72b2b6e8727
@@ -1941,13 +1953,13 @@ dependencies:
     .claude/skills/wt-workflow/SKILL.md: sha256:bf54cb07bb3cabaa4e7d2d81b43edc42a575f5f944910bcb1a28cb29cbaf9baf
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:33b48717f04a9cf379355a6a286551678931746977ab5cd3ddb609562c8b62b2
+  content_hash: sha256:460fc00bd09f3dc366e6ddc4bffcf5203a094cc16ea2af4a0578328bd794a73f
   package_targets:
   - claude
   - codex
   constraint: ^1.0.0
-  resolved_tag: v1.43.0+dd7c9df
-  resolved_at: '2026-12-24T10:41:15+00:00'
+  resolved_tag: v1.44.0+a55eef4
+  resolved_at: '2026-12-24T12:52:58+00:00'
   declared_license: UNLICENSED
 - repo_url: yoshintame/dbml-viewer
   name: dbml-viewer
@@ -3836,7 +3848,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:b022b3d18ec09d915f1391aacf53c58a5037fe2535f7b987c279da5a3cbace62
+  content_hash: sha256:8b76a2fb288aeb026e79a411ca5f88d7c80a556ad906795fb89dfd1e5b007364
 - kind: project-relative
   target: claude
   value: .claude/skills/handoff-continue/scripts/handoff-meta.ts
@@ -3854,7 +3866,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:dcdfcf88c8a051dec52b4781e8d1b6aee8127f67db5b66baedafe99ea7deaf39
+  content_hash: sha256:8b306ad52373b24aa90246b3567d583b700ef3e21b931ccf95acd28954c7e5fa
 - kind: project-relative
   target: claude
   value: .claude/skills/handoff-create
@@ -3890,7 +3902,34 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:1f0ce106b294143b882137b609de2fc2a2d517ae5fe70204b1ceb08d2d058d70
+  content_hash: sha256:2c3358be9870ad9c8ccd19dd6363567bed812a44a5e940e73a4540beaabddf1a
+- kind: project-relative
+  target: claude
+  value: .claude/skills/handoff-create/references/review.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:70235ee98cf879ef6ea9866bba05667b10d6a8eac8e24b7123a7d44b61e192d6
+- kind: project-relative
+  target: claude
+  value: .claude/skills/handoff-create/references/side.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:910c246f8e29de6e7f1fa50ddcc8d6fb0b0fa0e7331136d40844def893a2f507
+- kind: project-relative
+  target: claude
+  value: .claude/skills/handoff-create/references/stage.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:67acfc87e2a2ab9fae3ccd6c958f723b6c9b68e61bcf3d2fa94088fc32de55af
 - kind: project-relative
   target: claude
   value: .claude/skills/handoff-create/scripts/handoff-create.ts
@@ -8453,7 +8492,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:b022b3d18ec09d915f1391aacf53c58a5037fe2535f7b987c279da5a3cbace62
+  content_hash: sha256:8b76a2fb288aeb026e79a411ca5f88d7c80a556ad906795fb89dfd1e5b007364
 - kind: project-relative
   target: codex
   value: .agents/skills/handoff-continue/scripts/handoff-meta.ts
@@ -8471,7 +8510,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:dcdfcf88c8a051dec52b4781e8d1b6aee8127f67db5b66baedafe99ea7deaf39
+  content_hash: sha256:8b306ad52373b24aa90246b3567d583b700ef3e21b931ccf95acd28954c7e5fa
 - kind: project-relative
   target: codex
   value: .agents/skills/handoff-create
@@ -8507,7 +8546,34 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:1f0ce106b294143b882137b609de2fc2a2d517ae5fe70204b1ceb08d2d058d70
+  content_hash: sha256:2c3358be9870ad9c8ccd19dd6363567bed812a44a5e940e73a4540beaabddf1a
+- kind: project-relative
+  target: codex
+  value: .agents/skills/handoff-create/references/review.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:70235ee98cf879ef6ea9866bba05667b10d6a8eac8e24b7123a7d44b61e192d6
+- kind: project-relative
+  target: codex
+  value: .agents/skills/handoff-create/references/side.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:910c246f8e29de6e7f1fa50ddcc8d6fb0b0fa0e7331136d40844def893a2f507
+- kind: project-relative
+  target: codex
+  value: .agents/skills/handoff-create/references/stage.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:67acfc87e2a2ab9fae3ccd6c958f723b6c9b68e61bcf3d2fa94088fc32de55af
 - kind: project-relative
   target: codex
   value: .agents/skills/handoff-create/scripts/handoff-create.ts
