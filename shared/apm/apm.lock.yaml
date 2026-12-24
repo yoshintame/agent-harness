@@ -1008,9 +1008,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: a55eef4e708724c8bb78fb9ab7c85567d99a0e81
-  resolved_ref: v1.44.0+a55eef4
-  version: 1.44.0+a55eef4
+  resolved_commit: ca4dd2ed1ebec7dca7209642cf4ce15cf25bf3d5
+  resolved_ref: v1.45.0+ca4dd2e
+  version: 1.45.0+ca4dd2e
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1561,7 +1561,7 @@ dependencies:
     .agents/skills/artifact/SKILL.md: sha256:abd91bd1da8de99ba097b71c0f9e6cc2024c93a83d76753673eaabba107c3fad
     .agents/skills/artifact/agents/artifact-publisher.json: sha256:42f8b7a030736c0ace737019e7a6c96ef78931125b630f72b3b0d5fa58d758d3
     .agents/skills/artifact/scripts/artifact-publish: sha256:84c467f335d59f7ea1f92220ab441b5bbcbbe22b264eb14fa9896465a67952dc
-    .agents/skills/brew-cask/SKILL.md: sha256:f13b235e1643b9b12397bce9320893b6b82565c4a9479d6cb4704927fc5804a2
+    .agents/skills/brew-cask/SKILL.md: sha256:48d9975d3d8c5d6436fa2502b9fbffcb8619e7b5926375c2a9cbad407bdf59b6
     .agents/skills/browser-form-fill/SKILL.md: sha256:760ce71c506b56c91804f65d12b589d2a622f86b3617b0eb9e336cae4ab7d610
     .agents/skills/catch-up/SKILL.md: sha256:1356218bd9770fdba4a01a4c91a14a739f0992f530b16a9601f014632d93f144
     .agents/skills/catch-up/assets/session-graph.html: sha256:d9adef241f8fb487a959feee55a36923488f87b8d6deab09452005443d885403
@@ -1654,7 +1654,7 @@ dependencies:
     .agents/skills/fork-session/scripts/fork-session: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
     .agents/skills/git-commit/SKILL.md: sha256:d7e3691fe4c211818491f2cf82796d30b38e8f807ea88c7aa052549c33274823
     .agents/skills/git-commit/scripts/gather-context.sh: sha256:5084a571b338e79234b5376fb7f1ae3f639130b1513284102a040098335ac9ce
-    .agents/skills/git-commit/scripts/git-commit-atomic: sha256:34af20e36092e5cdda3972d4c6d4be3019665fe42aea3ab0b8bacd18d013895d
+    .agents/skills/git-commit/scripts/git-commit-atomic: sha256:5445badf648d955166ced0da8065a8a328d3a83967843aed45054201b03588b7
     .agents/skills/git-commit/scripts/git-commit-context: sha256:b140aa713df8c174e80ab08284f8e8230d5ea46b2d411e4bffa762f7c2efc717
     .agents/skills/git-flow/SKILL.md: sha256:18d540207ddf4664cf95ba2219d634b45a224d83937c22e1bcbc6df1b90c1909
     .agents/skills/git-flow/references/commit.md: sha256:78917b4d40e6b4c02d9278e4ca09b4f7eece309cbf61eee19ecdbed29eb07077
@@ -1706,10 +1706,10 @@ dependencies:
     .agents/skills/refactor/references/duplicated-services.md: sha256:5f1e583b81b963167199c289aaafb80de9f3f104841e982d9a2a337f8f033b42
     .agents/skills/refactor/references/repeated-io.md: sha256:b61a9177a97148ab6de40ae9b72104d8c8c481aebf829afa2deba001bc04af11
     .agents/skills/refactor/references/single-pass-classification.md: sha256:008b7fad2e9703521543dbbf06ea046706b517ebf59e8c2dc025399cc29e4527
-    .agents/skills/rename-session/SKILL.md: sha256:3d37dc0a00d3c378718ad03be88f31dcd9c86b06d571b48aa82bea252f1edcd3
-    .agents/skills/rename-session/references/background-naming.md: sha256:1abacc58645a603a2ce8986d6639f9b64ff58936e7dfc8857a0a5ff696930ba3
-    .agents/skills/rename-session/scripts/append-custom-title.ts: sha256:dbb45495751fd3c43c40200d6cdf48037b3253cc6719926d2f16965eae08d15e
-    .agents/skills/rename-session/scripts/lib/session-name.ts: sha256:b7341ae70f761303fa83e2c90abadd216be5170d527c9dfebae4dfd93c683645
+    .agents/skills/rename-session/SKILL.md: sha256:cb9c298346cda36b151d2bbb7ddd6802eedf45f6fba31f09873fca8904ad5525
+    .agents/skills/rename-session/references/background-naming.md: sha256:76fb17918f4b1aca3b877507d1de394bda962119e0f5900aebeb112cdbf2a9e6
+    .agents/skills/rename-session/scripts/append-custom-title.ts: sha256:47ba8c31501ef44e19373ab71dfdb92bb981072c46a711b6e8b40f2541922cd2
+    .agents/skills/rename-session/scripts/lib/session-name.ts: sha256:df81fc8356d8818fef76842171dfcb4cde15bb3e7fbe479d73df275aa85f3a27
     .agents/skills/rename-session/scripts/session-namer.ts: sha256:45621dcc5c8cddddf61a35b4d820627fd52afa269f5c2e2591e7e3e0dbb3aa7d
     .agents/skills/rename-workspace/SKILL.md: sha256:c3498ea8c88e4353b06c824bd4ae38f04b566bec31cf514ba3a94c2b0b98bc47
     .agents/skills/rename-workspace/scripts/rename-workspace.ts: sha256:631a92711c7ea0753ed8d3ffbf89af19c055636256dc22cc6f8ca08b32eff19d
@@ -1764,7 +1764,7 @@ dependencies:
     .claude/skills/artifact/SKILL.md: sha256:abd91bd1da8de99ba097b71c0f9e6cc2024c93a83d76753673eaabba107c3fad
     .claude/skills/artifact/agents/artifact-publisher.json: sha256:42f8b7a030736c0ace737019e7a6c96ef78931125b630f72b3b0d5fa58d758d3
     .claude/skills/artifact/scripts/artifact-publish: sha256:84c467f335d59f7ea1f92220ab441b5bbcbbe22b264eb14fa9896465a67952dc
-    .claude/skills/brew-cask/SKILL.md: sha256:f13b235e1643b9b12397bce9320893b6b82565c4a9479d6cb4704927fc5804a2
+    .claude/skills/brew-cask/SKILL.md: sha256:48d9975d3d8c5d6436fa2502b9fbffcb8619e7b5926375c2a9cbad407bdf59b6
     .claude/skills/browser-form-fill/SKILL.md: sha256:760ce71c506b56c91804f65d12b589d2a622f86b3617b0eb9e336cae4ab7d610
     .claude/skills/catch-up/SKILL.md: sha256:1356218bd9770fdba4a01a4c91a14a739f0992f530b16a9601f014632d93f144
     .claude/skills/catch-up/assets/session-graph.html: sha256:d9adef241f8fb487a959feee55a36923488f87b8d6deab09452005443d885403
@@ -1856,7 +1856,7 @@ dependencies:
     .claude/skills/fork-session/scripts/fork-session: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
     .claude/skills/git-commit/SKILL.md: sha256:d7e3691fe4c211818491f2cf82796d30b38e8f807ea88c7aa052549c33274823
     .claude/skills/git-commit/scripts/gather-context.sh: sha256:5084a571b338e79234b5376fb7f1ae3f639130b1513284102a040098335ac9ce
-    .claude/skills/git-commit/scripts/git-commit-atomic: sha256:34af20e36092e5cdda3972d4c6d4be3019665fe42aea3ab0b8bacd18d013895d
+    .claude/skills/git-commit/scripts/git-commit-atomic: sha256:5445badf648d955166ced0da8065a8a328d3a83967843aed45054201b03588b7
     .claude/skills/git-commit/scripts/git-commit-context: sha256:b140aa713df8c174e80ab08284f8e8230d5ea46b2d411e4bffa762f7c2efc717
     .claude/skills/git-flow/SKILL.md: sha256:18d540207ddf4664cf95ba2219d634b45a224d83937c22e1bcbc6df1b90c1909
     .claude/skills/git-flow/references/commit.md: sha256:78917b4d40e6b4c02d9278e4ca09b4f7eece309cbf61eee19ecdbed29eb07077
@@ -1908,10 +1908,10 @@ dependencies:
     .claude/skills/refactor/references/duplicated-services.md: sha256:5f1e583b81b963167199c289aaafb80de9f3f104841e982d9a2a337f8f033b42
     .claude/skills/refactor/references/repeated-io.md: sha256:b61a9177a97148ab6de40ae9b72104d8c8c481aebf829afa2deba001bc04af11
     .claude/skills/refactor/references/single-pass-classification.md: sha256:008b7fad2e9703521543dbbf06ea046706b517ebf59e8c2dc025399cc29e4527
-    .claude/skills/rename-session/SKILL.md: sha256:3d37dc0a00d3c378718ad03be88f31dcd9c86b06d571b48aa82bea252f1edcd3
-    .claude/skills/rename-session/references/background-naming.md: sha256:1abacc58645a603a2ce8986d6639f9b64ff58936e7dfc8857a0a5ff696930ba3
-    .claude/skills/rename-session/scripts/append-custom-title.ts: sha256:dbb45495751fd3c43c40200d6cdf48037b3253cc6719926d2f16965eae08d15e
-    .claude/skills/rename-session/scripts/lib/session-name.ts: sha256:b7341ae70f761303fa83e2c90abadd216be5170d527c9dfebae4dfd93c683645
+    .claude/skills/rename-session/SKILL.md: sha256:cb9c298346cda36b151d2bbb7ddd6802eedf45f6fba31f09873fca8904ad5525
+    .claude/skills/rename-session/references/background-naming.md: sha256:76fb17918f4b1aca3b877507d1de394bda962119e0f5900aebeb112cdbf2a9e6
+    .claude/skills/rename-session/scripts/append-custom-title.ts: sha256:47ba8c31501ef44e19373ab71dfdb92bb981072c46a711b6e8b40f2541922cd2
+    .claude/skills/rename-session/scripts/lib/session-name.ts: sha256:df81fc8356d8818fef76842171dfcb4cde15bb3e7fbe479d73df275aa85f3a27
     .claude/skills/rename-session/scripts/session-namer.ts: sha256:45621dcc5c8cddddf61a35b4d820627fd52afa269f5c2e2591e7e3e0dbb3aa7d
     .claude/skills/rename-workspace/SKILL.md: sha256:c3498ea8c88e4353b06c824bd4ae38f04b566bec31cf514ba3a94c2b0b98bc47
     .claude/skills/rename-workspace/scripts/rename-workspace.ts: sha256:631a92711c7ea0753ed8d3ffbf89af19c055636256dc22cc6f8ca08b32eff19d
@@ -1953,13 +1953,13 @@ dependencies:
     .claude/skills/wt-workflow/SKILL.md: sha256:bf54cb07bb3cabaa4e7d2d81b43edc42a575f5f944910bcb1a28cb29cbaf9baf
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:460fc00bd09f3dc366e6ddc4bffcf5203a094cc16ea2af4a0578328bd794a73f
+  content_hash: sha256:883be969982354c840e7c1525886d2e80c60559dbc5bf458022b11bc3f675dcf
   package_targets:
   - claude
   - codex
   constraint: ^1.0.0
-  resolved_tag: v1.44.0+a55eef4
-  resolved_at: '2026-12-24T12:52:58+00:00'
+  resolved_tag: v1.45.0+ca4dd2e
+  resolved_at: '2026-12-24T21:53:33+00:00'
   declared_license: UNLICENSED
 - repo_url: yoshintame/dbml-viewer
   name: dbml-viewer
@@ -2165,7 +2165,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:f13b235e1643b9b12397bce9320893b6b82565c4a9479d6cb4704927fc5804a2
+  content_hash: sha256:48d9975d3d8c5d6436fa2502b9fbffcb8619e7b5926375c2a9cbad407bdf59b6
 - kind: project-relative
   target: claude
   value: .claude/skills/browser-form-fill
@@ -3758,7 +3758,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:34af20e36092e5cdda3972d4c6d4be3019665fe42aea3ab0b8bacd18d013895d
+  content_hash: sha256:5445badf648d955166ced0da8065a8a328d3a83967843aed45054201b03588b7
 - kind: project-relative
   target: claude
   value: .claude/skills/git-commit/scripts/git-commit-context
@@ -5063,7 +5063,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:3d37dc0a00d3c378718ad03be88f31dcd9c86b06d571b48aa82bea252f1edcd3
+  content_hash: sha256:cb9c298346cda36b151d2bbb7ddd6802eedf45f6fba31f09873fca8904ad5525
 - kind: project-relative
   target: claude
   value: .claude/skills/rename-session/references/background-naming.md
@@ -5072,7 +5072,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:1abacc58645a603a2ce8986d6639f9b64ff58936e7dfc8857a0a5ff696930ba3
+  content_hash: sha256:76fb17918f4b1aca3b877507d1de394bda962119e0f5900aebeb112cdbf2a9e6
 - kind: project-relative
   target: claude
   value: .claude/skills/rename-session/scripts/append-custom-title.ts
@@ -5081,7 +5081,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:dbb45495751fd3c43c40200d6cdf48037b3253cc6719926d2f16965eae08d15e
+  content_hash: sha256:47ba8c31501ef44e19373ab71dfdb92bb981072c46a711b6e8b40f2541922cd2
 - kind: project-relative
   target: claude
   value: .claude/skills/rename-session/scripts/lib/session-name.ts
@@ -5090,7 +5090,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:b7341ae70f761303fa83e2c90abadd216be5170d527c9dfebae4dfd93c683645
+  content_hash: sha256:df81fc8356d8818fef76842171dfcb4cde15bb3e7fbe479d73df275aa85f3a27
 - kind: project-relative
   target: claude
   value: .claude/skills/rename-session/scripts/session-namer.ts
@@ -6809,7 +6809,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:f13b235e1643b9b12397bce9320893b6b82565c4a9479d6cb4704927fc5804a2
+  content_hash: sha256:48d9975d3d8c5d6436fa2502b9fbffcb8619e7b5926375c2a9cbad407bdf59b6
 - kind: project-relative
   target: codex
   value: .agents/skills/browser-form-fill
@@ -8402,7 +8402,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:34af20e36092e5cdda3972d4c6d4be3019665fe42aea3ab0b8bacd18d013895d
+  content_hash: sha256:5445badf648d955166ced0da8065a8a328d3a83967843aed45054201b03588b7
 - kind: project-relative
   target: codex
   value: .agents/skills/git-commit/scripts/git-commit-context
@@ -9707,7 +9707,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:3d37dc0a00d3c378718ad03be88f31dcd9c86b06d571b48aa82bea252f1edcd3
+  content_hash: sha256:cb9c298346cda36b151d2bbb7ddd6802eedf45f6fba31f09873fca8904ad5525
 - kind: project-relative
   target: codex
   value: .agents/skills/rename-session/references/background-naming.md
@@ -9716,7 +9716,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:1abacc58645a603a2ce8986d6639f9b64ff58936e7dfc8857a0a5ff696930ba3
+  content_hash: sha256:76fb17918f4b1aca3b877507d1de394bda962119e0f5900aebeb112cdbf2a9e6
 - kind: project-relative
   target: codex
   value: .agents/skills/rename-session/scripts/append-custom-title.ts
@@ -9725,7 +9725,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:dbb45495751fd3c43c40200d6cdf48037b3253cc6719926d2f16965eae08d15e
+  content_hash: sha256:47ba8c31501ef44e19373ab71dfdb92bb981072c46a711b6e8b40f2541922cd2
 - kind: project-relative
   target: codex
   value: .agents/skills/rename-session/scripts/lib/session-name.ts
@@ -9734,7 +9734,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:b7341ae70f761303fa83e2c90abadd216be5170d527c9dfebae4dfd93c683645
+  content_hash: sha256:df81fc8356d8818fef76842171dfcb4cde15bb3e7fbe479d73df275aa85f3a27
 - kind: project-relative
   target: codex
   value: .agents/skills/rename-session/scripts/session-namer.ts
