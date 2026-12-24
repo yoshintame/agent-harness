@@ -98,7 +98,8 @@
       "mcp__gmail__get_gmail_thread_content",
       "mcp__gmail__get_gmail_threads_content_batch",
       "mcp__gmail__list_gmail_labels",
-      "Read(~/**)"
+      "Read(~/**)",
+      "Skill(git-flow)"
     ],
     "deny": [
       "Read(~/Backups/**)",
@@ -124,7 +125,6 @@
       "Bash(scp:*)",
       "Bash(sftp:*)",
       "Bash(rsync:*)",
-      "Bash(git push:*)",
       "Bash(gh gist:*)",
       "Bash(gh auth:*)",
       "mcp__gmail__start_google_auth",
@@ -145,7 +145,6 @@
       "~/.claude/handoffs/-Users-yoshintame-Documents-obsidian-yoshintame"
     ]
   },
-  "model": "claude-opus-5-5[1m]",
   "hooks": {
     "PermissionRequest": [
       {
@@ -383,6 +382,8 @@
     }
   },
   "effortLevel": "xhigh",
+  "autoCompactWindow": 1000000,
+  "agent": "orchestrator",
   "autoMemoryEnabled": false,
   "theme": "dark-ansi",
   "switchModelsOnFlag": false,
@@ -416,7 +417,5 @@
     "/Users/yoshintame/.dotfiles",
     "/Users/yoshintame/.local/share/worktrees",
     "/Users/yoshintame/Documents/obsidian/yoshintame"
-  ],
-  "agent": "orchestrator",
-  "autoCompactWindow": 1000000
+  ]
 }
