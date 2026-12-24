@@ -13,9 +13,9 @@
 #
 #   --no-edit             like default but `git commit -m` (no editor): the
 #                         message is used verbatim and the flow is
-#                         non-interactive. Hooks still run. Unsigned by default
-#                         (commit.gpgsign forced off; signing deferred to push
-#                         via `git sp`) unless -S is passed. Race-safety:
+#                         non-interactive. Hooks still run. Signed only with -S
+#                         (commit.gpgsign is forced off without it), which
+#                         agents always pass. Race-safety:
 #                         .git/index.lock. For a solo worktree that wants hooks
 #                         without an editor prompt.
 #
@@ -24,7 +24,8 @@
 #                         via atomic compare-and-swap (commit-tree +
 #                         update-ref HEAD <new> <expected>). On lost CAS
 #                         retry with the new HEAD snapshot. Hooks are NOT
-#                         run (plumbing flow); unsigned.
+#                         run (plumbing flow). Signed only with -S, which
+#                         agents always pass.
 #
 #   --auto and --no-edit are mutually exclusive.
 #
