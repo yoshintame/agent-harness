@@ -202,8 +202,8 @@ if [ "$AUTO" -eq 0 ]; then
     if [ "$NO_EDIT" -eq 1 ]; then
         # No editor: message used verbatim, non-interactive. Force signing
         # off (unless an explicit -S was passed) so no Touch ID / 1Password
-        # prompt can block the flow; signing is deferred to push via `git
-        # sp`, same stance as --auto.
+        # prompt can block the flow; agents always pass -S, same stance as
+        # --auto.
         gpgoff=()
         [ ${#GPG_SIGN[@]} -eq 0 ] && gpgoff=(-c commit.gpgsign=false)
         git ${gpgoff[@]+"${gpgoff[@]}"} commit -m "$MSG" ${extras[@]+"${extras[@]}"}
