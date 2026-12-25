@@ -68,7 +68,8 @@ function loadConfig(root: string) {
   const onServer = readFrom(root, `${remote}/${defaultBranch}`, remote)
   const onLocal = onServer && onServer.via !== 'local' ? undefined : readFrom(root, `${defaultBranch}`, remote)
   const rules = onLocal ?? onServer ?? readPersonal(root, remote) ?? parseRules('', '', remote)
-  return { ...rules, base: rules.base ?? defaultBranch, defaultBranch, remote }
+  const allow = rules.after_commit === 'land' ? [...new Set([...rules.allow, 'merge'])] : rules.allow
+  return { ...rules, allow, base: rules.base ?? defaultBranch, defaultBranch, remote }
 }
 
 function readFrom(root: string, ref: string, remote?: string): Rules | undefined {

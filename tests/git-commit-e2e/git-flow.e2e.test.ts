@@ -314,7 +314,8 @@ describe('landing locally', () => {
     git(worktree, 'add', 'shared.txt')
     run('env', '-u', 'GIT_CONFIG_GLOBAL', 'git', '-C', worktree, 'commit', '--no-edit')
     expect(isSigned(worktree)).toBe(true)
-    expect(flow(worktree, 'land', '--user-asked').out).toContain('landed feature into main')
+    expect(flow(worktree, 'rules', 'land').out).toEndWith('allowed without asking: merge')
+    expect(flow(worktree, 'land').out).toContain('landed feature into main')
     expect(readFileSync(join(clone, 'shared.txt'), 'utf8')).toBe('both\n')
   })
 
