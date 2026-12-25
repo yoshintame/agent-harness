@@ -300,7 +300,7 @@ describe('after_commit = "push"', () => {
 
 describe('landing locally', () => {
   function snapshot(): string[] {
-    return [head(clone), git(clone, 'status', '--porcelain'), git(clone, 'diff', 'HEAD'), readFileSync(join(clone, 'shared.txt'), 'utf8')]
+    return [head(clone), git(clone, 'status', '--porcelain'), git(clone, 'diff', 'HEAD'), git(clone, 'diff', '--cached'), readFileSync(join(clone, 'shared.txt'), 'utf8')]
   }
 
   test('after_commit = "land" merges with a signed commit and moves the work branch to it', () => {
@@ -340,21 +340,32 @@ describe('landing locally', () => {
   })
 
   test.each([
-    ['staged changes', 'has staged changes', () => {
-      write(join(clone, 'staged.txt'), 'staged\n')
-      git(clone, 'add', 'staged.txt')
+    ['staged', () => {
+      write(join(clone, 'shared.txt'), 'edited by a person\n')
+      git(clone, 'add', 'shared.txt')
     }],
-    ['a modified file in the way', 'was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ', () => write(join(clone, 'shared.txt'), 'edited by a person\n')],
-  ])('%s in the main clone stop the landing and stay untouched', (_, reason, dirty) => {
+    ['modified', () => write(join(clone, 'shared.txt'), 'edited by a person\n')],
+  ])('a %s file in the way in the main clone stops the landing and stays untouched', (_, dirty) => {
     setConfig(NOTES)
     addWorktree()
     dirty()
     const before = snapshot()
     const result = atomic(worktree, 'shared.txt', 'ours\n')
     expect(result.code).toBe(0)
-    expect(result.err).toContain(reason)
+    expect(result.err).toContain('was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ')
     expect(snapshot()).toEqual(before)
     expect(git(worktree, 'log', '-1', '--format=%s')).toBe('feat: shared.txt')
+  })
+
+  test('an unrelated staged file in the main clone stays staged through a landing', () => {
+    setConfig(NOTES)
+    addWorktree()
+    write(join(clone, 'staged.txt'), 'staged\n')
+    git(clone, 'add', 'staged.txt')
+    expect(atomic(worktree, 'a.txt', 'a\n').out).toContain('landed feature into main')
+    expect(git(clone, 'status', '--porcelain')).toBe('A  staged.txt')
+    expect(git(clone, 'show', ':staged.txt')).toBe('staged')
+    expect(git(clone, 'ls-tree', '--name-only', 'HEAD')).toBe('.agents\na.txt\nshared.txt')
   })
 
   test('an ignored file in the main clone survives a landing that would replace it', () => {

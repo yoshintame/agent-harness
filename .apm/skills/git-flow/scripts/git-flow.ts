@@ -234,7 +234,6 @@ function land(root: string, config: Config, attempts = 5): string {
 
   const clone = git(root, ['worktree', 'list', '--porcelain']).split('\n\n').find((entry) => entry.split('\n').includes(`branch refs/heads/${base}`))?.split('\n')[0]?.slice('worktree '.length)
   if (!clone) throw new Refusal(`${base} is not checked out in any worktree; check it out in the main clone and land again`)
-  if (!tryGit(clone, ['diff', '--cached', '--quiet']).ok) throw new Refusal(`${clone} has staged changes; have their owner commit them, then land again`)
 
   const sign = tryGit(root, ['config', '--type=bool', 'commit.gpgsign']).out === 'true' ? ['-S'] : []
   const result = merge_commit ? git(root, ['commit-tree', ...sign, tree, '-p', targetSha, '-p', head, '-m', `Merge branch '${branch}'`]) : head
