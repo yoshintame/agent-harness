@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const packageDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(packageDir, "../..");
-const commitAtomic = join(repoRoot, ".apm/skills/git-commit/scripts/git-commit-atomic");
+const commitAtomic = join(repoRoot, ".apm/skills/git-flow/scripts/git-commit-atomic");
 const tmpRoots: string[] = [];
 
 function run(
