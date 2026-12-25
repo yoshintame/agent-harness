@@ -344,7 +344,7 @@ describe('landing locally', () => {
       write(join(clone, 'staged.txt'), 'staged\n')
       git(clone, 'add', 'staged.txt')
     }],
-    ['a modified file in the way', 'was left as it was', () => write(join(clone, 'shared.txt'), 'edited by a person\n')],
+    ['a modified file in the way', 'was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ', () => write(join(clone, 'shared.txt'), 'edited by a person\n')],
   ])('%s in the main clone stop the landing and stay untouched', (_, reason, dirty) => {
     setConfig(NOTES)
     addWorktree()
@@ -368,7 +368,7 @@ describe('landing locally', () => {
     const before = snapshot()
     const result = flow(worktree, 'land')
     expect(result.code).toBe(1)
-    expect(result.err).toContain('was left as it was')
+    expect(result.err).toContain('was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ')
     expect(result.err).toContain('local.env')
     expect(snapshot()).toEqual(before)
     expect(readFileSync(join(clone, 'local.env'), 'utf8')).toBe('precious\n')

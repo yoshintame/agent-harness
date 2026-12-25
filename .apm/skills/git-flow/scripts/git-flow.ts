@@ -238,7 +238,7 @@ function land(root: string, { work, via, base, defaultBranch, remote, commits, u
   const sign = tryGit(root, ['config', '--type=bool', 'commit.gpgsign']).out === 'true' ? ['-S'] : []
   const result = merge_commit ? git(root, ['commit-tree', ...sign, tree, '-p', targetSha, '-p', head, '-m', `Merge branch '${branch}'`]) : head
   const moved = tryGit(clone, ['merge', '--ff-only', '--no-overwrite-ignore', result])
-  if (!moved.ok) throw new Refusal(`${clone} was left as it was; clear the cause and land again: ${moved.err}`)
+  if (!moved.ok) throw new Refusal(`${clone} was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ${moved.err}`)
 
   const followed = tryGit(root, ['merge', '--ff-only', '--no-overwrite-ignore', result])
   return `landed ${branch} into ${base} as ${result}${followed.ok ? '' : `, but ${branch} did not follow: ${followed.err}`}`
