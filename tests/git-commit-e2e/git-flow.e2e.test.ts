@@ -269,6 +269,26 @@ describe('after_commit = "push"', () => {
     expect(run(CONTEXT, '-C', clone).out).toEndWith('after the commit: nothing, the commit stays local')
   })
 
+  test.each(['main', 'staging', 'production'])('never sends the long-lived branch %s when the base is develop', (branch) => {
+    setConfig('[git]\nbase = "develop"\nafter_commit = "push"\n')
+    git(clone, 'push', '-q', 'origin', 'main', 'main:develop', 'main:staging', 'main:production')
+    git(clone, 'switch', '-qC', branch)
+    const before = git(remote, 'for-each-ref')
+    const result = atomic(clone, 'a.txt', 'a\n')
+    expect(result).toEqual({ code: 0, out: '', err: '' })
+    expect(git(remote, 'for-each-ref')).toBe(before)
+    expect(run(CONTEXT, '-C', clone).out).toEndWith('after the commit: nothing, the commit stays local')
+    expect(flow(clone, 'land', '--user-asked').err).toBe(`git-flow: nothing to land: ${branch} is not a work branch`)
+  })
+
+  test('sends nothing from a detached HEAD', () => {
+    git(worktree, 'switch', '-q', '--detach')
+    const before = git(remote, 'for-each-ref')
+    expect(atomic(worktree, 'a.txt', 'a\n').code).toBe(0)
+    expect(git(remote, 'for-each-ref')).toBe(before)
+    expect(run(CONTEXT, '-C', worktree).out).toEndWith('after the commit: nothing, the commit stays local')
+  })
+
   test('keeps the commit and warns when the remote is unreachable', () => {
     rmSync(remote, { recursive: true })
     const result = atomic(worktree, 'a.txt', 'a\n')

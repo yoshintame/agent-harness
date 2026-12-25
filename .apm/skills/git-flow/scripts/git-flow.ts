@@ -21,6 +21,7 @@ const CHOICES: Record<string, unknown[]> = {
 }
 const TEXTS = ['base', 'branch_format', 'commit_format', 'commit_notes']
 const RIGHTS = ['push', 'pr', 'merge']
+const LONG_LIVED = ['main', 'master', 'trunk', 'develop']
 const MERGE_FIELDS = ['via', 'commits', 'update', 'merge_commit', 'after_commit']
 
 const DEFAULTS = {
@@ -143,7 +144,11 @@ function getRemote(root: string): string | undefined {
 function getDefaultBranch(root: string, remote?: string): string | undefined {
   const head = tryGit(root, ['symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`])
   if (head.ok) return head.out.slice(`${remote}/`.length)
-  return ['main', 'master', 'trunk', 'develop'].find((name) => exists(root, `refs/heads/${name}`))
+  return LONG_LIVED.find((name) => exists(root, `refs/heads/${name}`))
+}
+
+function isWorkBranch(branch: string, { base, defaultBranch }: Pick<Config, 'base' | 'defaultBranch'>): boolean {
+  return Boolean(branch && base) && ![base, defaultBranch, ...LONG_LIVED, 'production', 'staging'].includes(branch)
 }
 
 function printRules(root: string, config: Config, action: string): void {
@@ -165,12 +170,12 @@ function printStartRules({ work, via, remote, base, branch_format }: Config): vo
 
 function printCommitRules(config: Config, root: string): void {
   const commitlint = readdirSync(root).find((name) => /^(\.commitlintrc(\..+)?|commitlint\.config\..+)$/.test(name))
-  const onBase = git(root, ['branch', '--show-current']) === config.base
+  const inWorkBranch = isWorkBranch(git(root, ['branch', '--show-current']), config)
   const next = { push: `the script pushes this branch to ${config.remote}`, land: `the script merges this branch into ${config.base}` }[config.after_commit]
   console.log(`base: ${config.base ?? 'unknown'}`)
   console.log(`format: ${commitlint ? `commitlint, see ${commitlint}` : (config.commit_format ?? 'not set, follow the recent commits')}`)
   if (config.commit_notes) console.log(`notes: ${config.commit_notes}`)
-  console.log(`after the commit: ${(!onBase && next) || 'nothing, the commit stays local'}`)
+  console.log(`after the commit: ${(inWorkBranch && next) || 'nothing, the commit stays local'}`)
 }
 
 function printLandRules({ base, via, review, allow, push_deploys }: Config): void {
@@ -182,9 +187,9 @@ function printLandRules({ base, via, review, allow, push_deploys }: Config): voi
 }
 
 function runAfterCommit(root: string, config: Config): void {
-  const { after_commit, base, remote } = config
+  const { after_commit, remote } = config
   const branch = git(root, ['branch', '--show-current'])
-  if (after_commit === 'none' || !branch || branch === base) return
+  if (after_commit === 'none' || !isWorkBranch(branch, config)) return
 
   try {
     if (after_commit === 'push') {
@@ -200,10 +205,10 @@ function runAfterCommit(root: string, config: Config): void {
   }
 }
 
-function land(root: string, { work, via, base, remote, commits, update, merge_commit }: Config): string {
+function land(root: string, { work, via, base, defaultBranch, remote, commits, update, merge_commit }: Config): string {
   const branch = git(root, ['branch', '--show-current'])
   if (!base) throw new Refusal(`cannot tell the default branch, try git remote set-head ${remote} --auto`)
-  if (work === 'trunk' || !branch || branch === base) throw new Refusal(`nothing to land: ${branch || 'a detached HEAD'} is not a work branch`)
+  if (work === 'trunk' || !isWorkBranch(branch, { base, defaultBranch })) throw new Refusal(`nothing to land: ${branch || 'a detached HEAD'} is not a work branch`)
 
   const target = via === 'pr' ? `${remote}/${base}` : base
   const targetSha = git(root, ['rev-parse', '--verify', `${target}^{commit}`])
