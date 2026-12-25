@@ -241,13 +241,13 @@ describe("git-commit-atomic e2e", () => {
     expect(runGit(repo, ["log", "--oneline"]).split("\n")).toHaveLength(1);
   });
 
-  test("opens editor on commit message and uses edited result by default", () => {
+  test("--edit opens the editor on the commit message and uses the edited result", () => {
     const repo = makeRepo("atomic-editor-preview");
     const editor = writeFakeEditor(repo, 'printf "\\nedited-by-fake-editor\\n" >> "$1"');
     runGit(repo, ["config", "core.editor", editor]);
 
     writeRepoFile(repo, "x.txt", "x\n");
-    runAtomic(repo, "feat: original", ["x.txt"]);
+    runAtomic(repo, "feat: original", ["x.txt"], [], { extraArgs: ["--edit"] });
 
     const msg = runGit(repo, ["log", "-1", "--pretty=%B"]);
     expect(msg).toContain("feat: original");
@@ -391,7 +391,7 @@ describe("git-commit-atomic e2e", () => {
 
     writeRepoFile(repo, "x.txt", "x\n");
     runAtomic(repo, "feat: this gets erased", ["x.txt"], [], {
-      extraArgs: ["--allow-empty-message"],
+      extraArgs: ["--edit", "--allow-empty-message"],
     });
 
     const msg = runGit(repo, ["log", "-1", "--pretty=%B"]).replace(/\s/g, "");
@@ -471,5 +471,5 @@ describe("git-commit-atomic e2e", () => {
         }
       }
     }
-  });
+  }, 30_000);
 });

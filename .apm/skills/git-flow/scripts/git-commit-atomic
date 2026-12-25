@@ -1,21 +1,19 @@
 #!/usr/bin/env bash
-# git-commit-atomic: stage files and apply patches into one commit, with three
-# execution modes:
+# git-commit-atomic: stage files and apply patches into one commit. Without a
+# mode flag a linked worktree gets --no-edit and the main clone gets --auto:
 #
-#   default (no flag)     delegate to `git commit -e` so the user's real
+#   --edit                delegate to `git commit -e` so the user's real
 #                         editor opens for message review (same approach as
 #                         the legacy git-commit-edit wrapper). git native
 #                         flow runs pre-commit / commit-msg / post-commit
-#                         hooks; commit signed via commit.gpgsign. Race-safety:
+#                         hooks. Race-safety:
 #                         .git/index.lock (git native); no CAS against HEAD
-#                         movement. Interactive — reached via `/git-commit
-#                         manual`.
+#                         movement. Interactive — reached via `/git-flow
+#                         commit manual`.
 #
-#   --no-edit             like default but `git commit -m` (no editor): the
+#   --no-edit             like --edit but `git commit -m` (no editor): the
 #                         message is used verbatim and the flow is
-#                         non-interactive. Hooks still run. Signed only with -S
-#                         (commit.gpgsign is forced off without it), which
-#                         agents always pass. Race-safety:
+#                         non-interactive. Hooks still run. Race-safety:
 #                         .git/index.lock. For a solo worktree that wants hooks
 #                         without an editor prompt.
 #
@@ -24,10 +22,11 @@
 #                         via atomic compare-and-swap (commit-tree +
 #                         update-ref HEAD <new> <expected>). On lost CAS
 #                         retry with the new HEAD snapshot. Hooks are NOT
-#                         run (plumbing flow). Signed only with -S, which
-#                         agents always pass.
+#                         run (plumbing flow).
 #
-#   --auto and --no-edit are mutually exclusive.
+#   The mode flags are mutually exclusive. Signing follows the user's own
+#   commit.gpgsign for the repository, ignoring the agent's GIT_CONFIG_GLOBAL.
+#   git-flow.ts checks the repository rules first and runs git.after_commit.
 #
 # Usage:
 #   git-commit-atomic [flags] <message> [<file>...] [-- <patch>...]
@@ -35,7 +34,7 @@
 # Files (positional before `--`) are staged whole from the worktree.
 # Patches (positional after `--`) are applied via `git apply --cached`.
 #
-# Editor resolution (default mode): git config core.editor → $VISUAL →
+# Editor resolution (--edit): git config core.editor → $VISUAL →
 # $EDITOR. The script overrides GIT_EDITOR for the `git commit -e` invocation
 # so the Claude Code GIT_EDITOR=true sandbox is bypassed.
 #
@@ -45,11 +44,13 @@
 #                                   commit-atomic ...` to avoid the
 #                                   subcommand-token-merge regenerate failure
 #                                   mode (kitten/feat-base-ui-combobox class).
+#   --edit                          open the user's editor for the message
 #   --auto                          take the CAS path; skip editor preview
 #   --no-edit                       hooks-but-no-editor path (`git commit -m`);
-#                                   non-interactive, unsigned by default
+#                                   non-interactive
 #   -s, --signoff                   append Signed-off-by trailer
-#   -S, --gpg-sign[=<keyid>]        GPG-sign the commit
+#   -S, --gpg-sign[=<keyid>]        sign even if commit.gpgsign is unset; an
+#                                   error where the user turned signing off
 #   -n, --no-verify                 in --auto: no-op (no hooks anyway)
 #                                   in editor mode: forwarded to git commit
 #   --author "Name <email>"         override commit author (GIT_AUTHOR_*)
@@ -68,8 +69,9 @@ USAGE
     exit 2
 }
 
-AUTO=0
-NO_EDIT=0
+FLOW="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/git-flow.ts"
+unset GIT_CONFIG_GLOBAL
+MODES=()
 SIGNOFF=0
 GPG_SIGN=()
 ALLOW_EMPTY_MSG=0
@@ -83,8 +85,7 @@ while [ $# -gt 0 ]; do
         -C) REPO="${2:-}"; shift 2 ;;
         --repo) REPO="${2:-}"; shift 2 ;;
         --repo=*) REPO="${1#--repo=}"; shift ;;
-        --auto) AUTO=1; shift ;;
-        --no-edit) NO_EDIT=1; shift ;;
+        --auto|--no-edit|--edit) MODES+=("$1"); shift ;;
         -s|--signoff) SIGNOFF=1; shift ;;
         -S) GPG_SIGN=(-S); shift ;;
         -S*) GPG_SIGN=("$1"); shift ;;
@@ -101,8 +102,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-if [ "$AUTO" -eq 1 ] && [ "$NO_EDIT" -eq 1 ]; then
-    echo "git-commit-atomic: --auto and --no-edit are mutually exclusive" >&2
+if [ ${#MODES[@]} -gt 1 ]; then
+    echo "git-commit-atomic: --auto, --no-edit and --edit are mutually exclusive" >&2
     exit 2
 fi
 
@@ -111,12 +112,32 @@ if [ -n "$REPO" ]; then
 fi
 
 if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
-    echo "git-commit-atomic: a merge is in progress; finish it with git add <resolved files> and git commit -S --no-edit" >&2
+    echo "git-commit-atomic: a merge is in progress; finish it with git add <resolved files> and env -u GIT_CONFIG_GLOBAL git commit --no-edit" >&2
     exit 1
 fi
 
 [ $# -lt 1 ] && usage
 MSG="$1"; shift
+
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+bun "$FLOW" -C "$ROOT" rules commit >/dev/null || exit 2
+
+MODE="${MODES[0]:---auto}"
+if [ ${#MODES[@]} -eq 0 ] && [ "$(git rev-parse --absolute-git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
+    MODE=--no-edit
+fi
+
+SIGNING=$(git config --type=bool --get commit.gpgsign)
+if [ "$SIGNING" = false ] && [ ${#GPG_SIGN[@]} -gt 0 ]; then
+    echo "git-commit-atomic: the user's Git config turns signing off for this repository; drop -S" >&2
+    exit 2
+fi
+[ "$SIGNING" = true ] && [ ${#GPG_SIGN[@]} -eq 0 ] && GPG_SIGN=(-S)
+
+finish() {
+    bun "$FLOW" -C "$ROOT" after-commit || true
+    exit 0
+}
 
 # Repo-declared message format (git config commit.msgFormat). Deterministic
 # guard: agents pick the format from convention docs, this rejects mistakes.
@@ -170,7 +191,7 @@ fi
 ERR=$(mktemp "${TMPDIR:-/tmp}/gca.XXXXXX")
 trap 'rm -f "$ERR"' EXIT
 
-if [ "$AUTO" -eq 0 ]; then
+if [ "$MODE" != --auto ]; then
     # Non-plumbing path: a real `git commit`, so pre-commit / commit-msg /
     # post-commit hooks fire. Shared-index staging is identical for both
     # sub-modes below; only the final `git commit` differs.
@@ -199,15 +220,9 @@ if [ "$AUTO" -eq 0 ]; then
     [ "$ALLOW_EMPTY_MSG" -eq 1 ] && extras+=(--allow-empty-message)
     [ "$NO_VERIFY" -eq 1 ] && extras+=(--no-verify)
 
-    if [ "$NO_EDIT" -eq 1 ]; then
-        # No editor: message used verbatim, non-interactive. Force signing
-        # off (unless an explicit -S was passed) so no Touch ID / 1Password
-        # prompt can block the flow; agents always pass -S, same stance as
-        # --auto.
-        gpgoff=()
-        [ ${#GPG_SIGN[@]} -eq 0 ] && gpgoff=(-c commit.gpgsign=false)
-        git ${gpgoff[@]+"${gpgoff[@]}"} commit -m "$MSG" ${extras[@]+"${extras[@]}"}
-        exit $?
+    if [ "$MODE" = --no-edit ]; then
+        git commit -m "$MSG" ${extras[@]+"${extras[@]}"} || exit $?
+        finish
     fi
 
     # Editor mode: delegate to `git commit -e`. Mirrors the proven
@@ -221,8 +236,8 @@ if [ "$AUTO" -eq 0 ]; then
         exit 1
     fi
 
-    GIT_EDITOR="$EDITOR_CMD" git commit -e -m "$MSG" ${extras[@]+"${extras[@]}"}
-    exit $?
+    GIT_EDITOR="$EDITOR_CMD" git commit -e -m "$MSG" ${extras[@]+"${extras[@]}"} || exit $?
+    finish
 fi
 
 # --auto: CAS path. No editor, no hooks, full HEAD-move race-safety.
@@ -270,7 +285,7 @@ while [ $i -lt 50 ]; do
         # Sync shared .git/index to the new HEAD so post-commit `git status`
         # reflects reality. CAS bypass doesn't touch shared index by itself.
         (unset GIT_INDEX_FILE; git read-tree HEAD 2>/dev/null) || true
-        exit 0
+        finish
     fi
     rm -f "$TMP"
     i=$((i+1))

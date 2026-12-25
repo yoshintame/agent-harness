@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# gather-context.v6.sh — read-only context for the v6 git-commit skill.
+# git-commit-context — read-only context for a commit through git-flow.
 # Output: BRANCH, WORKING TREE, WORKTREE DIFF (--stat), BRANCH DIVERGENCE,
-# RECENT COMMITS, REPO COMMIT CONVENTIONS. No mutations to any index.
+# RECENT COMMITS, COMMIT RULES. No mutations to any index.
 #
-# Usage: gather-context.v6.sh [-C <repo>] [--full-diff] [REPO]
+# Usage: git-commit-context [-C <repo>] [--full-diff] [REPO]
 #   -C <repo>, --repo <repo>   Path to repo (preferred form)
 #   --full-diff                Include full unified diff (default: --stat only)
 #   REPO (positional)          Backwards-compat fallback for repo path
@@ -26,7 +26,7 @@ while [ $# -gt 0 ]; do
     --repo=*)      REPO="${1#--repo=}"; shift ;;
     --full-diff)   SHOW_FULL_DIFF=1; shift ;;
     --)            shift; PATHS=("$@"); break ;;
-    -*)            echo "gather-context: unsupported flag: $1" >&2; exit 2 ;;
+    -*)            echo "git-commit-context: unsupported flag: $1" >&2; exit 2 ;;
     *)             REPO="$1"; shift ;;
   esac
 done
@@ -51,13 +51,9 @@ section() { printf '\n=== %s ===\n' "$1"; }
 BRANCH=$(git_cmd branch --show-current 2>/dev/null || echo "(detached)")
 JIRA=$(printf '%s' "$BRANCH" | grep -oE '[A-Z][A-Z0-9]+-[0-9]+' | head -n1 || true)
 
-BASE=""
-for candidate in main master trunk develop; do
-  if git_cmd rev-parse --verify --quiet "refs/heads/$candidate" >/dev/null; then
-    BASE="$candidate"
-    break
-  fi
-done
+RULES=$(bun "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/git-flow.ts" -C "$REPO" rules commit) || exit 1
+BASE=$(printf '%s\n' "$RULES" | sed -n 's/^base: //p')
+git_cmd rev-parse --verify --quiet "refs/heads/$BASE" >/dev/null || BASE=""
 
 section "BRANCH"
 printf 'current: %s\n' "$BRANCH"
@@ -112,18 +108,11 @@ scoped git_cmd log --oneline -500 | awk '
   }
 }'
 
-section "REPO COMMIT CONVENTIONS"
-FOUND_CONVENTIONS=0
+section "COMMIT RULES"
+printf '%s\n' "$RULES"
+
 ROOT=$(git_cmd rev-parse --show-toplevel)
-for f in \
-  .commitlintrc .commitlintrc.json .commitlintrc.yaml .commitlintrc.yml \
-  .commitlintrc.js .commitlintrc.cjs commitlint.config.js commitlint.config.cjs \
-  commitlint.config.mjs commitlint.config.ts \
-  .gitmessage .github/commit-convention.md CONTRIBUTING.md CONTRIBUTING.rst
-do
-  if [ -f "$ROOT/$f" ]; then
-    printf 'found: %s\n' "$f"
-    FOUND_CONVENTIONS=1
-  fi
+for f in .gitmessage .github/commit-convention.md CONTRIBUTING.md CONTRIBUTING.rst; do
+  [ -f "$ROOT/$f" ] && printf 'see also: %s\n' "$f"
 done
-[ "$FOUND_CONVENTIONS" = "0" ] && echo "(none detected — infer from recent commits)"
+exit 0
