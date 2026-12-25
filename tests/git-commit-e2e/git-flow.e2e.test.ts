@@ -357,6 +357,37 @@ describe('landing locally', () => {
     expect(git(worktree, 'log', '-1', '--format=%s')).toBe('feat: shared.txt')
   })
 
+  test('an ignored file in the main clone survives a landing that would replace it', () => {
+    commitFile(clone, '.gitignore', 'local.env\n')
+    setConfig(NOTES)
+    addWorktree()
+    write(join(worktree, 'local.env'), 'from the branch\n')
+    git(worktree, 'add', '-f', 'local.env')
+    git(worktree, 'commit', '-qm', 'feat: track local.env')
+    write(join(clone, 'local.env'), 'precious\n')
+    const before = snapshot()
+    const result = flow(worktree, 'land')
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('was left as it was')
+    expect(result.err).toContain('local.env')
+    expect(snapshot()).toEqual(before)
+    expect(readFileSync(join(clone, 'local.env'), 'utf8')).toBe('precious\n')
+  })
+
+  test('an ignored file in the work tree survives when the branch follows the base', () => {
+    commitFile(clone, '.gitignore', 'local.env\n')
+    setConfig(NOTES)
+    addWorktree()
+    write(join(clone, 'local.env'), 'from the base\n')
+    git(clone, 'add', '-f', 'local.env')
+    git(clone, 'commit', '-qm', 'feat: track local.env')
+    write(join(worktree, 'local.env'), 'precious\n')
+    const result = atomic(worktree, 'a.txt', 'a\n')
+    expect(result.out).toContain('landed feature into main')
+    expect(result.out).toContain('but feature did not follow')
+    expect(readFileSync(join(worktree, 'local.env'), 'utf8')).toBe('precious\n')
+  })
+
   test('land needs the merge right or the word of the user', () => {
     addWorktree()
     expect(atomic(worktree, 'a.txt', 'a\n').code).toBe(0)
