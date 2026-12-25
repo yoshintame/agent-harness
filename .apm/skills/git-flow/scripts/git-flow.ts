@@ -35,7 +35,7 @@ const DEFAULTS = {
   push_deploys: false,
 }
 
-type Section = Partial<typeof DEFAULTS> & Partial<Record<'base' | 'branch_format' | 'commit_format' | 'commit_notes', string>>
+type Rules = ReturnType<typeof parseRules>
 type Config = ReturnType<typeof loadConfig>
 
 class Refusal extends Error {}
@@ -47,49 +47,42 @@ function main(): void {
     allowPositionals: true,
     options: { repo: { type: 'string', short: 'C', default: '.' }, 'user-asked': { type: 'boolean', default: false } },
   })
-  const command = positionals.join(' ')
+  const [command, argument] = positionals
   const root = git(values.repo, ['rev-parse', '--show-toplevel'])
-  const config = loadConfig(root)
+  if (command === 'check') return checkFile(argument ?? join(root, CONFIG_PATH), getRemote(root))
 
-  if (command === 'rules start') return printStartRules(config)
-  if (command === 'rules commit') return printCommitRules(root, config)
-  if (command === 'rules land') return printLandRules(config)
+  const config = loadConfig(root)
+  if (command === 'rules' && argument) return printRules(root, config, argument)
   if (command === 'after-commit') return runAfterCommit(root, config)
-  if (command !== 'land') throw new Refusal('usage: git-flow.ts [-C <repo>] rules start|commit|land | land [--user-asked]')
+  if (command !== 'land') throw new Refusal('usage: git-flow.ts [-C <repo>] rules start|commit|land | land [--user-asked] | check [<path>]')
 
   if (!config.allow.includes('merge') && !values['user-asked']) {
-    throw new Refusal(`"merge" is missing from git.allow on ${config.base}; show the branch and stop, or pass --user-asked if the user asked to land it`)
+    throw new Refusal('"merge" is missing from git.allow; show the branch and stop, or pass --user-asked if the user asked to land it')
   }
   console.log(land(root, config))
 }
 
 function loadConfig(root: string) {
-  const remotes = git(root, ['remote']).split('\n').filter(Boolean)
-  const remote = remotes.includes('origin') ? 'origin' : remotes[0]
-  const defaults = { ...DEFAULTS, via: remote ? 'pr' : 'local' }
-  const parse = (text: string, source: string) => parseSection(text, source, defaults, Boolean(remote))
-
-  const file = join(root, CONFIG_PATH)
-  const own = existsSync(file) ? parse(readFileSync(file, 'utf8'), CONFIG_PATH) : undefined
-  const readFrom = (branch?: string) => {
-    const tracking = `${remote}/${branch}`
-    const ref = own?.via !== 'local' && exists(root, `refs/remotes/${tracking}`) ? tracking : branch
-    const shown = tryGit(root, ['show', `${ref}:${CONFIG_PATH}`])
-    return shown.ok ? parse(shown.out, `${ref}:${CONFIG_PATH}`) : undefined
-  }
-
+  const remote = getRemote(root)
   const defaultBranch = getDefaultBranch(root, remote)
-  const onDefault = readFrom(defaultBranch)
-  const personal = own || onDefault ? undefined : readPersonal(root, parse)
-  const section = own ?? onDefault ?? personal ?? {}
-  const base = section.base ?? defaultBranch
-  const confirmedBase = onDefault?.base ?? defaultBranch
-  const trusted = personal ?? (base === confirmedBase ? readFrom(base) : undefined)
-
-  return { ...defaults, ...section, base, remote, allow: trusted?.allow ?? [], after_commit: trusted?.after_commit ?? 'none' }
+  const onServer = readFrom(root, `${remote}/${defaultBranch}`, remote)
+  const onLocal = onServer && onServer.via !== 'local' ? undefined : readFrom(root, `${defaultBranch}`, remote)
+  const rules = onLocal ?? onServer ?? readPersonal(root, remote) ?? parseRules('', '', remote)
+  return { ...rules, base: rules.base ?? defaultBranch, defaultBranch, remote }
 }
 
-function parseSection(text: string, source: string, defaults: typeof DEFAULTS, hasRemote: boolean): Section {
+function readFrom(root: string, ref: string, remote?: string): Rules | undefined {
+  const { ok, out } = tryGit(root, ['show', `${ref}:${CONFIG_PATH}`])
+  return ok ? parseRules(out, `${ref}:${CONFIG_PATH}`, remote) : undefined
+}
+
+function checkFile(path: string, remote?: string): void {
+  if (!existsSync(path)) throw new Refusal(`${path} does not exist`)
+  parseRules(readFileSync(path, 'utf8'), path, remote)
+  console.log('ok')
+}
+
+function parseRules(text: string, source: string, remote?: string) {
   const section = (parseToml(text, source).git ?? {}) as Record<string, unknown>
   const refuse = (message: string) => {
     throw new Refusal(`${source}: git.${message}`)
@@ -102,15 +95,17 @@ function parseSection(text: string, source: string, defaults: typeof DEFAULTS, h
     if (key !== 'allow' && !CHOICES[key] && !TEXTS.includes(key)) refuse(`${key} is not a known field`)
   }
 
-  const { work, via, commits, update, merge_commit, after_commit, review } = { ...defaults, ...section } as typeof DEFAULTS
+  const texts = section as Partial<Record<'base' | 'branch_format' | 'commit_format' | 'commit_notes', string>>
+  const rules = { ...DEFAULTS, via: remote ? 'pr' : 'local', ...texts, text }
+  const { work, via, commits, update, merge_commit, after_commit, review } = rules
   const extra = MERGE_FIELDS.find((key) => key in section)
   if (work === 'trunk' && extra) refuse(`${extra} has no meaning with work = "trunk"`)
-  if (via === 'pr' && !hasRemote) refuse('via = "pr" needs a remote')
+  if (via === 'pr' && !remote) refuse('via = "pr" needs a remote')
   if (via === 'pr' && update === 'none') refuse('update = "none" does not work with via = "pr"')
   if (!merge_commit && commits !== 'squash' && update !== 'rebase') refuse(`merge_commit = false with commits = "${commits}" needs update = "rebase"`)
   if (merge_commit && commits === 'squash' && via === 'pr') refuse('merge_commit must be false for commits = "squash" with via = "pr"')
   if (after_commit === 'land' && (via === 'pr' || review)) refuse('after_commit = "land" needs via = "local" and review = false')
-  return section
+  return rules
 }
 
 function parseToml(text: string, source: string): Record<string, unknown> {
@@ -121,7 +116,7 @@ function parseToml(text: string, source: string): Record<string, unknown> {
   }
 }
 
-function readPersonal(root: string, parse: (text: string, source: string) => Section): Section | undefined {
+function readPersonal(root: string, remoteName?: string): Rules | undefined {
   if (!existsSync(PERSONAL_DIR)) return undefined
   const urls = tryGit(root, ['config', '--get-regexp', '^remote\\..*\\.url$']).out.split('\n').map((line) => toRepoPath(line.split(' ')[1] ?? ''))
 
@@ -131,12 +126,17 @@ function readPersonal(root: string, parse: (text: string, source: string) => Sec
     const { remote } = parseToml(text, source)
     if (typeof remote !== 'string') throw new Refusal(`${source}: remote must be a pattern such as github.com/owner/*`)
     const pattern = new Bun.Glob(toRepoPath(remote))
-    if (urls.some((url) => pattern.match(url))) return parse(text, source)
+    if (urls.some((url) => pattern.match(url))) return parseRules(text, source, remoteName)
   }
 }
 
 function toRepoPath(url: string): string {
   return url.replace(/^\w+:\/\//, '').replace(/^[^@/]+@/, '').replace(':', '/').replace(/\.git$/, '')
+}
+
+function getRemote(root: string): string | undefined {
+  const remotes = git(root, ['remote']).split('\n').filter(Boolean)
+  return remotes.includes('origin') ? 'origin' : remotes[0]
 }
 
 function getDefaultBranch(root: string, remote?: string): string | undefined {
@@ -145,13 +145,24 @@ function getDefaultBranch(root: string, remote?: string): string | undefined {
   return ['main', 'master', 'trunk', 'develop'].find((name) => exists(root, `refs/heads/${name}`))
 }
 
+function printRules(root: string, config: Config, action: string): void {
+  const print = { start: printStartRules, commit: printCommitRules, land: printLandRules }[action]
+  if (!print) throw new Refusal(`no rules for "${action}", use start, commit or land`)
+  print(config, root)
+
+  const file = join(root, CONFIG_PATH)
+  if (existsSync(file) && readFileSync(file, 'utf8').trimEnd() !== config.text) {
+    console.log(`note: ${CONFIG_PATH} in this working tree is not in effect, a change applies once it lands on ${config.defaultBranch}`)
+  }
+}
+
 function printStartRules({ work, via, remote, base, branch_format }: Config): void {
   console.log(`work: ${work === 'trunk' ? `commit directly to ${base}` : 'in its own branch and worktree'}`)
   console.log(`start from: ${via === 'pr' ? `${remote}/${base}, fetch it first` : (base ?? 'unknown')}`)
   console.log(`branch name: ${branch_format ?? 'no fixed format'}`)
 }
 
-function printCommitRules(root: string, config: Config): void {
+function printCommitRules(config: Config, root: string): void {
   const commitlint = readdirSync(root).find((name) => /^(\.commitlintrc(\..+)?|commitlint\.config\..+)$/.test(name))
   const onBase = git(root, ['branch', '--show-current']) === config.base
   const next = { push: `the script pushes this branch to ${config.remote}`, land: `the script merges this branch into ${config.base}` }[config.after_commit]
@@ -170,7 +181,7 @@ function printLandRules({ base, via, review, allow, push_deploys }: Config): voi
 }
 
 function runAfterCommit(root: string, config: Config): void {
-  const { after_commit, base, remote, via, review } = config
+  const { after_commit, base, remote } = config
   const branch = git(root, ['branch', '--show-current'])
   if (after_commit === 'none' || !branch || branch === base) return
 
@@ -181,7 +192,6 @@ function runAfterCommit(root: string, config: Config): void {
       console.log(`pushed ${branch} to ${remote}`)
       return
     }
-    if (via !== 'local' || review) throw new Refusal(`git.after_commit = "land" on ${base} needs via = "local" and review = false in this branch too`)
     console.log(land(root, config))
   } catch (error) {
     if (!(error instanceof Refusal)) throw error
@@ -191,13 +201,14 @@ function runAfterCommit(root: string, config: Config): void {
 
 function land(root: string, { work, via, base, remote, commits, update, merge_commit }: Config): string {
   const branch = git(root, ['branch', '--show-current'])
-  if (!base) throw new Refusal(`cannot tell the base branch, set git.base in ${CONFIG_PATH}`)
+  if (!base) throw new Refusal(`cannot tell the default branch, try git remote set-head ${remote} --auto`)
   if (work === 'trunk' || !branch || branch === base) throw new Refusal(`nothing to land: ${branch || 'a detached HEAD'} is not a work branch`)
 
   const target = via === 'pr' ? `${remote}/${base}` : base
   const targetSha = git(root, ['rev-parse', '--verify', `${target}^{commit}`])
   const head = git(root, ['rev-parse', 'HEAD'])
   if (isAncestor(root, head, targetSha)) return `nothing to land: ${target} already contains ${branch}`
+  readFrom(root, head, remote)
 
   const merged = tryGit(root, ['merge-tree', '--write-tree', '--name-only', '--no-messages', targetSha, head])
   const [tree = '', ...conflicts] = merged.out.split('\n')

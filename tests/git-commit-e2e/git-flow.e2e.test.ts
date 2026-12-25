@@ -116,11 +116,11 @@ describe('repository rules', () => {
     ['review = "no"', 'git.review must be one of: true, false'],
     ['allow = ["deploy"]', 'git.allow must be a list of: push, pr, merge'],
   ])('refuses %s in one line and makes no commit', (text, message) => {
-    write(join(clone, '.agents/project.toml'), `[git]\n${text}\n`)
+    setConfig(`[git]\n${text}\n`)
     const before = head(clone)
     const result = atomic(clone, 'new.txt', 'new\n')
     expect(result.code).toBe(2)
-    expect(result.err).toBe(`git-flow: .agents/project.toml: ${message}`)
+    expect(result.err).toBe(`git-flow: main:.agents/project.toml: ${message}`)
     expect(head(clone)).toBe(before)
   })
 
@@ -128,9 +128,9 @@ describe('repository rules', () => {
     ['update = "none"', 'git.update = "none" does not work with via = "pr"'],
     ['commits = "squash"', 'git.merge_commit must be false for commits = "squash" with via = "pr"'],
   ])('refuses %s for a pull request', (text, message) => {
+    setConfig(`[git]\n${text}\n`)
     addRemote()
-    write(join(clone, '.agents/project.toml'), `[git]\n${text}\n`)
-    expect(flow(clone, 'rules', 'land').err).toBe(`git-flow: .agents/project.toml: ${message}`)
+    expect(flow(clone, 'rules', 'land').err).toBe(`git-flow: origin/main:.agents/project.toml: ${message}`)
   })
 
   test('the personal file is matched by remote and gives way to the repository file', () => {
@@ -140,28 +140,58 @@ describe('repository rules', () => {
     expect(flow(clone, 'rules', 'land').out).toBe(
       'base: dev\nvia: pull request\nindependent review of the exact SHA: required\nallowed without asking: push',
     )
-    write(join(clone, '.agents/project.toml'), '[git]\n')
+    setConfig('[git]\n')
     expect(flow(clone, 'rules', 'land').out).toContain('base: main')
     expect(flow(clone, 'rules', 'land').out).toContain('allowed without asking: nothing')
   })
 
-  test('rights come from the base branch, not from the branch being worked on', () => {
+  test('a work branch cannot change its own rules, committed or not', () => {
     setConfig('[git]\nallow = ["push"]\n')
+    addRemote()
     addWorktree()
-    write(join(worktree, '.agents/project.toml'), '[git]\nallow = ["push", "pr", "merge"]\n')
-    expect(flow(worktree, 'rules', 'land').out).toContain('allowed without asking: push')
-    expect(flow(worktree, 'land').err).toContain('"merge" is missing from git.allow on main')
+    const rules = flow(worktree, 'rules', 'land').out
+    expect(rules).toBe('base: main\nvia: pull request\nindependent review of the exact SHA: required\nallowed without asking: push')
 
-    commitFile(worktree, '.agents/project.toml', '[git]\nbase = "feature"\nallow = ["merge"]\n')
-    expect(flow(worktree, 'rules', 'land').out).toContain('allowed without asking: nothing')
+    const note = 'note: .agents/project.toml in this working tree is not in effect, a change applies once it lands on main'
+    const wanted = '[git]\nbase = "feature"\nvia = "local"\nreview = false\nallow = ["merge"]\n'
+    write(join(worktree, '.agents/project.toml'), wanted)
+    expect(flow(worktree, 'rules', 'land').out).toBe(`${rules}\n${note}`)
+    commitFile(worktree, '.agents/project.toml', wanted)
+    expect(flow(worktree, 'rules', 'land').out).toBe(`${rules}\n${note}`)
+    commitFile(worktree, '.agents/project.toml', '[git]\nreview = false\nallow = ["merge"]\n')
+    expect(flow(worktree, 'rules', 'land').out).toBe(`${rules}\n${note}`)
+    expect(flow(worktree, 'rules', 'start').out).toEndWith(note)
+    expect(flow(worktree, 'rules', 'commit').out).toEndWith(note)
+    expect(flow(worktree, 'land').err).toContain('"merge" is missing from git.allow')
   })
 
-  test('rights in a published repository come from the server copy of the base branch', () => {
+  test('the server copy wins unless it says via = "local"', () => {
+    setConfig('[git]\nallow = ["push"]\n')
     addRemote()
     setConfig('[git]\nallow = ["merge"]\n')
-    expect(flow(clone, 'rules', 'land').out).toContain('allowed without asking: nothing')
+    expect(flow(clone, 'rules', 'land').out).toContain('allowed without asking: push\n')
+    setConfig('[git]\nvia = "local"\nallow = ["push"]\n')
     git(clone, 'push', '-q', 'origin', 'main')
-    expect(flow(clone, 'rules', 'land').out).toContain('allowed without asking: merge')
+    setConfig('[git]\nvia = "local"\nallow = ["merge"]\n')
+    expect(flow(clone, 'rules', 'land').out).toEndWith('allowed without asking: merge')
+  })
+
+  test('base names another branch while the file stays on the default branch', () => {
+    git(clone, 'branch', 'dev')
+    setConfig('[git]\nbase = "dev"\nbranch_format = "feature/<topic>"\n')
+    expect(flow(clone, 'rules', 'start').out).toBe('work: in its own branch and worktree\nstart from: dev\nbranch name: feature/<topic>')
+  })
+
+  test('check validates a file before it lands, and land refuses a broken one', () => {
+    addWorktree()
+    commitFile(worktree, '.agents/project.toml', '[git]\nvia = "local"\n')
+    expect(flow(worktree, 'check').out).toBe('ok')
+    commitFile(worktree, '.agents/project.toml', '[git]\nvai = "local"\n')
+    const file = join(worktree, '.agents/project.toml')
+    expect(flow(clone, 'check', file).err).toBe(`git-flow: ${file}: git.vai is not a known field`)
+    const before = head(clone)
+    expect(flow(worktree, 'land', '--user-asked').err).toContain('git.vai is not a known field')
+    expect(head(clone)).toBe(before)
   })
 
   test('the commit context shows format, notes and the next step, and prefers commitlint', () => {
@@ -312,7 +342,7 @@ describe('landing locally', () => {
     const before = head(clone)
     const refused = flow(worktree, 'land')
     expect(refused.code).toBe(1)
-    expect(refused.err).toContain('"merge" is missing from git.allow on main')
+    expect(refused.err).toContain('"merge" is missing from git.allow')
     expect(head(clone)).toBe(before)
     expect(flow(worktree, 'land', '--user-asked').code).toBe(0)
     expect(head(clone)).toBe(head(worktree))
