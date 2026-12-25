@@ -437,6 +437,14 @@ test.each([
   expect(head(clone)).toBe(before)
 })
 
+test('land through a pull request refuses commits = "tidy" as not implemented', () => {
+  setConfig('[git]\nallow = ["merge"]\ncommits = "tidy"\n')
+  addRemote()
+  addWorktree()
+  atomic(worktree, 'a.txt', 'a\n')
+  expect(flow(worktree, 'land')).toEqual({ code: 1, out: '', err: 'git-flow: git.commits = "tidy" is not implemented yet' })
+})
+
 test('the commands at the old git-commit paths still work through a symlink', () => {
   const old = join(SKILLS, 'git-commit/scripts')
   symlinkSync(join(old, 'git-commit-atomic'), join(home, 'git-commit-atomic'))

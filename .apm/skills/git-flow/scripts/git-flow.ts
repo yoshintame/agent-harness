@@ -225,11 +225,11 @@ function land(root: string, { work, via, base, defaultBranch, remote, commits, u
     throw new Refusal(`conflict with ${target} in ${conflicts.join(', ')}; nothing was changed. In ${root} run "${USER_GIT} merge ${target}", resolve it, git add the files, run "${USER_GIT} commit --no-edit" and land again`)
   }
 
+  if (commits === 'tidy' || (commits === 'squash' && via === 'local')) throw new Refusal(`git.commits = "${commits}" is not implemented yet`)
   if (via === 'pr') {
     const flag = commits === 'squash' ? '--squash' : merge_commit ? '--merge' : '--rebase'
     return `gh pr merge ${Bun.$.escape(branch)} ${flag} --match-head-commit ${head}`
   }
-  if (commits !== 'keep') throw new Refusal(`git.commits = "${commits}" is not implemented yet for a local merge`)
 
   const clone = git(root, ['worktree', 'list', '--porcelain']).split('\n\n').find((entry) => entry.split('\n').includes(`branch refs/heads/${base}`))?.split('\n')[0]?.slice('worktree '.length)
   if (!clone) throw new Refusal(`${base} is not checked out in any worktree; check it out in the main clone and land again`)
