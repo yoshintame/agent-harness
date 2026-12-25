@@ -388,6 +388,45 @@ describe('landing locally', () => {
     expect(readFileSync(join(worktree, 'local.env'), 'utf8')).toBe('precious\n')
   })
 
+  describe('while another session moves the base', () => {
+    function moveBaseWhileSigning(times: number): void {
+      const program = join(home, 'sign')
+      write(join(home, 'moves'), 'x'.repeat(times))
+      write(
+        program,
+        `#!/bin/bash\nleft=$(cat ${home}/moves)\nif [ -n "$left" ]; then\n  printf %s "\${left#x}" > ${home}/moves\n  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\n  echo "$left" > ${clone}/other.txt\n  git -C ${clone} add other.txt\n  git -C ${clone} -c commit.gpgsign=false commit -qm "move $left" >&2\nfi\nexec ssh-keygen "$@"\n`,
+      )
+      chmodSync(program, 0o755)
+      git(clone, 'config', 'gpg.ssh.program', program)
+    }
+
+    beforeEach(() => {
+      addWorktree()
+      atomic(worktree, 'a.txt', 'a\n')
+    })
+
+    test('the landing starts again from the new base', () => {
+      moveBaseWhileSigning(1)
+      const work = head(worktree)
+      expect(flow(worktree, 'land', '--user-asked').out).toContain('landed feature into main')
+      expect(git(clone, 'log', '-1', '--format=%s', 'HEAD^1')).toBe('move x')
+      expect(parents(clone)[1]).toBe(work)
+      expect(git(clone, 'ls-files')).toBe('a.txt\nother.txt\nshared.txt')
+      expect(git(clone, 'status', '--porcelain')).toBe('')
+      expect(head(worktree)).toBe(head(clone))
+    })
+
+    test('the landing gives up after a few attempts and says why', () => {
+      moveBaseWhileSigning(20)
+      const work = head(worktree)
+      const result = flow(worktree, 'land', '--user-asked')
+      expect(result).toEqual({ code: 1, out: '', err: 'git-flow: main keeps moving, land again' })
+      expect(readFileSync(join(home, 'moves'), 'utf8')).toHaveLength(15)
+      expect(git(clone, 'status', '--porcelain')).toBe('')
+      expect(head(worktree)).toBe(work)
+    })
+  })
+
   test('land needs the merge right or the word of the user', () => {
     addWorktree()
     expect(atomic(worktree, 'a.txt', 'a\n').code).toBe(0)

@@ -147,7 +147,7 @@ function getDefaultBranch(root: string, remote?: string): string | undefined {
   return LONG_LIVED.find((name) => exists(root, `refs/heads/${name}`))
 }
 
-function isWorkBranch(branch: string, { base, defaultBranch }: Pick<Config, 'base' | 'defaultBranch'>): boolean {
+function isWorkBranch(branch: string, { base, defaultBranch }: Config): boolean {
   return Boolean(branch && base) && ![base, defaultBranch, ...LONG_LIVED, 'production', 'staging'].includes(branch)
 }
 
@@ -205,10 +205,11 @@ function runAfterCommit(root: string, config: Config): void {
   }
 }
 
-function land(root: string, { work, via, base, defaultBranch, remote, commits, update, merge_commit }: Config): string {
+function land(root: string, config: Config, attempts = 5): string {
+  const { work, via, base, remote, commits, update, merge_commit } = config
   const branch = git(root, ['branch', '--show-current'])
   if (!base) throw new Refusal(`cannot tell the default branch, try git remote set-head ${remote} --auto`)
-  if (work === 'trunk' || !isWorkBranch(branch, { base, defaultBranch })) throw new Refusal(`nothing to land: ${branch || 'a detached HEAD'} is not a work branch`)
+  if (work === 'trunk' || !isWorkBranch(branch, config)) throw new Refusal(`nothing to land: ${branch || 'a detached HEAD'} is not a work branch`)
 
   const target = via === 'pr' ? `${remote}/${base}` : base
   const targetSha = git(root, ['rev-parse', '--verify', `${target}^{commit}`])
@@ -238,7 +239,9 @@ function land(root: string, { work, via, base, defaultBranch, remote, commits, u
   const sign = tryGit(root, ['config', '--type=bool', 'commit.gpgsign']).out === 'true' ? ['-S'] : []
   const result = merge_commit ? git(root, ['commit-tree', ...sign, tree, '-p', targetSha, '-p', head, '-m', `Merge branch '${branch}'`]) : head
   const moved = tryGit(clone, ['merge', '--ff-only', '--no-overwrite-ignore', result])
-  if (!moved.ok) throw new Refusal(`${clone} was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ${moved.err}`)
+  const baseMoved = !moved.ok && git(root, ['rev-parse', '--verify', `${base}^{commit}`]) !== targetSha
+  if (baseMoved && attempts > 1) return land(root, config, attempts - 1)
+  if (!moved.ok) throw new Refusal(baseMoved ? `${base} keeps moving, land again` : `${clone} was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ${moved.err}`)
 
   const followed = tryGit(root, ['merge', '--ff-only', '--no-overwrite-ignore', result])
   return `landed ${branch} into ${base} as ${result}${followed.ok ? '' : `, but ${branch} did not follow: ${followed.err}`}`
