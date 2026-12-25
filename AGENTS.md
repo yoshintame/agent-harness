@@ -39,7 +39,7 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   `importApply`, which `darwinModules` use too. `shared/` imports the nix-link
   module from the flake input `nix-link`, declares the root `agent-harness`
   (`pinned` is the flake source, `live` is `agentHarness.checkout`) and links
-  `~/.apm`, shared tools and `git-commit` scripts when `claude` or `codex` is on;
+  `~/.apm`, shared tools and `git-flow` commit scripts when `claude` or `codex` is on;
   both of them import it. The links name that root and never set
   `nixLink.defaultRoot`. `claude/` (`agentHarness.claude.enable`: links into
   `~/.claude`, Claude tools in `~/.local/bin`, `~/.claude/shell-prefix`,

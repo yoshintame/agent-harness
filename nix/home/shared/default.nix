@@ -34,8 +34,8 @@ in
         "~/.local/bin/chrome-devtools" = harness "shared/tools/chrome-devtools";
         "~/.config/cd4a/config.json" = harness "shared/tools/chrome-cdp/cd4a.json";
         "~/.local/bin/fork-session" = harness ".apm/skills/fork-session/scripts/fork-session";
-        "~/.local/bin/git-commit-atomic" = harness ".apm/skills/git-commit/scripts/git-commit-atomic";
-        "~/.local/bin/git-commit-context" = harness ".apm/skills/git-commit/scripts/git-commit-context";
+        "~/.local/bin/git-commit-atomic" = harness ".apm/skills/git-flow/scripts/git-commit-atomic";
+        "~/.local/bin/git-commit-context" = harness ".apm/skills/git-flow/scripts/git-commit-context";
       };
     };
   };

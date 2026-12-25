@@ -1,0 +1,506 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+
+const SKILLS = resolve(import.meta.dir, '../../.apm/skills')
+const ATOMIC = join(SKILLS, 'git-flow/scripts/git-commit-atomic')
+const CONTEXT = join(SKILLS, 'git-flow/scripts/git-commit-context')
+const FLOW = join(SKILLS, 'git-flow/scripts/git-flow.ts')
+const NOTES = '[git]\nvia = "local"\nreview = false\nafter_commit = "land"\n'
+
+let sandbox: string
+let home: string
+let clone: string
+let worktree: string
+let remote: string
+let env: Record<string, string>
+
+beforeEach(() => {
+  sandbox = realpathSync(mkdtempSync(join(tmpdir(), 'git-flow-')))
+  home = join(sandbox, 'home')
+  clone = join(sandbox, 'clone')
+  worktree = join(sandbox, 'worktree')
+  remote = join(sandbox, 'remote.git')
+  mkdirSync(home)
+  env = {
+    PATH: String(process.env.PATH),
+    TMPDIR: tmpdir(),
+    HOME: home,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: join(home, 'agent.gitconfig'),
+  }
+  run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(home, 'key'))
+  write(join(home, 'agent.gitconfig'), '[include]\n\tpath = ~/.gitconfig\n[commit]\n\tgpgsign = false\n')
+  write(
+    join(home, '.gitconfig'),
+    `[user]\n\tname = Test\n\temail = test@example.com\n\tsigningkey = ${join(home, 'key.pub')}\n[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n[push]\n\tfollowTags = true\n[init]\n\tdefaultBranch = main\n[includeIf "gitdir:~/unsigned/"]\n\tpath = ~/unsigned.gitconfig\n`,
+  )
+  write(join(home, 'unsigned.gitconfig'), '[commit]\n\tgpgsign = false\n')
+  createClone(clone)
+})
+
+afterEach(() => {
+  rmSync(sandbox, { recursive: true, force: true })
+})
+
+function run(command: string, ...args: string[]) {
+  const { exitCode, stdout, stderr } = Bun.spawnSync([command, ...args], { cwd: sandbox, env })
+  return { code: exitCode, out: stdout.toString().trimEnd(), err: stderr.toString().trimEnd() }
+}
+
+function git(repo: string, ...args: string[]): string {
+  const { code, out, err } = run('git', '-C', repo, ...args)
+  if (code !== 0) throw new Error(err)
+  return out
+}
+
+function write(path: string, content: string): void {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, content)
+}
+
+function createClone(path: string): void {
+  git(sandbox, 'init', '-q', path)
+  commitFile(path, 'shared.txt', 'base\n')
+}
+
+function commitFile(repo: string, name: string, content: string): void {
+  write(join(repo, name), content)
+  git(repo, 'add', name)
+  git(repo, 'commit', '-qm', `chore: ${name}`)
+}
+
+function addWorktree(): void {
+  git(clone, 'worktree', 'add', '-q', '-b', 'feature', worktree)
+}
+
+function addRemote(): void {
+  git(sandbox, 'clone', '-q', '--bare', clone, remote)
+  git(clone, 'remote', 'add', 'origin', remote)
+  git(clone, 'fetch', '-q', 'origin')
+  git(clone, 'remote', 'set-head', 'origin', 'main')
+}
+
+function atomic(repo: string, name: string, content: string, ...flags: string[]) {
+  write(join(repo, name), content)
+  return run(ATOMIC, '-C', repo, ...flags, `feat: ${name}`, name)
+}
+
+function setConfig(text: string): void {
+  commitFile(clone, '.agents/project.toml', text)
+}
+
+const flow = (repo: string, ...args: string[]) => run('bun', FLOW, '-C', repo, ...args)
+const isSigned = (repo: string, ref = 'HEAD') => git(repo, 'cat-file', 'commit', ref).includes('gpgsig')
+const head = (repo: string) => git(repo, 'rev-parse', 'HEAD')
+const parents = (repo: string) => git(repo, 'log', '-1', '--format=%P').split(' ')
+
+describe('repository rules', () => {
+  test('a repository without a file gets the defaults', () => {
+    addWorktree()
+    expect(flow(worktree, 'rules', 'land').out).toBe(
+      'base: main\nvia: local merge\nindependent review of the exact SHA: required\nallowed without asking: nothing, show the branch and stop',
+    )
+    addRemote()
+    expect(flow(worktree, 'rules', 'land').out).toContain('via: pull request')
+    expect(flow(worktree, 'rules', 'start').out).toBe('work: in its own branch and worktree\nstart from: origin/main, fetch it first\nbranch name: no fixed format')
+  })
+
+  test.each([
+    ['after_commit = "land"', 'git.after_commit = "land" needs via = "local" and review = false'],
+    ['via = "pr"', 'git.via = "pr" needs a remote'],
+    ['merge_commit = false', 'git.merge_commit = false with commits = "keep" needs update = "rebase"'],
+    ['work = "trunk"\nupdate = "merge"', 'git.update has no meaning with work = "trunk"'],
+    ['vai = "local"', 'git.vai is not a known field'],
+    ['review = "no"', 'git.review must be one of: true, false'],
+    ['allow = ["deploy"]', 'git.allow must be a list of: push, pr, merge'],
+  ])('refuses %s in one line and makes no commit', (text, message) => {
+    setConfig(`[git]\n${text}\n`)
+    const before = head(clone)
+    const result = atomic(clone, 'new.txt', 'new\n')
+    expect(result.code).toBe(2)
+    expect(result.err).toBe(`git-flow: main:.agents/project.toml: ${message}`)
+    expect(head(clone)).toBe(before)
+  })
+
+  test.each([
+    ['update = "none"', 'git.update = "none" does not work with via = "pr"'],
+    ['commits = "squash"', 'git.merge_commit must be false for commits = "squash" with via = "pr"'],
+  ])('refuses %s for a pull request', (text, message) => {
+    setConfig(`[git]\n${text}\n`)
+    addRemote()
+    expect(flow(clone, 'rules', 'land').err).toBe(`git-flow: origin/main:.agents/project.toml: ${message}`)
+  })
+
+  test('the personal file is matched by remote and gives way to the repository file', () => {
+    git(clone, 'remote', 'add', 'origin', 'git@github.com:acme/app.git')
+    write(join(home, '.config/agent-harness/projects/a.toml'), 'remote = "github.com/other/*"\n[git]\nbase = "wrong"\n')
+    write(join(home, '.config/agent-harness/projects/b.toml'), 'remote = "https://github.com/acme/*"\n[git]\nbase = "dev"\nallow = ["push"]\n')
+    expect(flow(clone, 'rules', 'land').out).toBe(
+      'base: dev\nvia: pull request\nindependent review of the exact SHA: required\nallowed without asking: push',
+    )
+    setConfig('[git]\n')
+    expect(flow(clone, 'rules', 'land').out).toContain('base: main')
+    expect(flow(clone, 'rules', 'land').out).toContain('allowed without asking: nothing')
+  })
+
+  test('a work branch cannot change its own rules, committed or not', () => {
+    setConfig('[git]\nallow = ["push"]\n')
+    addRemote()
+    addWorktree()
+    const rules = flow(worktree, 'rules', 'land').out
+    expect(rules).toBe('base: main\nvia: pull request\nindependent review of the exact SHA: required\nallowed without asking: push')
+
+    const note = 'note: .agents/project.toml in this working tree is not in effect, a change applies once it lands on main'
+    const wanted = '[git]\nbase = "feature"\nvia = "local"\nreview = false\nallow = ["merge"]\n'
+    write(join(worktree, '.agents/project.toml'), wanted)
+    expect(flow(worktree, 'rules', 'land').out).toBe(`${rules}\n${note}`)
+    commitFile(worktree, '.agents/project.toml', wanted)
+    expect(flow(worktree, 'rules', 'land').out).toBe(`${rules}\n${note}`)
+    commitFile(worktree, '.agents/project.toml', '[git]\nreview = false\nallow = ["merge"]\n')
+    expect(flow(worktree, 'rules', 'land').out).toBe(`${rules}\n${note}`)
+    expect(flow(worktree, 'rules', 'start').out).toEndWith(note)
+    expect(flow(worktree, 'rules', 'commit').out).toEndWith(note)
+    expect(flow(worktree, 'land').err).toContain('"merge" is missing from git.allow')
+  })
+
+  test('the server copy wins unless it says via = "local"', () => {
+    setConfig('[git]\nallow = ["push"]\n')
+    addRemote()
+    setConfig('[git]\nallow = ["merge"]\n')
+    expect(flow(clone, 'rules', 'land').out).toContain('allowed without asking: push\n')
+    setConfig('[git]\nvia = "local"\nallow = ["push"]\n')
+    git(clone, 'push', '-q', 'origin', 'main')
+    setConfig('[git]\nvia = "local"\nallow = ["merge"]\n')
+    expect(flow(clone, 'rules', 'land').out).toEndWith('allowed without asking: merge')
+  })
+
+  test('base names another branch while the file stays on the default branch', () => {
+    git(clone, 'branch', 'dev')
+    setConfig('[git]\nbase = "dev"\nbranch_format = "feature/<topic>"\n')
+    expect(flow(clone, 'rules', 'start').out).toBe('work: in its own branch and worktree\nstart from: dev\nbranch name: feature/<topic>')
+  })
+
+  test('check validates a file before it lands, and land refuses a broken one', () => {
+    addWorktree()
+    commitFile(worktree, '.agents/project.toml', '[git]\nvia = "local"\n')
+    expect(flow(worktree, 'check').out).toBe('ok')
+    commitFile(worktree, '.agents/project.toml', '[git]\nvai = "local"\n')
+    const file = join(worktree, '.agents/project.toml')
+    expect(flow(clone, 'check', file).err).toBe(`git-flow: ${file}: git.vai is not a known field`)
+    const before = head(clone)
+    expect(flow(worktree, 'land', '--user-asked').err).toContain('git.vai is not a known field')
+    expect(head(clone)).toBe(before)
+  })
+
+  test('the commit context shows format, notes and the next step, and prefers commitlint', () => {
+    setConfig(`${NOTES}commit_format = "type: subject"\ncommit_notes = "one topic per commit"\n`)
+    addWorktree()
+    expect(run(CONTEXT, '-C', worktree).out).toEndWith(
+      '=== COMMIT RULES ===\nbase: main\nformat: type: subject\nnotes: one topic per commit\nafter the commit: the script merges this branch into main',
+    )
+    write(join(worktree, '.commitlintrc.json'), '{}')
+    expect(run(CONTEXT, '-C', worktree).out).toContain('\nformat: commitlint, see .commitlintrc.json\n')
+  })
+})
+
+describe('mode and signing', () => {
+  function installFailingHook(): void {
+    const hook = join(clone, '.git/hooks/pre-commit')
+    write(hook, '#!/bin/sh\necho hook ran >&2\nexit 1\n')
+    chmodSync(hook, 0o755)
+  }
+
+  test('a linked worktree commits with hooks and the main clone without them', () => {
+    addWorktree()
+    installFailingHook()
+    const inWorktree = atomic(worktree, 'a.txt', 'a\n')
+    expect(inWorktree.code).toBe(1)
+    expect(inWorktree.err).toContain('hook ran')
+    expect(atomic(clone, 'b.txt', 'b\n').code).toBe(0)
+    expect(atomic(worktree, 'a.txt', 'a\n', '--auto').code).toBe(0)
+    expect(atomic(clone, 'c.txt', 'c\n', '--no-edit').code).toBe(1)
+  })
+
+  test('signs in both modes although the agent config turns signing off', () => {
+    addWorktree()
+    expect(atomic(worktree, 'a.txt', 'a\n').code).toBe(0)
+    expect(atomic(clone, 'b.txt', 'b\n').code).toBe(0)
+    expect(isSigned(worktree)).toBe(true)
+    expect(isSigned(clone)).toBe(true)
+  })
+
+  test('includeIf turns signing off and makes -S an error', () => {
+    const unsigned = join(home, 'unsigned/app')
+    createClone(unsigned)
+    git(unsigned, 'worktree', 'add', '-q', '-b', 'feature', worktree)
+    expect(atomic(unsigned, 'a.txt', 'a\n').code).toBe(0)
+    expect(atomic(worktree, 'b.txt', 'b\n').code).toBe(0)
+    expect(isSigned(unsigned)).toBe(false)
+    expect(isSigned(worktree)).toBe(false)
+
+    const before = head(unsigned)
+    const refused = atomic(unsigned, 'c.txt', 'c\n', '-S')
+    expect(refused.code).toBe(2)
+    expect(refused.err).toContain('turns signing off')
+    expect(head(unsigned)).toBe(before)
+  })
+})
+
+describe('after_commit = "push"', () => {
+  beforeEach(() => {
+    setConfig('[git]\nafter_commit = "push"\n')
+    addRemote()
+    addWorktree()
+    git(clone, 'tag', '-a', '-m', 'tag', 'v1')
+  })
+
+  test('sends only the work branch, without tags', () => {
+    expect(atomic(worktree, 'a.txt', 'a\n').out).toContain('pushed feature to origin')
+    expect(git(remote, 'rev-parse', 'feature')).toBe(head(worktree))
+    expect(git(remote, 'tag')).toBe('')
+  })
+
+  test('never sends the base branch', () => {
+    const before = git(remote, 'rev-parse', 'main')
+    expect(atomic(clone, 'a.txt', 'a\n').code).toBe(0)
+    expect(git(remote, 'rev-parse', 'main')).toBe(before)
+    expect(run(CONTEXT, '-C', clone).out).toEndWith('after the commit: nothing, the commit stays local')
+  })
+
+  test.each(['main', 'staging', 'production'])('never sends the long-lived branch %s when the base is develop', (branch) => {
+    setConfig('[git]\nbase = "develop"\nafter_commit = "push"\n')
+    git(clone, 'push', '-q', 'origin', 'main', 'main:develop', 'main:staging', 'main:production')
+    git(clone, 'switch', '-qC', branch)
+    const before = git(remote, 'for-each-ref')
+    const result = atomic(clone, 'a.txt', 'a\n')
+    expect(result).toEqual({ code: 0, out: '', err: '' })
+    expect(git(remote, 'for-each-ref')).toBe(before)
+    expect(run(CONTEXT, '-C', clone).out).toEndWith('after the commit: nothing, the commit stays local')
+    expect(flow(clone, 'land', '--user-asked').err).toBe(`git-flow: nothing to land: ${branch} is not a work branch`)
+  })
+
+  test('sends nothing from a detached HEAD', () => {
+    git(worktree, 'switch', '-q', '--detach')
+    const before = git(remote, 'for-each-ref')
+    expect(atomic(worktree, 'a.txt', 'a\n').code).toBe(0)
+    expect(git(remote, 'for-each-ref')).toBe(before)
+    expect(run(CONTEXT, '-C', worktree).out).toEndWith('after the commit: nothing, the commit stays local')
+  })
+
+  test('keeps the commit and warns when the remote is unreachable', () => {
+    rmSync(remote, { recursive: true })
+    const result = atomic(worktree, 'a.txt', 'a\n')
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('WARNING: the commit is kept in feature, but push did not happen')
+    expect(git(worktree, 'log', '-1', '--format=%s')).toBe('feat: a.txt')
+  })
+})
+
+describe('landing locally', () => {
+  function snapshot(): string[] {
+    return [head(clone), git(clone, 'status', '--porcelain'), git(clone, 'diff', 'HEAD'), git(clone, 'diff', '--cached'), readFileSync(join(clone, 'shared.txt'), 'utf8')]
+  }
+
+  test('after_commit = "land" merges with a signed commit and moves the work branch to it', () => {
+    setConfig(NOTES)
+    addWorktree()
+    commitFile(clone, 'other.txt', 'other\n')
+    write(join(clone, 'shared.txt'), 'edited by a person\n')
+    const base = head(clone)
+    expect(atomic(worktree, 'a.txt', 'a\n').out).toContain('landed feature into main')
+    expect(head(worktree)).toBe(head(clone))
+    expect(parents(clone)).toEqual([base, git(clone, 'rev-parse', 'HEAD^2')])
+    expect(git(clone, 'log', '-1', '--format=%s', 'HEAD^2')).toBe('feat: a.txt')
+    expect(isSigned(clone)).toBe(true)
+    expect(existsSync(join(worktree, 'other.txt'))).toBe(true)
+    expect(git(clone, 'status', '--porcelain')).toBe(' M shared.txt')
+  })
+
+  test('a conflict leaves the main clone alone and is resolved in the branch', () => {
+    setConfig(NOTES)
+    addWorktree()
+    commitFile(clone, 'shared.txt', 'theirs\n')
+    const before = snapshot()
+    const result = atomic(worktree, 'shared.txt', 'ours\n')
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('conflict with main in shared.txt; nothing was changed')
+    expect(snapshot()).toEqual(before)
+    expect(git(worktree, 'log', '-1', '--format=%s')).toBe('feat: shared.txt')
+
+    expect(run('env', '-u', 'GIT_CONFIG_GLOBAL', 'git', '-C', worktree, 'merge', 'main').code).toBe(1)
+    write(join(worktree, 'shared.txt'), 'both\n')
+    git(worktree, 'add', 'shared.txt')
+    run('env', '-u', 'GIT_CONFIG_GLOBAL', 'git', '-C', worktree, 'commit', '--no-edit')
+    expect(isSigned(worktree)).toBe(true)
+    expect(flow(worktree, 'rules', 'land').out).toEndWith('allowed without asking: merge')
+    expect(flow(worktree, 'land').out).toContain('landed feature into main')
+    expect(readFileSync(join(clone, 'shared.txt'), 'utf8')).toBe('both\n')
+  })
+
+  test.each([
+    ['staged', () => {
+      write(join(clone, 'shared.txt'), 'edited by a person\n')
+      git(clone, 'add', 'shared.txt')
+    }],
+    ['modified', () => write(join(clone, 'shared.txt'), 'edited by a person\n')],
+  ])('a %s file in the way in the main clone stops the landing and stays untouched', (_, dirty) => {
+    setConfig(NOTES)
+    addWorktree()
+    dirty()
+    const before = snapshot()
+    const result = atomic(worktree, 'shared.txt', 'ours\n')
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ')
+    expect(snapshot()).toEqual(before)
+    expect(git(worktree, 'log', '-1', '--format=%s')).toBe('feat: shared.txt')
+  })
+
+  test('an unrelated staged file in the main clone stays staged through a landing', () => {
+    setConfig(NOTES)
+    addWorktree()
+    write(join(clone, 'staged.txt'), 'staged\n')
+    git(clone, 'add', 'staged.txt')
+    expect(atomic(worktree, 'a.txt', 'a\n').out).toContain('landed feature into main')
+    expect(git(clone, 'status', '--porcelain')).toBe('A  staged.txt')
+    expect(git(clone, 'show', ':staged.txt')).toBe('staged')
+    expect(git(clone, 'ls-tree', '--name-only', 'HEAD')).toBe('.agents\na.txt\nshared.txt')
+  })
+
+  test('an ignored file in the main clone survives a landing that would replace it', () => {
+    commitFile(clone, '.gitignore', 'local.env\n')
+    setConfig(NOTES)
+    addWorktree()
+    write(join(worktree, 'local.env'), 'from the branch\n')
+    git(worktree, 'add', '-f', 'local.env')
+    git(worktree, 'commit', '-qm', 'feat: track local.env')
+    write(join(clone, 'local.env'), 'precious\n')
+    const before = snapshot()
+    const result = flow(worktree, 'land')
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ')
+    expect(result.err).toContain('local.env')
+    expect(snapshot()).toEqual(before)
+    expect(readFileSync(join(clone, 'local.env'), 'utf8')).toBe('precious\n')
+  })
+
+  test('an ignored file in the work tree survives when the branch follows the base', () => {
+    commitFile(clone, '.gitignore', 'local.env\n')
+    setConfig(NOTES)
+    addWorktree()
+    write(join(clone, 'local.env'), 'from the base\n')
+    git(clone, 'add', '-f', 'local.env')
+    git(clone, 'commit', '-qm', 'feat: track local.env')
+    write(join(worktree, 'local.env'), 'precious\n')
+    const result = atomic(worktree, 'a.txt', 'a\n')
+    expect(result.out).toContain('landed feature into main')
+    expect(result.out).toContain('but feature did not follow')
+    expect(readFileSync(join(worktree, 'local.env'), 'utf8')).toBe('precious\n')
+  })
+
+  describe('while another session moves the base', () => {
+    function moveBaseWhileSigning(times: number): void {
+      const program = join(home, 'sign')
+      write(join(home, 'moves'), 'x'.repeat(times))
+      write(
+        program,
+        `#!/bin/bash\nleft=$(cat ${home}/moves)\nif [ -n "$left" ]; then\n  printf %s "\${left#x}" > ${home}/moves\n  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\n  echo "$left" > ${clone}/other.txt\n  git -C ${clone} add other.txt\n  git -C ${clone} -c commit.gpgsign=false commit -qm "move $left" >&2\nfi\nexec ssh-keygen "$@"\n`,
+      )
+      chmodSync(program, 0o755)
+      git(clone, 'config', 'gpg.ssh.program', program)
+    }
+
+    beforeEach(() => {
+      addWorktree()
+      atomic(worktree, 'a.txt', 'a\n')
+    })
+
+    test('the landing starts again from the new base', () => {
+      moveBaseWhileSigning(1)
+      const work = head(worktree)
+      expect(flow(worktree, 'land', '--user-asked').out).toContain('landed feature into main')
+      expect(git(clone, 'log', '-1', '--format=%s', 'HEAD^1')).toBe('move x')
+      expect(parents(clone)[1]).toBe(work)
+      expect(git(clone, 'ls-files')).toBe('a.txt\nother.txt\nshared.txt')
+      expect(git(clone, 'status', '--porcelain')).toBe('')
+      expect(head(worktree)).toBe(head(clone))
+    })
+
+    test('the landing gives up after a few attempts and says why', () => {
+      moveBaseWhileSigning(20)
+      const work = head(worktree)
+      const result = flow(worktree, 'land', '--user-asked')
+      expect(result).toEqual({ code: 1, out: '', err: 'git-flow: main keeps moving, land again' })
+      expect(readFileSync(join(home, 'moves'), 'utf8')).toHaveLength(15)
+      expect(git(clone, 'status', '--porcelain')).toBe('')
+      expect(head(worktree)).toBe(work)
+    })
+  })
+
+  test('land needs the merge right or the word of the user', () => {
+    addWorktree()
+    expect(atomic(worktree, 'a.txt', 'a\n').code).toBe(0)
+    const before = head(clone)
+    const refused = flow(worktree, 'land')
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain('"merge" is missing from git.allow')
+    expect(head(clone)).toBe(before)
+    expect(flow(worktree, 'land', '--user-asked').code).toBe(0)
+    expect(head(clone)).toBe(head(worktree))
+  })
+
+  test('merge_commit = false fast-forwards, and a moved base asks for the missing rebase', () => {
+    setConfig('[git]\nupdate = "rebase"\nmerge_commit = false\nallow = ["merge"]\n')
+    addWorktree()
+    atomic(worktree, 'a.txt', 'a\n')
+    const work = head(worktree)
+    expect(flow(worktree, 'land').code).toBe(0)
+    expect(head(clone)).toBe(work)
+
+    atomic(worktree, 'b.txt', 'b\n')
+    commitFile(clone, 'other.txt', 'other\n')
+    const before = head(clone)
+    expect(flow(worktree, 'land').err).toContain('git.update = "rebase" is not implemented yet')
+    expect(head(clone)).toBe(before)
+  })
+
+  test.each(['tidy', 'squash'])('commits = "%s" is refused as not implemented', (commits) => {
+    setConfig(`[git]\ncommits = "${commits}"\nallow = ["merge"]\n`)
+    addWorktree()
+    atomic(worktree, 'a.txt', 'a\n')
+    expect(flow(worktree, 'land').err).toContain(`git.commits = "${commits}" is not implemented yet`)
+  })
+})
+
+test.each([
+  ['', '--merge'],
+  ['commits = "squash"\nmerge_commit = false\n', '--squash'],
+  ['update = "rebase"\nmerge_commit = false\n', '--rebase'],
+])('land through a pull request prints the gh command for %j', (text, flag) => {
+  setConfig(`[git]\nallow = ["merge"]\n${text}`)
+  addRemote()
+  addWorktree()
+  atomic(worktree, 'a.txt', 'a\n')
+  const before = head(clone)
+  expect(flow(worktree, 'land').out).toBe(`gh pr merge feature ${flag} --match-head-commit ${head(worktree)}`)
+  expect(head(clone)).toBe(before)
+})
+
+test('land through a pull request refuses commits = "tidy" as not implemented', () => {
+  setConfig('[git]\nallow = ["merge"]\ncommits = "tidy"\n')
+  addRemote()
+  addWorktree()
+  atomic(worktree, 'a.txt', 'a\n')
+  expect(flow(worktree, 'land')).toEqual({ code: 1, out: '', err: 'git-flow: git.commits = "tidy" is not implemented yet' })
+})
+
+test('the commands at the old git-commit paths still work through a symlink', () => {
+  const old = join(SKILLS, 'git-commit/scripts')
+  symlinkSync(join(old, 'git-commit-atomic'), join(home, 'git-commit-atomic'))
+  write(join(clone, 'a.txt'), 'a\n')
+  expect(run(join(home, 'git-commit-atomic'), '-C', clone, 'feat: old path', 'a.txt').code).toBe(0)
+  expect(git(clone, 'log', '-1', '--format=%s')).toBe('feat: old path')
+  expect(run(join(old, 'git-commit-context'), '-C', clone).out).toContain('=== COMMIT RULES ===')
+  expect(run(join(old, 'gather-context.sh'), '-C', clone).out).toContain('=== COMMIT RULES ===')
+})
