@@ -495,12 +495,11 @@ test('land through a pull request refuses commits = "tidy" as not implemented', 
   expect(flow(worktree, 'land')).toEqual({ code: 1, out: '', err: 'git-flow: git.commits = "tidy" is not implemented yet' })
 })
 
-test('the commands at the old git-commit paths still work through a symlink', () => {
-  const old = join(SKILLS, 'git-commit/scripts')
-  symlinkSync(join(old, 'git-commit-atomic'), join(home, 'git-commit-atomic'))
+test('the commands work through a symlink, as they are installed in ~/.local/bin', () => {
+  symlinkSync(ATOMIC, join(home, 'git-commit-atomic'))
+  symlinkSync(CONTEXT, join(home, 'git-commit-context'))
   write(join(clone, 'a.txt'), 'a\n')
-  expect(run(join(home, 'git-commit-atomic'), '-C', clone, 'feat: old path', 'a.txt').code).toBe(0)
-  expect(git(clone, 'log', '-1', '--format=%s')).toBe('feat: old path')
-  expect(run(join(old, 'git-commit-context'), '-C', clone).out).toContain('=== COMMIT RULES ===')
-  expect(run(join(old, 'gather-context.sh'), '-C', clone).out).toContain('=== COMMIT RULES ===')
+  expect(run(join(home, 'git-commit-atomic'), '-C', clone, 'feat: linked', 'a.txt').code).toBe(0)
+  expect(git(clone, 'log', '-1', '--format=%s')).toBe('feat: linked')
+  expect(run(join(home, 'git-commit-context'), '-C', clone).out).toContain('=== COMMIT RULES ===')
 })
