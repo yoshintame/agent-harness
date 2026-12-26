@@ -29,7 +29,7 @@ Code:
 Git:
 - Commit your finished change yourself by following `~/.claude/skills/git-flow/references/commit.md`, unless the task says not to commit.
 - Stage only the files you changed; the tree is often dirty with unrelated work, so never `git add -A` or `git add .`.
-- Never push, never merge, never create a branch unless the task says so.
+- Never push, merge or create a branch yourself unless the task says so. What `git-commit-atomic` does after a commit under the repository rules is allowed.
 
 Never create or write files under `~/.claude/projects/*/memory/`.
 
