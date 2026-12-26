@@ -1008,9 +1008,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: f2fd8c0f0ce5d1b8f28a5ea6cc08c5e4c092bd42
-  resolved_ref: v1.46.0+f2fd8c0
-  version: 1.46.0+f2fd8c0
+  resolved_commit: c60c8d134fe723d081d2beb8a9fe594234f7e356
+  resolved_ref: v1.47.0+c60c8d1
+  version: 1.47.0+c60c8d1
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1139,11 +1139,6 @@ dependencies:
   - .agents/skills/fork-session
   - .agents/skills/fork-session/SKILL.md
   - .agents/skills/fork-session/scripts/fork-session
-  - .agents/skills/git-commit
-  - .agents/skills/git-commit/SKILL.md
-  - .agents/skills/git-commit/scripts/gather-context.sh
-  - .agents/skills/git-commit/scripts/git-commit-atomic
-  - .agents/skills/git-commit/scripts/git-commit-context
   - .agents/skills/git-flow
   - .agents/skills/git-flow/SKILL.md
   - .agents/skills/git-flow/references/commit.md
@@ -1277,10 +1272,6 @@ dependencies:
   - .agents/skills/worktree-open
   - .agents/skills/worktree-open/SKILL.md
   - .agents/skills/worktree-open/scripts/link-and-open.ts
-  - .agents/skills/wt-land
-  - .agents/skills/wt-land/SKILL.md
-  - .agents/skills/wt-workflow
-  - .agents/skills/wt-workflow/SKILL.md
   - .agents/skills/youtube-summary
   - .agents/skills/youtube-summary/SKILL.md
   - .agents/skills/youtube-summary/scripts/yt-transcript
@@ -1409,11 +1400,6 @@ dependencies:
   - .claude/skills/fork-session
   - .claude/skills/fork-session/SKILL.md
   - .claude/skills/fork-session/scripts/fork-session
-  - .claude/skills/git-commit
-  - .claude/skills/git-commit/SKILL.md
-  - .claude/skills/git-commit/scripts/gather-context.sh
-  - .claude/skills/git-commit/scripts/git-commit-atomic
-  - .claude/skills/git-commit/scripts/git-commit-context
   - .claude/skills/git-flow
   - .claude/skills/git-flow/SKILL.md
   - .claude/skills/git-flow/references/commit.md
@@ -1547,10 +1533,6 @@ dependencies:
   - .claude/skills/worktree-open
   - .claude/skills/worktree-open/SKILL.md
   - .claude/skills/worktree-open/scripts/link-and-open.ts
-  - .claude/skills/wt-land
-  - .claude/skills/wt-land/SKILL.md
-  - .claude/skills/wt-workflow
-  - .claude/skills/wt-workflow/SKILL.md
   - .claude/skills/youtube-summary
   - .claude/skills/youtube-summary/SKILL.md
   - .claude/skills/youtube-summary/scripts/yt-transcript
@@ -1658,10 +1640,6 @@ dependencies:
     .agents/skills/find-skills/scripts/list-skills.ts: sha256:4cc5c7212e721ab5e8d50b7f88c5a8f26a66726e85788703c970a84747d81fe0
     .agents/skills/fork-session/SKILL.md: sha256:fcdaee7250fa818264f299077fa074e6c9ec990c9fa8f6069e93f8a7733e16cd
     .agents/skills/fork-session/scripts/fork-session: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
-    .agents/skills/git-commit/SKILL.md: sha256:d7e3691fe4c211818491f2cf82796d30b38e8f807ea88c7aa052549c33274823
-    .agents/skills/git-commit/scripts/gather-context.sh: sha256:78e3355405b0977dc8e9892d19f8dc62bac291a25415d854ca901aaebc27300d
-    .agents/skills/git-commit/scripts/git-commit-atomic: sha256:a975504e63d6be3c76276486453bf02ff0895c1d5e90aaaa7ae01dd2e48328a5
-    .agents/skills/git-commit/scripts/git-commit-context: sha256:78e3355405b0977dc8e9892d19f8dc62bac291a25415d854ca901aaebc27300d
     .agents/skills/git-flow/SKILL.md: sha256:19c9cedc77ade5b4cd28e7722ac3f1f9c520d6e82556fe909ecb3cd5b10f226b
     .agents/skills/git-flow/references/commit.md: sha256:12b72f5ff6eb4ba5f0dbaaaca8c8221358d3f04fbe6621b20815a6c75d977491
     .agents/skills/git-flow/references/publish.md: sha256:a256d9353aff3167f7e1745f4e1323a0650018c64bf9668a1c42e75b6bcaabd4
@@ -1756,8 +1734,6 @@ dependencies:
     .agents/skills/vscode-marketplace/vscode-marketplace.py: sha256:8b1004549d48c17b16b58c3734db2db2c32ca1f768113d88be2ff168cc1dfc78
     .agents/skills/worktree-open/SKILL.md: sha256:83cce0f0e5f1c300370e2fcacd1de9946827564698bac458535e04be9b4ccff1
     .agents/skills/worktree-open/scripts/link-and-open.ts: sha256:4c7f1cad9409d0fd4872e15bea195d2573903152759982f94245f6b59cc2c5fa
-    .agents/skills/wt-land/SKILL.md: sha256:ffead20396d32636051c893630b3f1382a092ac1082215acc906449bf9afdc3d
-    .agents/skills/wt-workflow/SKILL.md: sha256:bf54cb07bb3cabaa4e7d2d81b43edc42a575f5f944910bcb1a28cb29cbaf9baf
     .agents/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .agents/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
     .claude/commands/continue.md: sha256:f401aa39109bfd3ef44856863e6983db4d60fceffcdcfaf25d8030e46a6ee76d
@@ -1863,10 +1839,6 @@ dependencies:
     .claude/skills/find-skills/scripts/list-skills.ts: sha256:4cc5c7212e721ab5e8d50b7f88c5a8f26a66726e85788703c970a84747d81fe0
     .claude/skills/fork-session/SKILL.md: sha256:fcdaee7250fa818264f299077fa074e6c9ec990c9fa8f6069e93f8a7733e16cd
     .claude/skills/fork-session/scripts/fork-session: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
-    .claude/skills/git-commit/SKILL.md: sha256:d7e3691fe4c211818491f2cf82796d30b38e8f807ea88c7aa052549c33274823
-    .claude/skills/git-commit/scripts/gather-context.sh: sha256:78e3355405b0977dc8e9892d19f8dc62bac291a25415d854ca901aaebc27300d
-    .claude/skills/git-commit/scripts/git-commit-atomic: sha256:a975504e63d6be3c76276486453bf02ff0895c1d5e90aaaa7ae01dd2e48328a5
-    .claude/skills/git-commit/scripts/git-commit-context: sha256:78e3355405b0977dc8e9892d19f8dc62bac291a25415d854ca901aaebc27300d
     .claude/skills/git-flow/SKILL.md: sha256:19c9cedc77ade5b4cd28e7722ac3f1f9c520d6e82556fe909ecb3cd5b10f226b
     .claude/skills/git-flow/references/commit.md: sha256:12b72f5ff6eb4ba5f0dbaaaca8c8221358d3f04fbe6621b20815a6c75d977491
     .claude/skills/git-flow/references/publish.md: sha256:a256d9353aff3167f7e1745f4e1323a0650018c64bf9668a1c42e75b6bcaabd4
@@ -1961,17 +1933,15 @@ dependencies:
     .claude/skills/vscode-marketplace/vscode-marketplace.py: sha256:8b1004549d48c17b16b58c3734db2db2c32ca1f768113d88be2ff168cc1dfc78
     .claude/skills/worktree-open/SKILL.md: sha256:83cce0f0e5f1c300370e2fcacd1de9946827564698bac458535e04be9b4ccff1
     .claude/skills/worktree-open/scripts/link-and-open.ts: sha256:4c7f1cad9409d0fd4872e15bea195d2573903152759982f94245f6b59cc2c5fa
-    .claude/skills/wt-land/SKILL.md: sha256:ffead20396d32636051c893630b3f1382a092ac1082215acc906449bf9afdc3d
-    .claude/skills/wt-workflow/SKILL.md: sha256:bf54cb07bb3cabaa4e7d2d81b43edc42a575f5f944910bcb1a28cb29cbaf9baf
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:0bf645a00d45bb58d8baf0db1dc285d17cc2456f115b0801e490876bd405d3f8
+  content_hash: sha256:08929bbabdbf9e79089200c696271cdc5d250db64c1ecf2e7095f13a672f7de6
   package_targets:
   - claude
   - codex
   constraint: ^1.0.0
-  resolved_tag: v1.46.0+f2fd8c0
-  resolved_at: '2026-12-26T14:17:25+00:00'
+  resolved_tag: v1.47.0+c60c8d1
+  resolved_at: '2026-12-26T14:54:01+00:00'
   declared_license: UNLICENSED
 - repo_url: yoshintame/dbml-viewer
   name: dbml-viewer
@@ -3735,51 +3705,6 @@ deployments:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
   content_hash: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
-- kind: project-relative
-  target: claude
-  value: .claude/skills/git-commit
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/git-commit/SKILL.md
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:d7e3691fe4c211818491f2cf82796d30b38e8f807ea88c7aa052549c33274823
-- kind: project-relative
-  target: claude
-  value: .claude/skills/git-commit/scripts/gather-context.sh
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:78e3355405b0977dc8e9892d19f8dc62bac291a25415d854ca901aaebc27300d
-- kind: project-relative
-  target: claude
-  value: .claude/skills/git-commit/scripts/git-commit-atomic
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:a975504e63d6be3c76276486453bf02ff0895c1d5e90aaaa7ae01dd2e48328a5
-- kind: project-relative
-  target: claude
-  value: .claude/skills/git-commit/scripts/git-commit-context
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:78e3355405b0977dc8e9892d19f8dc62bac291a25415d854ca901aaebc27300d
 - kind: project-relative
   target: claude
   value: .claude/skills/git-flow
@@ -6131,42 +6056,6 @@ deployments:
   content_hash: sha256:4c7f1cad9409d0fd4872e15bea195d2573903152759982f94245f6b59cc2c5fa
 - kind: project-relative
   target: claude
-  value: .claude/skills/wt-land
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/wt-land/SKILL.md
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:ffead20396d32636051c893630b3f1382a092ac1082215acc906449bf9afdc3d
-- kind: project-relative
-  target: claude
-  value: .claude/skills/wt-workflow
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/wt-workflow/SKILL.md
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:bf54cb07bb3cabaa4e7d2d81b43edc42a575f5f944910bcb1a28cb29cbaf9baf
-- kind: project-relative
-  target: claude
   value: .claude/skills/xlsx
   runtime: null
   scope: user
@@ -8406,51 +8295,6 @@ deployments:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
   content_hash: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
-- kind: project-relative
-  target: codex
-  value: .agents/skills/git-commit
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/git-commit/SKILL.md
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:d7e3691fe4c211818491f2cf82796d30b38e8f807ea88c7aa052549c33274823
-- kind: project-relative
-  target: codex
-  value: .agents/skills/git-commit/scripts/gather-context.sh
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:78e3355405b0977dc8e9892d19f8dc62bac291a25415d854ca901aaebc27300d
-- kind: project-relative
-  target: codex
-  value: .agents/skills/git-commit/scripts/git-commit-atomic
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:a975504e63d6be3c76276486453bf02ff0895c1d5e90aaaa7ae01dd2e48328a5
-- kind: project-relative
-  target: codex
-  value: .agents/skills/git-commit/scripts/git-commit-context
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:78e3355405b0977dc8e9892d19f8dc62bac291a25415d854ca901aaebc27300d
 - kind: project-relative
   target: codex
   value: .agents/skills/git-flow
@@ -10800,42 +10644,6 @@ deployments:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
   content_hash: sha256:4c7f1cad9409d0fd4872e15bea195d2573903152759982f94245f6b59cc2c5fa
-- kind: project-relative
-  target: codex
-  value: .agents/skills/wt-land
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/wt-land/SKILL.md
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:ffead20396d32636051c893630b3f1382a092ac1082215acc906449bf9afdc3d
-- kind: project-relative
-  target: codex
-  value: .agents/skills/wt-workflow
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/wt-workflow/SKILL.md
-  runtime: null
-  scope: user
-  owners:
-  - yoshintame/agent-harness
-  active_owner: yoshintame/agent-harness
-  content_hash: sha256:bf54cb07bb3cabaa4e7d2d81b43edc42a575f5f944910bcb1a28cb29cbaf9baf
 - kind: project-relative
   target: codex
   value: .agents/skills/xlsx
