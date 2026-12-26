@@ -44,8 +44,6 @@
       "Skill(deep-research:*)",
       "Skill(docs-conventions)",
       "Skill(extract)",
-      "Skill(git-commit)",
-      "Skill(git-commit:*)",
       "Skill(jira)",
       "Skill(jira:*)",
       "Skill(update-config)",
@@ -99,7 +97,8 @@
       "mcp__gmail__get_gmail_threads_content_batch",
       "mcp__gmail__list_gmail_labels",
       "Read(~/**)",
-      "Skill(git-flow)"
+      "Skill(git-flow)",
+      "Skill(git-flow:*)"
     ],
     "deny": [
       "Read(~/Backups/**)",
@@ -417,5 +416,12 @@
     "/Users/yoshintame/.dotfiles",
     "/Users/yoshintame/.local/share/worktrees",
     "/Users/yoshintame/Documents/obsidian/yoshintame"
-  ]
+  ],
+  "pluginConfigs": {
+    "cc-plugin-agents-md@builtin": {
+      "options": {
+        "instructionFiles": "claude-md-and-agents-md"
+      }
+    }
+  }
 }
