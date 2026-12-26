@@ -1,0 +1,3 @@
+[git]
+allow = ["push", "pr", "merge"]
+after_commit = "push"
