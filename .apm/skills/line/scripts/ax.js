@@ -1,150 +1,159 @@
+var lineOnly = (rows, test) => {
+  const hits = rows.filter(test)
+  return hits.length === 1 ? hits[0] : null
+}
+
 var lineAX = async () => {
   const raw = await lineApp.getAXState({ emit: false, disableDiffing: true })
-  const rows = raw.split(/\r?\n/).flatMap(line => {
-    const match = line.match(/^\s*(?:- )?(\d+) (.+)$/)
-    return match ? [{ id: Number(match[1]), text: match[2] }] : []
-  })
-  const focus = raw.match(/^\s*The focused UI element is (\d+)\b/m)
-  return { rows, focus: focus ? Number(focus[1]) : null }
+  const rows = Array.from(raw.matchAll(/^[ \t]*(?:- )?(\d+) (.+)$/gm), ([, id, text]) =>
+    ({ id: +id, text: text.replace(/, Secondary Actions: Raise$/, '') }))
+  const focused = [...raw.matchAll(/^[ \t]*The focused UI element is (\d+) (.+)$/gm)]
+  if (!focused.length) return { rows, focus: null }
+  const [, id, text] = focused[0]
+  const row = lineOnly(rows, row => row.id === +id)
+  if (focused.length !== 1 || row?.text !== text.replace(/, Secondary Actions: Raise$/, '')) return { rows: [] }
+  return { rows, focus: row.id }
 }
 
-var lineOnly = (rows, match) => {
-  const found = rows.filter(match)
-  return found.length === 1 ? found[0] : null
-}
+var lineButton = row => row?.text.match(/^button (?:Secondary Actions: Raise, )?(.+)$/)?.[1].replaceAll('&amp;', '&')
 
-var lineClean = text => text.replace(/, Secondary Actions: Raise$/, '')
-var lineButton = row => row?.text.startsWith('button ')
-  ? lineClean(row.text.slice(7)).replaceAll('&amp;', '&')
-  : null
-var lineValue = row => lineClean(row?.text ?? '').match(/\bValue: ?(.*)$/)?.[1] ?? null
-var lineQuery = ax => lineOnly(ax.rows, row =>
-  /^text field \(settable\) Поиск чатов и сообщений(?:,|$)/.test(row.text))
-
-var lineHeader = ({ rows }) => {
-  const starts = rows.flatMap((row, index) => (
-    lineButton(rows[index - 1]) &&
-    /^(?:Вкл\.|Выкл\.) звук чата$/.test(lineButton(row) ?? '') &&
-    lineButton(rows[index + 1]) === 'Открыть в отдельном окне' &&
-    lineButton(rows[index + 2]) === 'Поиск чатов' &&
-    lineButton(rows[index + 3]) === 'Еще'
-  ) ? [index - 1] : [])
-  return starts.length === 1 ? starts[0] : null
-}
-
-var lineSearch = (ax, query, name) => {
-  const field = lineQuery(ax)
-  if (!field || !query || lineValue(field) !== query) return { status: 'запрос не подтверждён' }
-  const left = ax.rows.slice(0, lineHeader(ax) ?? ax.rows.length)
-  const rows = left.slice(left.indexOf(field) + 1)
-  const groups = Object.fromEntries(['Чаты', 'сообщение'].map(group => {
-    const heading = lineOnly(rows, row =>
-      lineButton(row)?.match(/^(Чаты|сообщение), ([\d\u00a0\u202f ]+), Закрыть список$/)?.[1] === group)
-    const count = heading
-      ? Number(lineButton(heading).split(', ')[1].replace(/\s/g, ''))
-      : null
-    return [group, { heading, count }]
-  }))
-  const chats = groups.Чаты
-  const candidates = []
-  if (chats.heading && name) {
-    const start = rows.indexOf(chats.heading) + 1
-    for (const row of rows.slice(start, start + chats.count)) {
-      const label = lineButton(row)
-      if (!label || label.endsWith(', Закрыть список')) break
-      if (label === name || label.startsWith(name + ', ')) candidates.push(row.id)
-    }
-  }
-  if (Object.values(groups).some(group => group.heading)) {
-    return { status: 'группы найдены', чаты: chats.count, сообщения: groups.сообщение.count, candidates }
-  }
-  const empty = rows.some(row =>
-    /^(?:text (?:Value: )?)?Результатов не найдено$/.test(lineClean(row.text)))
-  return { status: empty ? 'результатов не найдено' : 'результаты ещё не видны' }
-}
-
-var linePoll = async (read, ready) => {
-  let result = read(await lineAX())
-  for (let retry = 0; retry < 2 && !ready(result); retry++) {
-    await new Promise(resolve => setTimeout(resolve, 250))
-    result = read(await lineAX())
-  }
-  return result
-}
+var lineHeader = ({ rows }) => lineOnly(rows, (row, i) => {
+  if (!lineButton(row) || !/^(Вкл|Выкл)\. звук чата$/.test(lineButton(rows[i + 1]))) return false
+  if (lineButton(rows[i + 2]) !== 'Открыть в отдельном окне' || lineButton(rows[i + 3]) !== 'Поиск чатов') return false
+  let next = i + 4
+  for (const label of ['Звонок', 'Заметки']) if (lineButton(rows[next]) === label) next++
+  return lineButton(rows[next]) === 'Еще'
+})
 
 var lineDraftField = (ax, name) => {
   const header = lineHeader(ax)
-  if (header === null || lineButton(ax.rows[header]) !== name) return null
-  return lineOnly(ax.rows.slice(header + 5), row =>
-    /^text entry area \(settable\) Введите текст(?:,|$)/.test(row.text))
+  if (!name || lineButton(header) !== name) return null
+  return lineOnly(ax.rows.slice(ax.rows.indexOf(header) + 1), row => /^text entry area\b/.test(row.text))
 }
 
-var linePaste = async (field, value, replace = false) => {
+var lineFocus = async field => {
   let ax = await lineAX()
   let target = field(ax)
-  if (!target) return false
-  if (ax.focus !== target.id) {
+  if (target && ax.focus !== target.id) {
     await lineApp.click(target.id)
     ax = await lineAX()
     target = field(ax)
   }
-  if (!target || ax.focus !== target.id || (!replace && lineValue(target) !== '')) return false
-  if (replace) await lineApp.pressKey('super+a')
-  await lineApp.paste(value)
-  ax = await lineAX()
-  target = field(ax)
-  return !!target && ax.focus === target.id && lineValue(target) === value
+  return target && ax.focus === target.id ? target : null
+}
+
+var lineDraft = async (name, text) => {
+  if (!text || /[\r\n]/.test(text)) return false
+  const empty = 'text entry area (settable) Введите текст'
+  const field = ax => lineDraftField(ax, name)
+  const target = await lineFocus(ax => {
+    const row = field(ax)
+    return row?.text === empty || row?.text === empty + ', Value: ' ? row : null
+  })
+  if (!target) return false
+  await lineApp.paste(text)
+  const ax = await lineAX()
+  const row = field(ax)
+  return !!row && ax.focus === row.id &&
+    [empty + ', ', 'text entry area (settable) '].some(prefix => row.text === prefix + 'Value: ' + text)
+}
+
+var lineQuery = ax => lineOnly(ax.rows, row =>
+  /^text field \(settable\) Поиск чатов и сообщений(?:,|$)/.test(row.text))
+
+var lineSearch = (ax, query, name, group = 'Чаты') => {
+  const field = lineQuery(ax)
+  if (!query || field?.text.match(/, Value: (.*)$/)?.[1] !== query) return { status: 'запрос не подтверждён' }
+  const end = ax.rows.indexOf(lineHeader(ax))
+  const rows = ax.rows.slice(ax.rows.indexOf(field) + 1, end < 0 ? undefined : end)
+  const heading = row => lineButton(row)?.match(/^(.+), ([\d \u00a0\u202f]+), Закрыть список$/)
+  const start = lineOnly(rows, row => heading(row)?.[1] === group)
+  if (!start) {
+    const empty = rows.some(row =>
+      row.text.toLowerCase() === "text value: '" + query.toLowerCase() + "' результатов не найдено." ||
+      row.text === 'text Value: Результатов не найдено')
+    return { status: empty ? 'результатов не найдено' : 'группа не подтверждена' }
+  }
+  const count = Number(heading(start)[2].replace(/\s/g, ''))
+  const candidates = []
+  let seen = 0
+  for (const row of rows.slice(rows.indexOf(start) + 1)) {
+    if (seen === count || heading(row)) break
+    if (/^row\b/.test(row.text)) continue
+    const label = lineButton(row)
+    if (!label) break
+    seen++
+    if (name && (label === name || label.startsWith(name + ', '))) candidates.push(row.id)
+  }
+  return { group, count, candidates, complete: seen === count }
+}
+
+var lineFind = async (query, name, group) => {
+  const field = await lineFocus(lineQuery)
+  if (!field || !query) return { status: 'проверь поле и фокус' }
+  await lineApp.pressKey('super+a')
+  await lineApp.paste(query)
+  for (let retry = 0; ; retry++) {
+    const result = lineSearch(await lineAX(), query, name, group)
+    if (retry === 2 || (result.complete && result.candidates.length)) return result
+  }
+}
+
+var lineOpen = async (query, name, group) => {
+  const result = lineSearch(await lineAX(), query, name, group)
+  if (!result.complete || result.candidates.length !== 1) return false
+  await lineApp.click(result.candidates[0])
+  return lineButton(lineHeader(await lineAX())) === name
 }
 
 var linePage = (ax, name) => {
   const field = lineDraftField(ax, name)
   if (!field) return null
-  const pane = ax.rows.slice(lineHeader(ax) + 5, ax.rows.indexOf(field))
-  const list = lineOnly(pane, row => /^list(?:,|$)/.test(row.text))
+  const pane = ax.rows.slice(ax.rows.indexOf(lineHeader(ax)), ax.rows.indexOf(field))
+  const list = lineOnly(pane, row => /^list\b/.test(row.text))
   if (!list) return null
   const page = []
   let inRow = false
-  for (const row of pane.slice(pane.indexOf(list) + 1)) {
-    if (/^column(?:,|$)/.test(row.text)) break
-    if (/^row(?:,|$)/.test(row.text)) inRow = true
-    if (!inRow || !/^text\b/.test(row.text)) continue
-    const value = lineClean(row.text).match(/^text(?: Secondary Actions: Raise,)? Value: ?(.*)$/)?.[1]
-      ?? lineClean(row.text).match(/^text ((?:Letter Sealing|Невозможно расшифровать).*)$/iu)?.[1]
-    if (!value) continue
-    if (/^(?:\d{1,2} [а-яё]+ \d{4} г\.|Сегодня|Вчера)$/iu.test(value)) page.push({ date: value })
-    else if (/Letter Sealing|Невозможно расшифровать/iu.test(value)) page.push({ gap: true })
+  for (const { text } of pane.slice(pane.indexOf(list) + 1)) {
+    if (/^column\b/.test(text)) break
+    if (/^row\b/.test(text)) inRow = true
+    if (!inRow || !text.startsWith('text ')) continue
+    const value = text.match(/^text (?:Secondary Actions: Raise, )?Value: (.+)$/)?.[1]
+    if (!value || /Letter Sealing|Невозможно расшифровать/iu.test(value)) page.push({ gap: true })
+    else if (/^(\d{1,2} [а-яё]+ \d{4} г\.|Сегодня|Вчера)$/iu.test(value)) page.push({ date: value })
     else page.push({ text: value })
   }
   return page
 }
 
-var lineOlder = (current, older) => {
-  if (!older) return { status: 'чат не подтверждён', history: current }
-  const before = older.map(row => JSON.stringify(row))
-  const after = current.map(row => JSON.stringify(row))
-  if (before.length === after.length && before.every((row, index) => row === after[index])) {
-    return { status: 'без изменений', history: current }
-  }
-  const overlaps = []
-  for (let size = 1; size <= Math.min(before.length, after.length); size++) {
-    const suffix = before.slice(-size)
-    if (suffix.every((row, index) => row === after[index]) && older.slice(-size).some(row => row.text)) {
-      overlaps.push(size)
-    }
-  }
-  if (overlaps.length !== 1) return { status: 'стык не подтверждён', history: current }
-  if (older.length === overlaps[0]) return { status: 'без изменений', history: current }
-  return { status: 'добавлены ранние строки', history: older.slice(0, -overlaps[0]).concat(current) }
-}
-
-var lineLast = (history, count) => {
+var lineLast = (history, count, phrase = '') => {
   if (!history || !Number.isSafeInteger(count) || count < 1) return []
   let date = null
   return history.flatMap(row => {
-    if (!row.date) return [{ date, ...row }]
-    date = row.date
+    if (row.date) date = row.date
+    else if (!phrase || row.text?.includes(phrase)) return [{ date, ...row }]
     return []
   }).slice(-count)
+}
+
+var lineOlder = (current, older) => {
+  const stop = status => ({ status, history: current })
+  if (!current || !older) return stop('чат не подтверждён')
+  const before = older.map(row => JSON.stringify(row))
+  const after = current.map(row => JSON.stringify(row))
+  if (before.every((row, i) => row === after[i])) return stop('без изменений')
+  const overlaps = []
+  for (let size = 1; size <= Math.min(before.length, after.length); size++) {
+    const part = before.slice(-size)
+    if (part.every((row, i) => row === after[i])) overlaps.push(size)
+  }
+  const size = overlaps[0]
+  const anchor = older.slice(-size)
+  const key = before.slice(-size).join('\n')
+  if (overlaps.length !== 1 || !anchor.some(row => row.text) || anchor.some(row => row.gap) ||
+      new Set(before.slice(-size)).size < 2 || before.slice(0, -1).join('\n').includes(key) ||
+      after.slice(1).join('\n').includes(key)) return stop('стык не подтверждён')
+  return { status: 'добавлены ранние строки', history: older.slice(0, -size).concat(current) }
 }
 
 var linePathField = ({ rows }) => {
@@ -153,20 +162,30 @@ var linePathField = ({ rows }) => {
   const controls = rows.slice(rows.indexOf(sheet) + 1)
   const end = controls.findIndex(row => /^sheet\b/.test(row.text))
   return lineOnly(end < 0 ? controls : controls.slice(0, end), row =>
-    /^text field\b.*\bID: PathTextField(?:,|$)/.test(row.text))
-}
-
-var linePathMatches = (ax, path) => {
-  const field = linePathField(ax)
-  if (!field || ax.focus !== field.id) return false
-  const text = lineClean(field.text).replace(/, ID: PathTextField$/, '')
-  return lineValue({ text }) === path
+    /^text field \(settable\) .*?\bID: PathTextField(?:,|$)/.test(row.text))
 }
 
 var lineSetPath = async path => {
-  if (typeof path !== 'string' || !path.startsWith('/')) return false
   const field = linePathField(await lineAX())
-  if (!field) return false
+  if (!field || !path.startsWith('/')) return false
   await lineApp.setValue(field.id, path)
-  return linePathMatches(await lineAX(), path)
+  const ax = await lineAX()
+  const target = linePathField(ax)
+  return !!target && ax.focus === target.id &&
+    target.text === 'text field (settable) Value: ' + path + ', ID: PathTextField'
+}
+
+var lineSelected = ({ rows }, path) => {
+  const sheet = lineOnly(rows, row => /^sheet\b/.test(row.text))
+  if (!sheet?.text.endsWith(', ID: open-panel') || !path.startsWith('/')) return false
+  const controls = rows.slice(rows.indexOf(sheet) + 1)
+  const selected = controls.filter(row => /^[\w ]+ \([^)]*\bselected\b/.test(row.text))
+  if (selected.length !== 3 || selected[0].text !== 'row (selected)' || selected[1].text !== 'cell (selected)') return false
+  const url = selected[2].text.match(/^text field \(selected, settable\) URL: file:\/\/(\/[^,]*), Value: (.+), Secondary Actions: Open Finder item$/)
+  try {
+    return !!url && decodeURIComponent(url[1]) === path && url[2] === path.split('/').pop() &&
+      !!lineOnly(controls, row => row.text === 'button Open, ID: OKButton')
+  } catch {
+    return false
+  }
 }
