@@ -115,6 +115,7 @@ describe('repository rules', () => {
     ['vai = "local"', 'git.vai is not a known field'],
     ['review = "no"', 'git.review must be one of: true, false'],
     ['allow = ["deploy"]', 'git.allow must be a list of: push, pr, merge'],
+    ['start_notes = ""', 'git.start_notes must be a non-empty string'],
   ])('refuses %s in one line and makes no commit', (text, message) => {
     setConfig(`[git]\n${text}\n`)
     const before = head(clone)
@@ -180,6 +181,18 @@ describe('repository rules', () => {
     git(clone, 'branch', 'dev')
     setConfig('[git]\nbase = "dev"\nbranch_format = "feature/<topic>"\n')
     expect(flow(clone, 'rules', 'start').out).toBe('work: in its own branch and worktree\nstart from: dev\nbranch name: feature/<topic>')
+  })
+
+  test('start_notes replaces only the starting point, and a remote still asks for a fetch', () => {
+    setConfig('[git]\nvia = "local"\nstart_notes = "the milestone branch if it exists, else main"\n')
+    expect(flow(clone, 'rules', 'start').out).toBe(
+      'work: in its own branch and worktree\nstart from: the milestone branch if it exists, else main\nbranch name: no fixed format',
+    )
+    addRemote()
+    expect(flow(clone, 'rules', 'start').out).toBe(
+      'work: in its own branch and worktree\nstart from: the milestone branch if it exists, else main\nfetch first: origin\nbranch name: no fixed format',
+    )
+    expect(flow(clone, 'rules', 'commit').out).toStartWith('base: main\n')
   })
 
   test('check validates a file before it lands, and land refuses a broken one', () => {
