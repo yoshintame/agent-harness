@@ -117,6 +117,9 @@ function openerOver({ sessions, imports = [], importError = null, imported = {},
           if (importError !== null) throw importError
           return { id: 'agent-imported', title: null, createdAt: new Date(clock.now).toISOString(), ...imported }
         },
+        setCodexImportMode: async (agentId) => {
+          events.push(`setCodexImportMode ${agentId}`)
+        },
         renameAgent: async ({ agentId, title }) => {
           events.push(`renameAgent ${agentId} ${title}`)
         },
@@ -478,6 +481,25 @@ describe('import', () => {
       { restoredAgent: false, renames: [] },
       { restoredAgent: true, renames: [] },
     ])
+  })
+
+  test.each<{ provider: Provider; createdAt: string; restoredAgent: boolean; modes: string[] }>([
+    { provider: Provider.Codex, createdAt: '2026-12-14T10:00:03.000Z', restoredAgent: false, modes: ['setCodexImportMode agent-found'] },
+    { provider: Provider.Codex, createdAt: '2026-12-01T00:00:00.000Z', restoredAgent: true, modes: [] },
+    { provider: Provider.Claude, createdAt: '2026-12-14T10:00:03.000Z', restoredAgent: false, modes: [] },
+  ])('after a timed-out $provider import, the agent created at $createdAt gets the mode calls $modes', async ({ provider, createdAt, restoredAgent, modes }) => {
+    const events: string[] = []
+    const session = provider === Provider.Codex ? codexSession() : claudeSession()
+    const opener = openerOver({ sessions: [session], importError: new ImportTimeoutError(20_000), events, clock: { now: Date.parse('2026-12-14T10:00:00.000Z') } })
+    const found = agent({ id: 'agent-found', provider, sessionId: session.sessionId, workspaceId: 'wks_repo', createdAt })
+    const paseo = fakePaseo({ directory: { ...emptyDirectory, workspaces: [repoWorkspace] }, laterDirectory: { ...emptyDirectory, agents: [found], workspaces: [repoWorkspace] } })
+
+    const result = await opener.import({ provider, sessionId: session.sessionId, placement: { kind: PlacementChoiceKind.Workspace, workspaceId: 'wks_repo' }, port: paseo })
+
+    expect({ result, modes: events.filter((event) => event.startsWith('setCodexImportMode')) }).toEqual({
+      result: { agentId: 'agent-found', workspaceId: 'wks_repo', createdWorkspace: false, restoredAgent, recovered: RecoveryKind.Present },
+      modes,
+    })
   })
 
   test('an import that runs out of time keeps the created workspace, since the daemon may still finish it, and says so', async () => {

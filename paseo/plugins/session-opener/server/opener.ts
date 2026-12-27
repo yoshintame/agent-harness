@@ -8,6 +8,7 @@ import {
   type OpenerRow,
   type PlacementChoice,
   type Placements,
+  Provider,
   RecoveryKind,
   type SearchResult,
   type UnarchivePlan,
@@ -411,6 +412,7 @@ async function importInto({ session, placement, recovery, port, daemon, timeoutL
       .catch(() => null)
     if (holder !== null) {
       const restoredAgent = await settleImportedAgent({ session, agent: holder, daemon, startedAt })
+      if (!restoredAgent && session.provider === Provider.Codex) await daemon.setCodexImportMode(holder.id)
       return { agentId: holder.id, workspaceId: holder.workspaceId ?? workspaceId, createdWorkspace, restoredAgent, recovered: recovery.kind }
     }
     if (!createdWorkspace) throw error
