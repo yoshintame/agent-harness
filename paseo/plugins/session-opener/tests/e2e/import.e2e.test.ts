@@ -60,6 +60,20 @@ describeE2e('e2e: import', ({ scenario }) => {
     })
   })
 
+  scenario('5c. an imported Codex session is in auto-review mode and stays in it after the daemon restarts', async (paseo) => {
+    const dir = makeDir(paseo.layout, 'sc05c-repo')
+    const sessionId = newSessionId()
+    writeCodexSession(paseo.layout, { sessionId, cwd: dir, title: 'sc05c codex' })
+    const { workspaceId } = await openDirectory(paseo, dir)
+
+    const { agentId } = await importSession({ paseo, provider: Provider.Codex, sessionId, placement: { kind: PlacementChoiceKind.Workspace, workspaceId } })
+    const before = await paseo.client.fetchAgent(agentId)
+    await paseo.restart()
+    const after = await paseo.client.fetchAgent(agentId)
+
+    expect([before?.agent.currentModeId, after?.agent.currentModeId]).toEqual(['auto-review', 'auto-review'])
+  })
+
   scenario('6. after import the agent carries the title the list showed: Codex thread name and Claude AI title replace the first prompt, no title leaves Paseo its own', async (paseo) => {
     const dir = makeDir(paseo.layout, 'sc06i-repo')
     const ids = { codex: newSessionId(), ai: newSessionId(), custom: newSessionId(), none: newSessionId() }

@@ -2,6 +2,7 @@
 import { execFileSync, spawn } from "node:child_process"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
+import { importSession } from "./paseo-cli.ts"
 
 function die(msg: string): never {
   process.stderr.write(`paseo-import: ${msg}\n`)
@@ -29,7 +30,7 @@ const passthrough = process.argv.slice(2).filter((a) => a !== "--dry-run")
 const args = ["import", id, "--provider", provider, "--cwd", cwd, ...passthrough]
 
 if (dryRun) {
-  process.stdout.write(`paseo ${args.join(" ")}\n`)
+  process.stdout.write(importSession(args, true).output)
   process.exit(0)
 }
 
@@ -79,7 +80,9 @@ function scheduleDeferredImport(): never {
 }
 
 try {
-  process.stdout.write(execFileSync("paseo", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }))
+  const { output, warning } = importSession(args)
+  process.stdout.write(output)
+  process.stderr.write(warning)
 } catch (err) {
   const e = err as { stderr?: Buffer | string; stdout?: Buffer | string; message: string }
   const out = `${e.stdout?.toString() ?? ""}${e.stderr?.toString() ?? ""}`

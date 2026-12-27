@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process"
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
+import { importSession } from "./paseo-cli.ts"
 
 const [lock, mode, killPid, , ...paseoArgs] = process.argv.slice(2)
 const logPath = process.env.PASEO_IMPORT_LOG ?? "/tmp/paseo-import/deferred.log"
@@ -44,8 +45,9 @@ if (holders().length > 0) {
 
 log(`lock free after ${waited}s; importing: paseo ${paseoArgs.join(" ")}`)
 try {
-  const out = execFileSync("paseo", paseoArgs, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
-  log(`import ok: ${out.trim()}`)
+  const { output, warning } = importSession(paseoArgs)
+  log(`import ok: ${output.trim()}`)
+  if (warning) log(warning.trim())
 } catch (err) {
   const e = err as { stdout?: Buffer | string; stderr?: Buffer | string; message: string }
   log(`import failed: ${e.stdout?.toString() ?? ""}${e.stderr?.toString() ?? ""}${e.message}`)
