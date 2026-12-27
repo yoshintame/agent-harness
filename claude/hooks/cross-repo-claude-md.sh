@@ -55,6 +55,7 @@ for candidate in "$target_repo/CLAUDE.md" "$target_repo/.claude/CLAUDE.md" "$tar
 done
 
 [ -z "$claude_md" ] && exit 0
+[ "$(cat "$claude_md")" = "@AGENTS.md" ] && [ -f "$target_repo/AGENTS.md" ] && claude_md="$target_repo/AGENTS.md"
 
 touch "$cache_key"
 

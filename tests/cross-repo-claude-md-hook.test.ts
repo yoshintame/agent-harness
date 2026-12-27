@@ -48,6 +48,16 @@ test.each([
   })
 })
 
+test('a CLAUDE.md that only imports AGENTS.md delivers AGENTS.md', () => {
+  writeFileSync(join(target, 'CLAUDE.md'), '@AGENTS.md\n')
+  writeFileSync(join(target, 'AGENTS.md'), 'rules from AGENTS.md\n')
+  const { code, out, err } = runHook()
+  expect({ code, err }).toEqual({ code: 0, err: '' })
+  expect(JSON.parse(out).hookSpecificOutput.additionalContext).toBe(
+    `Cross-repo project instructions from ${join(target, 'AGENTS.md')}:\n\nrules from AGENTS.md`,
+  )
+})
+
 test('an untrusted repository delivers nothing', () => {
   trust(join(sandbox, 'other'))
   writeFileSync(join(target, 'AGENTS.md'), 'rules\n')
