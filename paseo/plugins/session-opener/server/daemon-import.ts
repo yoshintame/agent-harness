@@ -10,6 +10,7 @@ import type { Provider } from '../shared/contracts'
 
 const DEFAULT_PORT = '6767'
 const CONNECT_TIMEOUT_MS = 5000
+const CODEX_IMPORT_MODE = 'auto-review'
 const LOCAL_CREDENTIAL_FILE = 'local-credential'
 const DAEMON_LOCK_FILE = 'paseo.pid'
 const LOCAL_CREDENTIAL = /^[A-Za-z0-9_-]{43}$/
@@ -20,7 +21,7 @@ const persistedConfigSchema = z.object({ daemon: z.object({ listen: z.string().m
 const daemonLockSchema = z.object({ listen: z.string() })
 
 export interface ImportRequest {
-  provider: Provider
+  provider: `${Provider}`
   sessionId: string
   cwd: string
   workspaceId: string
@@ -49,6 +50,7 @@ export interface PaseoWorktreeRestore {
 
 export interface DaemonConnection {
   importSession(request: ImportRequest): Promise<ImportedAgent>
+  setCodexImportMode(agentId: string): Promise<void>
   renameAgent(request: RenameAgentRequest): Promise<void>
   restoreWorkspace(workspaceId: string): Promise<void>
   archivedWorkspace(workspaceId: string): Promise<ArchivedWorkspace | null>
@@ -96,10 +98,8 @@ export async function withDaemonConnection<T>(use: (connection: DaemonConnection
         const result = await Promise.race([daemon.fetchAgent(agentId), rejectAfter(CONNECT_TIMEOUT_MS)])
         return result?.agent.workspaceId ?? null
       },
-      importSession: async ({ provider, sessionId, cwd, workspaceId, timeoutMs }) => {
-        const agent = await Promise.race([daemon.importAgent({ provider, sessionId, cwd, workspaceId }), rejectAfter(timeoutMs, () => new ImportTimeoutError(timeoutMs))])
-        return { id: agent.id, title: agent.title ?? null, createdAt: agent.createdAt }
-      },
+      importSession: (request) => importSessionInto(daemon, request),
+      setCodexImportMode: (agentId) => setCodexImportModeOn(daemon, agentId),
       renameAgent: ({ agentId, title }) => daemon.updateAgent(agentId, { name: title }),
       restoreWorkspace: (workspaceId) => daemon.restoreWorkspace(workspaceId),
       archivedWorkspace: async (workspaceId) => {
@@ -121,6 +121,19 @@ export async function withDaemonConnection<T>(use: (connection: DaemonConnection
   } finally {
     await daemon.close().catch(() => undefined)
   }
+}
+
+export async function importSessionInto(daemon: Pick<DaemonClient, 'importAgent' | 'setAgentMode'>, { provider, sessionId, cwd, workspaceId, timeoutMs }: ImportRequest): Promise<ImportedAgent> {
+  const agent = await Promise.race([daemon.importAgent({ provider, sessionId, cwd, workspaceId }), rejectAfter(timeoutMs, () => new ImportTimeoutError(timeoutMs))])
+  if (provider === 'codex') await setCodexImportModeOn(daemon, agent.id)
+
+  return { id: agent.id, title: agent.title ?? null, createdAt: agent.createdAt }
+}
+
+async function setCodexImportModeOn(daemon: Pick<DaemonClient, 'setAgentMode'>, agentId: string): Promise<void> {
+  await Promise.race([daemon.setAgentMode(agentId, CODEX_IMPORT_MODE), rejectAfter(CONNECT_TIMEOUT_MS)]).catch((error: unknown) =>
+    console.warn(`imported agent ${agentId}, but setting its mode failed: ${error instanceof Error ? error.message : String(error)}; run: paseo agent mode ${agentId} ${CODEX_IMPORT_MODE}`),
+  )
 }
 
 export async function daemonUrlOf(env: NodeJS.ProcessEnv): Promise<string> {

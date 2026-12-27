@@ -11,7 +11,7 @@ bun <skill-dir>/scripts/import-current-session.ts
 
 Under Codex, run it with escalated permissions (outside the sandbox). Codex's `workspace-write` sandbox sets `network_access = false`, and `paseo` reaches its daemon over `127.0.0.1:6767`; a sandboxed run fails with `Transport closed (1006)`. The daemon is already up, so this is a network-access problem, not `paseo daemon start`.
 
-The agent appears in Paseo at once (`paseo ls` and the GUI). The script reads the live session id from `CLAUDE_CODE_SESSION_ID` or `CODEX_SESSION_ID`, sets `--provider` to match, passes the current directory as `--cwd`, and calls `paseo import`.
+The agent appears in Paseo at once (`paseo ls` and the GUI). The script reads the live session id from `CLAUDE_CODE_SESSION_ID` or `CODEX_SESSION_ID`, sets `--provider` to match, passes the current directory as `--cwd`, and calls `paseo import`. After a Codex import it sets the agent's mode to `auto-review`; if only that step fails, run the command from the warning and don't import again.
 
 The script exists because a raw `paseo import <id>` is wrong two ways: without `--cwd` it silently registers the agent at the CLI's own directory, not the session's; and the correct provider/id pair lives only in those env vars, not anywhere `paseo` can read.
 

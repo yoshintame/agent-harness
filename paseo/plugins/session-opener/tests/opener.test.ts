@@ -1,9 +1,9 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { type DirectoryRecovery, MatchKind, PlacementChoiceKind, ProjectRelation, Provider, RecoveryKind, RowKind } from '../shared/contracts'
-import { type ArchivedWorkspace, DaemonUnreachableError, daemonUrlOf, type ImportedAgent, type ImportRequest, ImportTimeoutError, localCredentialOf, type PaseoWorktreeRestore } from '../server/daemon-import'
+import { type ArchivedWorkspace, DaemonUnreachableError, daemonUrlOf, type ImportedAgent, type ImportRequest, importSessionInto, ImportTimeoutError, localCredentialOf, type PaseoWorktreeRestore } from '../server/daemon-import'
 import { type DirectoryPort, PaseoBranchRestore, type RecoveryPlanRequest } from '../server/directory-recovery'
 import { SessionOpener, type SessionSource } from '../server/opener'
 import type { CreateWorkspaceRequest, PaseoDirectory, PaseoPort } from '../server/paseo-directory'
@@ -116,6 +116,9 @@ function openerOver({ sessions, imports = [], importError = null, imported = {},
           events.push(`importSession ${request.workspaceId}`)
           if (importError !== null) throw importError
           return { id: 'agent-imported', title: null, createdAt: new Date(clock.now).toISOString(), ...imported }
+        },
+        setCodexImportMode: async (agentId) => {
+          events.push(`setCodexImportMode ${agentId}`)
         },
         renameAgent: async ({ agentId, title }) => {
           events.push(`renameAgent ${agentId} ${title}`)
@@ -478,6 +481,25 @@ describe('import', () => {
       { restoredAgent: false, renames: [] },
       { restoredAgent: true, renames: [] },
     ])
+  })
+
+  test.each<{ provider: Provider; createdAt: string; restoredAgent: boolean; modes: string[] }>([
+    { provider: Provider.Codex, createdAt: '2026-12-14T10:00:03.000Z', restoredAgent: false, modes: ['setCodexImportMode agent-found'] },
+    { provider: Provider.Codex, createdAt: '2026-12-01T00:00:00.000Z', restoredAgent: true, modes: [] },
+    { provider: Provider.Claude, createdAt: '2026-12-14T10:00:03.000Z', restoredAgent: false, modes: [] },
+  ])('after a timed-out $provider import, the agent created at $createdAt gets the mode calls $modes', async ({ provider, createdAt, restoredAgent, modes }) => {
+    const events: string[] = []
+    const session = provider === Provider.Codex ? codexSession() : claudeSession()
+    const opener = openerOver({ sessions: [session], importError: new ImportTimeoutError(20_000), events, clock: { now: Date.parse('2026-12-14T10:00:00.000Z') } })
+    const found = agent({ id: 'agent-found', provider, sessionId: session.sessionId, workspaceId: 'wks_repo', createdAt })
+    const paseo = fakePaseo({ directory: { ...emptyDirectory, workspaces: [repoWorkspace] }, laterDirectory: { ...emptyDirectory, agents: [found], workspaces: [repoWorkspace] } })
+
+    const result = await opener.import({ provider, sessionId: session.sessionId, placement: { kind: PlacementChoiceKind.Workspace, workspaceId: 'wks_repo' }, port: paseo })
+
+    expect({ result, modes: events.filter((event) => event.startsWith('setCodexImportMode')) }).toEqual({
+      result: { agentId: 'agent-found', workspaceId: 'wks_repo', createdWorkspace: false, restoredAgent, recovered: RecoveryKind.Present },
+      modes,
+    })
   })
 
   test('an import that runs out of time keeps the created workspace, since the daemon may still finish it, and says so', async () => {
@@ -916,5 +938,42 @@ describe('localCredentialOf', () => {
       await localCredentialOf({ home: paseoHomeWith({ listen: '127.0.0.1:6767', token: null }), listen: '127.0.0.1:6767' }),
       await localCredentialOf({ home: paseoHomeWith({ listen: '127.0.0.1:6767', token: 'short' }), listen: '127.0.0.1:6767' }),
     ]).toEqual([null, null, null, null])
+  })
+})
+
+describe('importSessionInto', () => {
+  test.each<{ provider: Provider; modeError: string | null; modes: string[]; warnings: string[] }>([
+    { provider: Provider.Codex, modeError: null, modes: ['agent-1 auto-review'], warnings: [] },
+    { provider: Provider.Claude, modeError: null, modes: [], warnings: [] },
+    {
+      provider: Provider.Codex,
+      modeError: 'mode refused',
+      modes: ['agent-1 auto-review'],
+      warnings: ['imported agent agent-1, but setting its mode failed: mode refused; run: paseo agent mode agent-1 auto-review'],
+    },
+  ])('a $provider import returns the agent, sets modes $modes and warns $warnings', async ({ provider, modeError, modes, warnings }) => {
+    const requested: string[] = []
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+    type Daemon = Parameters<typeof importSessionInto>[0]
+    const daemon: Daemon = {
+      importAgent: async () => ({ id: 'agent-1', title: 'imported', createdAt: '2026-12-14T09:36:57.177Z' }) as Awaited<ReturnType<Daemon['importAgent']>>,
+      setAgentMode: async (agentId, modeId) => {
+        requested.push(`${agentId} ${modeId}`)
+        if (modeError !== null) throw new Error(modeError)
+        return null
+      },
+    }
+
+    try {
+      const imported = await importSessionInto(daemon, { provider, sessionId: CODEX_ID, cwd: '/work/repo', workspaceId: 'wks_repo', timeoutMs: 1000 })
+
+      expect({ imported, requested, warned: warn.mock.calls.flat() }).toEqual({
+        imported: { id: 'agent-1', title: 'imported', createdAt: '2026-12-14T09:36:57.177Z' },
+        requested: modes,
+        warned: warnings,
+      })
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

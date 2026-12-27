@@ -6,7 +6,6 @@ import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { Readable } from "node:stream"
 import { defineCommand, runMain } from "citty"
-import type { ImportRequest } from "../../../../paseo/plugins/session-opener/server/daemon-import.ts"
 
 const SELF = "fork-session"
 const PROJECTS = join(homedir(), ".claude", "projects")
@@ -276,7 +275,7 @@ async function paseoImport(provider: "claude" | "codex", fork: Fork, workspace?:
       const workspaceId = explicitWorkspace || (sourceAgent && await daemon.workspaceIdForAgent(sourceAgent))
       if (!workspaceId) throw new Error(`no workspace for Paseo agent ${sourceAgent}`)
       const agent = await daemon.importSession({
-        provider: provider as ImportRequest["provider"],
+        provider,
         sessionId,
         cwd,
         workspaceId,
