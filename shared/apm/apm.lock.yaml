@@ -1008,9 +1008,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: c60c8d134fe723d081d2beb8a9fe594234f7e356
-  resolved_ref: v1.47.0+c60c8d1
-  version: 1.47.0+c60c8d1
+  resolved_commit: 8db201eeaa856d29811dde6ee5dd5c73d2a9a1c7
+  resolved_ref: v1.47.1+8db201e
+  version: 1.47.1+8db201e
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1187,6 +1187,9 @@ dependencies:
   - .agents/skills/keyswitcher-update/references/signing-cert.md
   - .agents/skills/keyswitcher-update/references/threat-model.md
   - .agents/skills/keyswitcher-update/scripts/create-signing-cert.sh
+  - .agents/skills/line
+  - .agents/skills/line/SKILL.md
+  - .agents/skills/line/scripts/ax.js
   - .agents/skills/mac-diagnose
   - .agents/skills/mac-diagnose/SKILL.md
   - .agents/skills/maintenance-cleanup
@@ -1207,6 +1210,7 @@ dependencies:
   - .agents/skills/paseo-import/SKILL.md
   - .agents/skills/paseo-import/scripts/deferred-import.ts
   - .agents/skills/paseo-import/scripts/import-current-session.ts
+  - .agents/skills/paseo-import/scripts/paseo-cli.ts
   - .agents/skills/paused
   - .agents/skills/paused/SKILL.md
   - .agents/skills/refactor
@@ -1448,6 +1452,9 @@ dependencies:
   - .claude/skills/keyswitcher-update/references/signing-cert.md
   - .claude/skills/keyswitcher-update/references/threat-model.md
   - .claude/skills/keyswitcher-update/scripts/create-signing-cert.sh
+  - .claude/skills/line
+  - .claude/skills/line/SKILL.md
+  - .claude/skills/line/scripts/ax.js
   - .claude/skills/mac-diagnose
   - .claude/skills/mac-diagnose/SKILL.md
   - .claude/skills/maintenance-cleanup
@@ -1468,6 +1475,7 @@ dependencies:
   - .claude/skills/paseo-import/SKILL.md
   - .claude/skills/paseo-import/scripts/deferred-import.ts
   - .claude/skills/paseo-import/scripts/import-current-session.ts
+  - .claude/skills/paseo-import/scripts/paseo-cli.ts
   - .claude/skills/paused
   - .claude/skills/paused/SKILL.md
   - .claude/skills/refactor
@@ -1639,7 +1647,7 @@ dependencies:
     .agents/skills/find-skills/SKILL.md: sha256:124ebf5e19c69060565591ebbfbbe1c82bd36a1f32514a122688c1fb4af70839
     .agents/skills/find-skills/scripts/list-skills.ts: sha256:4cc5c7212e721ab5e8d50b7f88c5a8f26a66726e85788703c970a84747d81fe0
     .agents/skills/fork-session/SKILL.md: sha256:fcdaee7250fa818264f299077fa074e6c9ec990c9fa8f6069e93f8a7733e16cd
-    .agents/skills/fork-session/scripts/fork-session: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
+    .agents/skills/fork-session/scripts/fork-session: sha256:671e1c3422592ec4e500ea560a14ced47b4b4723acc89c2a96513f67eed1c33b
     .agents/skills/git-flow/SKILL.md: sha256:19c9cedc77ade5b4cd28e7722ac3f1f9c520d6e82556fe909ecb3cd5b10f226b
     .agents/skills/git-flow/references/commit.md: sha256:12b72f5ff6eb4ba5f0dbaaaca8c8221358d3f04fbe6621b20815a6c75d977491
     .agents/skills/git-flow/references/publish.md: sha256:a256d9353aff3167f7e1745f4e1323a0650018c64bf9668a1c42e75b6bcaabd4
@@ -1676,6 +1684,8 @@ dependencies:
     .agents/skills/keyswitcher-update/references/signing-cert.md: sha256:ccc28a89411fe8de367c1b57cf3f1fc392ae41c0367d58855b1856231cc89e2d
     .agents/skills/keyswitcher-update/references/threat-model.md: sha256:898a0a5c906ab485ef170c19ce6f2c7284d4cd16ff4319283e4d32024ba5a9ca
     .agents/skills/keyswitcher-update/scripts/create-signing-cert.sh: sha256:6664217d4da2c7d716e10726cabbec1abc0e025cd3644e1c60acce5fc477cf35
+    .agents/skills/line/SKILL.md: sha256:9d1c8681e4c2b4f51752c59e556c92b91ba1d8215d95d389b98ce1ea8f37d9ec
+    .agents/skills/line/scripts/ax.js: sha256:162ecf0e6c605027c8a7072ae219e3c82c79615e9391998302abc3cd754a8cb4
     .agents/skills/mac-diagnose/SKILL.md: sha256:7113fe11d8933b765f89c77da3f62d9a977d84113af1d45bc98ce8b8db93e2b6
     .agents/skills/maintenance-cleanup/SKILL.md: sha256:895a377135aac799d308a5905e1c56f5db0fad4e5d7689850517bda84f1ed1d0
     .agents/skills/maintenance-cleanup/scripts/scan.ts: sha256:c9e2ecc277bd1792b8d3658ef920abf5dfab0bb6cdf78e25593f09f242402306
@@ -1685,9 +1695,10 @@ dependencies:
     .agents/skills/obsidian-vault/SKILL.md: sha256:553820f589cb1e7048df7561118ab4b5967a5fc00619d9c29c55b985cfd3e7ae
     .agents/skills/op-secrets/SKILL.md: sha256:582417430cac68fb998b62b7ed7c3c45844b9943a7cfaa5cf423342a49258ee4
     .agents/skills/op-secrets/scripts/op-meta.ts: sha256:d7e9b4bc981eb5e93689cd70facd73f47d5a8278c682a6762fbf791fec6b4749
-    .agents/skills/paseo-import/SKILL.md: sha256:90b6491b9158c77fc0c8ac9e7f601e0034834b3d6a97e518889064c71f776632
-    .agents/skills/paseo-import/scripts/deferred-import.ts: sha256:868f258276c0d2cd3384a605a7afe903c48155aefbdc9d4c1b9e878e47e77961
-    .agents/skills/paseo-import/scripts/import-current-session.ts: sha256:3c498d25c9edba6babc0c9db91ac078a6268139550ab3332a61977b47b454a6a
+    .agents/skills/paseo-import/SKILL.md: sha256:9abda1e9de7882758693a22f7b727b6b74bf5388a580de6168db3675015163ad
+    .agents/skills/paseo-import/scripts/deferred-import.ts: sha256:723def6f34bcfa12de19da11c32dc9d35f1ed296fcda4cd2bc74edba193898ac
+    .agents/skills/paseo-import/scripts/import-current-session.ts: sha256:68c78030c2ac98dd7812e35fd13430eca849a479a52e4f01e5958f00dbc16a37
+    .agents/skills/paseo-import/scripts/paseo-cli.ts: sha256:413cd14dc435b3042055debbcfe9849967fb459d52da9e1cfa5142667109fb7b
     .agents/skills/paused/SKILL.md: sha256:f6f7fea822bb75e840e35d4a4b458fd6bdb668393a7b4b35b0833ed943f1f797
     .agents/skills/refactor/SKILL.md: sha256:58cf1513fbba56e773b5bfd88c7af9fab7994d0d003295e54766bcf91141f186
     .agents/skills/refactor/references/duplicated-services.md: sha256:5f1e583b81b963167199c289aaafb80de9f3f104841e982d9a2a337f8f033b42
@@ -1838,7 +1849,7 @@ dependencies:
     .claude/skills/find-skills/SKILL.md: sha256:124ebf5e19c69060565591ebbfbbe1c82bd36a1f32514a122688c1fb4af70839
     .claude/skills/find-skills/scripts/list-skills.ts: sha256:4cc5c7212e721ab5e8d50b7f88c5a8f26a66726e85788703c970a84747d81fe0
     .claude/skills/fork-session/SKILL.md: sha256:fcdaee7250fa818264f299077fa074e6c9ec990c9fa8f6069e93f8a7733e16cd
-    .claude/skills/fork-session/scripts/fork-session: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
+    .claude/skills/fork-session/scripts/fork-session: sha256:671e1c3422592ec4e500ea560a14ced47b4b4723acc89c2a96513f67eed1c33b
     .claude/skills/git-flow/SKILL.md: sha256:19c9cedc77ade5b4cd28e7722ac3f1f9c520d6e82556fe909ecb3cd5b10f226b
     .claude/skills/git-flow/references/commit.md: sha256:12b72f5ff6eb4ba5f0dbaaaca8c8221358d3f04fbe6621b20815a6c75d977491
     .claude/skills/git-flow/references/publish.md: sha256:a256d9353aff3167f7e1745f4e1323a0650018c64bf9668a1c42e75b6bcaabd4
@@ -1875,6 +1886,8 @@ dependencies:
     .claude/skills/keyswitcher-update/references/signing-cert.md: sha256:ccc28a89411fe8de367c1b57cf3f1fc392ae41c0367d58855b1856231cc89e2d
     .claude/skills/keyswitcher-update/references/threat-model.md: sha256:898a0a5c906ab485ef170c19ce6f2c7284d4cd16ff4319283e4d32024ba5a9ca
     .claude/skills/keyswitcher-update/scripts/create-signing-cert.sh: sha256:6664217d4da2c7d716e10726cabbec1abc0e025cd3644e1c60acce5fc477cf35
+    .claude/skills/line/SKILL.md: sha256:9d1c8681e4c2b4f51752c59e556c92b91ba1d8215d95d389b98ce1ea8f37d9ec
+    .claude/skills/line/scripts/ax.js: sha256:162ecf0e6c605027c8a7072ae219e3c82c79615e9391998302abc3cd754a8cb4
     .claude/skills/mac-diagnose/SKILL.md: sha256:7113fe11d8933b765f89c77da3f62d9a977d84113af1d45bc98ce8b8db93e2b6
     .claude/skills/maintenance-cleanup/SKILL.md: sha256:895a377135aac799d308a5905e1c56f5db0fad4e5d7689850517bda84f1ed1d0
     .claude/skills/maintenance-cleanup/scripts/scan.ts: sha256:c9e2ecc277bd1792b8d3658ef920abf5dfab0bb6cdf78e25593f09f242402306
@@ -1884,9 +1897,10 @@ dependencies:
     .claude/skills/obsidian-vault/SKILL.md: sha256:553820f589cb1e7048df7561118ab4b5967a5fc00619d9c29c55b985cfd3e7ae
     .claude/skills/op-secrets/SKILL.md: sha256:582417430cac68fb998b62b7ed7c3c45844b9943a7cfaa5cf423342a49258ee4
     .claude/skills/op-secrets/scripts/op-meta.ts: sha256:d7e9b4bc981eb5e93689cd70facd73f47d5a8278c682a6762fbf791fec6b4749
-    .claude/skills/paseo-import/SKILL.md: sha256:90b6491b9158c77fc0c8ac9e7f601e0034834b3d6a97e518889064c71f776632
-    .claude/skills/paseo-import/scripts/deferred-import.ts: sha256:868f258276c0d2cd3384a605a7afe903c48155aefbdc9d4c1b9e878e47e77961
-    .claude/skills/paseo-import/scripts/import-current-session.ts: sha256:3c498d25c9edba6babc0c9db91ac078a6268139550ab3332a61977b47b454a6a
+    .claude/skills/paseo-import/SKILL.md: sha256:9abda1e9de7882758693a22f7b727b6b74bf5388a580de6168db3675015163ad
+    .claude/skills/paseo-import/scripts/deferred-import.ts: sha256:723def6f34bcfa12de19da11c32dc9d35f1ed296fcda4cd2bc74edba193898ac
+    .claude/skills/paseo-import/scripts/import-current-session.ts: sha256:68c78030c2ac98dd7812e35fd13430eca849a479a52e4f01e5958f00dbc16a37
+    .claude/skills/paseo-import/scripts/paseo-cli.ts: sha256:413cd14dc435b3042055debbcfe9849967fb459d52da9e1cfa5142667109fb7b
     .claude/skills/paused/SKILL.md: sha256:f6f7fea822bb75e840e35d4a4b458fd6bdb668393a7b4b35b0833ed943f1f797
     .claude/skills/refactor/SKILL.md: sha256:58cf1513fbba56e773b5bfd88c7af9fab7994d0d003295e54766bcf91141f186
     .claude/skills/refactor/references/duplicated-services.md: sha256:5f1e583b81b963167199c289aaafb80de9f3f104841e982d9a2a337f8f033b42
@@ -1935,13 +1949,13 @@ dependencies:
     .claude/skills/worktree-open/scripts/link-and-open.ts: sha256:4c7f1cad9409d0fd4872e15bea195d2573903152759982f94245f6b59cc2c5fa
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:08929bbabdbf9e79089200c696271cdc5d250db64c1ecf2e7095f13a672f7de6
+  content_hash: sha256:d89a9924c15b3d03b36c1cea399eb4a8f8cdcff05799d6fd488fac5113ee0106
   package_targets:
   - claude
   - codex
   constraint: ^1.0.0
-  resolved_tag: v1.47.0+c60c8d1
-  resolved_at: '2026-12-26T14:54:01+00:00'
+  resolved_tag: v1.47.1+8db201e
+  resolved_at: '2026-12-27T07:22:01+00:00'
   declared_license: UNLICENSED
 - repo_url: yoshintame/dbml-viewer
   name: dbml-viewer
@@ -3704,7 +3718,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
+  content_hash: sha256:671e1c3422592ec4e500ea560a14ced47b4b4723acc89c2a96513f67eed1c33b
 - kind: project-relative
   target: claude
   value: .claude/skills/git-flow
@@ -4139,6 +4153,33 @@ deployments:
   content_hash: sha256:6664217d4da2c7d716e10726cabbec1abc0e025cd3644e1c60acce5fc477cf35
 - kind: project-relative
   target: claude
+  value: .claude/skills/line
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/line/SKILL.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:9d1c8681e4c2b4f51752c59e556c92b91ba1d8215d95d389b98ce1ea8f37d9ec
+- kind: project-relative
+  target: claude
+  value: .claude/skills/line/scripts/ax.js
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:162ecf0e6c605027c8a7072ae219e3c82c79615e9391998302abc3cd754a8cb4
+- kind: project-relative
+  target: claude
   value: .claude/skills/mac-diagnose
   runtime: null
   scope: user
@@ -4298,7 +4339,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:90b6491b9158c77fc0c8ac9e7f601e0034834b3d6a97e518889064c71f776632
+  content_hash: sha256:9abda1e9de7882758693a22f7b727b6b74bf5388a580de6168db3675015163ad
 - kind: project-relative
   target: claude
   value: .claude/skills/paseo-import/scripts/deferred-import.ts
@@ -4307,7 +4348,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:868f258276c0d2cd3384a605a7afe903c48155aefbdc9d4c1b9e878e47e77961
+  content_hash: sha256:723def6f34bcfa12de19da11c32dc9d35f1ed296fcda4cd2bc74edba193898ac
 - kind: project-relative
   target: claude
   value: .claude/skills/paseo-import/scripts/import-current-session.ts
@@ -4316,7 +4357,16 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:3c498d25c9edba6babc0c9db91ac078a6268139550ab3332a61977b47b454a6a
+  content_hash: sha256:68c78030c2ac98dd7812e35fd13430eca849a479a52e4f01e5958f00dbc16a37
+- kind: project-relative
+  target: claude
+  value: .claude/skills/paseo-import/scripts/paseo-cli.ts
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:413cd14dc435b3042055debbcfe9849967fb459d52da9e1cfa5142667109fb7b
 - kind: project-relative
   target: claude
   value: .claude/skills/paused
@@ -8294,7 +8344,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:5a3574c1aa9ed37b03471392f8686fc081c40914fe958043000e49804acaa3ba
+  content_hash: sha256:671e1c3422592ec4e500ea560a14ced47b4b4723acc89c2a96513f67eed1c33b
 - kind: project-relative
   target: codex
   value: .agents/skills/git-flow
@@ -8729,6 +8779,33 @@ deployments:
   content_hash: sha256:6664217d4da2c7d716e10726cabbec1abc0e025cd3644e1c60acce5fc477cf35
 - kind: project-relative
   target: codex
+  value: .agents/skills/line
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/line/SKILL.md
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:9d1c8681e4c2b4f51752c59e556c92b91ba1d8215d95d389b98ce1ea8f37d9ec
+- kind: project-relative
+  target: codex
+  value: .agents/skills/line/scripts/ax.js
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:162ecf0e6c605027c8a7072ae219e3c82c79615e9391998302abc3cd754a8cb4
+- kind: project-relative
+  target: codex
   value: .agents/skills/mac-diagnose
   runtime: null
   scope: user
@@ -8888,7 +8965,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:90b6491b9158c77fc0c8ac9e7f601e0034834b3d6a97e518889064c71f776632
+  content_hash: sha256:9abda1e9de7882758693a22f7b727b6b74bf5388a580de6168db3675015163ad
 - kind: project-relative
   target: codex
   value: .agents/skills/paseo-import/scripts/deferred-import.ts
@@ -8897,7 +8974,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:868f258276c0d2cd3384a605a7afe903c48155aefbdc9d4c1b9e878e47e77961
+  content_hash: sha256:723def6f34bcfa12de19da11c32dc9d35f1ed296fcda4cd2bc74edba193898ac
 - kind: project-relative
   target: codex
   value: .agents/skills/paseo-import/scripts/import-current-session.ts
@@ -8906,7 +8983,16 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:3c498d25c9edba6babc0c9db91ac078a6268139550ab3332a61977b47b454a6a
+  content_hash: sha256:68c78030c2ac98dd7812e35fd13430eca849a479a52e4f01e5958f00dbc16a37
+- kind: project-relative
+  target: codex
+  value: .agents/skills/paseo-import/scripts/paseo-cli.ts
+  runtime: null
+  scope: user
+  owners:
+  - yoshintame/agent-harness
+  active_owner: yoshintame/agent-harness
+  content_hash: sha256:413cd14dc435b3042055debbcfe9849967fb459d52da9e1cfa5142667109fb7b
 - kind: project-relative
   target: codex
   value: .agents/skills/paused
