@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 const script = resolve(import.meta.dir, '..', '.apm', 'skills', 'catch-up', 'scripts', 'vault-region.ts')
 const vaultTypesModules =
   process.env.CATCH_UP_VAULT_TYPES_NODE_MODULES ??
-  join(homedir(), 'Development', 'work', 'senate', 'senate@docs', 'vault', 'node_modules')
+  join(homedir(), 'Documents', 'obsidian', 'yoshintame', 'node_modules')
 const hasVaultTypes = existsSync(join(vaultTypesModules, 'vault-types', 'package.json'))
 
 let root: string
