@@ -35,7 +35,7 @@ function runHook() {
 test.each([
   ['AGENTS.md alone', ['AGENTS.md'], 'AGENTS.md'],
   ['CLAUDE.md alone', ['CLAUDE.md'], 'CLAUDE.md'],
-  ['AGENTS.md ahead of CLAUDE.md', ['AGENTS.md', 'CLAUDE.md'], 'AGENTS.md'],
+  ['CLAUDE.md ahead of AGENTS.md', ['AGENTS.md', 'CLAUDE.md'], 'CLAUDE.md'],
 ])('a trusted repository delivers %s', (_, files, expected) => {
   for (const file of files) writeFileSync(join(target, file), `rules from ${file}\n`)
   const { code, out, err } = runHook()
