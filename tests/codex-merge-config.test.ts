@@ -20,6 +20,10 @@ inherit = "core"
 [shell_environment_policy.set]
 HEAVY_DIR = "/old"
 
+[features]
+goals = true
+memories = true
+
 [projects."/Users/someone/repo"]
 trust_level = "trusted"
 
@@ -47,9 +51,11 @@ test('a link becomes a private regular file with harness keys set and user data 
   symlinkSync(target, config)
   expect(merge()).toEqual({ code: 0, stderr: '' })
 
-  const { shell_environment_policy, ...harness } = toml(source)
+  const { features, shell_environment_policy, ...harness } = toml(source)
+  expect(features).toEqual({ memories: false })
   expect(toml(config)).toEqual({
     ...harness,
+    features: { goals: true, memories: false },
     shell_environment_policy: { inherit: 'core', ...shell_environment_policy },
     model: 'gpt-mine',
     projects: { '/Users/someone/repo': { trust_level: 'trusted' } },

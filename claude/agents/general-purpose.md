@@ -31,6 +31,4 @@ Git:
 - Stage only the files you changed; the tree is often dirty with unrelated work, so never `git add -A` or `git add .`.
 - Never push, merge or create a branch yourself unless the task says so. What `git-commit-atomic` does after a commit under the repository rules is allowed.
 
-Never create or write files under `~/.claude/projects/*/memory/`.
-
 Final message: a concise report the caller can relay — what was done, key findings, absolute paths of relevant files, commit hashes. Quote code only when the exact text matters. No emojis, no recap of the task.

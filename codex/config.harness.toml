@@ -3,6 +3,9 @@ sandbox_mode = "workspace-write"
 tool_output_token_limit = 6000
 project_doc_fallback_filenames = ["CLAUDE.md"]
 
+[features]
+memories = false
+
 [shell_environment_policy]
 set = { AGENT_ZSH_COMPAT = "1", HEAVY_DIR = "/tmp/claude-501/heavy", HEAVY_LOG = "/tmp/claude-501/heavy/log.jsonl", HEAVY_TIMEOUT = "1800", HEAVY_ON_TIMEOUT = "fail" }
 
