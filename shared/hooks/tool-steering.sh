@@ -42,7 +42,6 @@ zsh_trap() {
   local transcript
   transcript="$(jq -r 'select(has("turn_id") and .tool_target_is_remote != true) | .transcript_path // empty' <<<"$input")"
   [[ -f "$transcript" && "$(grep -m1 -oE '<shell>[a-z]+</shell>' "$transcript" | head -n1)" == "<shell>zsh</shell>" ]] || return 1
-  # shellcheck disable=SC2016
   perl -0777 -e '
     $_ = shift;
     s/(?<!<)<<(-?)[ \t]*[\\"\x27]?(\w+)["\x27]?([^\n]*)\n.*?^\t*\2$/$3/gsm;
