@@ -55,7 +55,7 @@ zsh_trap() {
       || /$start(?:(?:local|declare|typeset|export|readonly)$args)?(?:status=|path=(?!\())/
       || /$start(?:for[ \t]+|read$args)(?:status|path)(?![^\s;&|()<>])/
       || /\$\{?(?:PIPESTATUS|BASH_REMATCH)\b|\$\{!\w|\$\{\w+\[0\]/);
-  ' "$cmd"
+  ' -- "$cmd"
 }
 
 if zsh_trap; then

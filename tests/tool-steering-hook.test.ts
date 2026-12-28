@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -115,6 +115,13 @@ test.each([
   '[[ $x =~ ^(status=|path=) ]] && echo ok',
 ])('Codex in zsh allows %j', (command) => {
   expect(reason(command)).toBeUndefined()
+})
+
+test('a command that begins with -e is checked as text, not run as Perl', () => {
+  const effect = join(tmp, 'executed')
+  expect(reason(`-eBEGIN { open my $f, ">", "${effect}" }`)).toBeUndefined()
+  expect(existsSync(effect)).toBe(false)
+  expect(reason('-e 1; status=1')).toContain('zsh')
 })
 
 test('the zsh check needs a Codex payload whose transcript names zsh', () => {
