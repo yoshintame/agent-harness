@@ -19,7 +19,7 @@ const CHOICES: Record<string, unknown[]> = {
   review: [true, false],
   push_deploys: [true, false],
 }
-const TEXTS = ['base', 'branch_format', 'commit_format', 'commit_notes']
+const TEXTS = ['base', 'start_notes', 'branch_format', 'commit_format', 'commit_notes']
 const RIGHTS = ['push', 'pr', 'merge']
 const LONG_LIVED = ['main', 'master', 'trunk', 'develop']
 const MERGE_FIELDS = ['via', 'commits', 'update', 'merge_commit', 'after_commit']
@@ -97,7 +97,7 @@ function parseRules(text: string, source: string, remote?: string) {
     if (key !== 'allow' && !CHOICES[key] && !TEXTS.includes(key)) refuse(`${key} is not a known field`)
   }
 
-  const texts = section as Partial<Record<'base' | 'branch_format' | 'commit_format' | 'commit_notes', string>>
+  const texts = section as Partial<Record<'base' | 'start_notes' | 'branch_format' | 'commit_format' | 'commit_notes', string>>
   const rules = { ...DEFAULTS, via: remote ? 'pr' : 'local', ...texts, text }
   const { work, via, commits, update, merge_commit, after_commit, review } = rules
   const extra = MERGE_FIELDS.find((key) => key in section)
@@ -162,9 +162,10 @@ function printRules(root: string, config: Config, action: string): void {
   }
 }
 
-function printStartRules({ work, via, remote, base, branch_format }: Config): void {
+function printStartRules({ work, via, remote, base, start_notes, branch_format }: Config): void {
   console.log(`work: ${work === 'trunk' ? `commit directly to ${base}` : 'in its own branch and worktree'}`)
-  console.log(`start from: ${via === 'pr' ? `${remote}/${base}, fetch it first` : (base ?? 'unknown')}`)
+  console.log(`start from: ${start_notes ?? (via === 'pr' ? `${remote}/${base}, fetch it first` : (base ?? 'unknown'))}`)
+  if (start_notes && remote) console.log(`fetch first: ${remote}`)
   console.log(`branch name: ${branch_format ?? 'no fixed format'}`)
 }
 

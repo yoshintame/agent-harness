@@ -50,11 +50,12 @@ cache_key="${cache_dir}/${session_id}_${repo_hash}"
 [ -f "$cache_key" ] && exit 0
 
 claude_md=""
-for candidate in "$target_repo/CLAUDE.md" "$target_repo/.claude/CLAUDE.md"; do
+for candidate in "$target_repo/CLAUDE.md" "$target_repo/.claude/CLAUDE.md" "$target_repo/AGENTS.md"; do
   [ -f "$candidate" ] && claude_md="$candidate" && break
 done
 
 [ -z "$claude_md" ] && exit 0
+[ "$(cat "$claude_md")" = "@AGENTS.md" ] && [ -f "$target_repo/AGENTS.md" ] && claude_md="$target_repo/AGENTS.md"
 
 touch "$cache_key"
 
