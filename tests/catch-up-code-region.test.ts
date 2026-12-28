@@ -88,7 +88,7 @@ beforeEach(() => {
     GIT_AUTHOR_EMAIL: 't@t',
     GIT_COMMITTER_NAME: 't',
     GIT_COMMITTER_EMAIL: 't@t',
-    TZ: 'UTC',
+    TZ: process.env.TZ ?? 'UTC',
   }
   mkdirSync(origin)
   gitIn(origin, ['init', '-q', '--bare', '-b', 'main'])
