@@ -80,7 +80,7 @@ problem     «сломано» — вход, деферрабельный (ле�
 - Имя — семантичное и vault-уникальное; `<slug-дока>-N.png` — безопасный дефолт (гарантирует резолв wikilink), описательное (`ear-lesion-01.png`) — лучше.
 - Embed — wikilink: `![[<имя>.png]]` (vault на shortest-path). Markdown-ссылки `![](…)` не использовать.
 - Нативная вставка в Obsidian настроена на `./assets` (`attachmentFolderPath`) — кладёт в `assets/` рядом с заметкой.
-- **Скрины, вставленные в чат агенту** — не файлы, а base64 в session-транскрипте: достать байты скриптом `extract-images` (механизм — в глобальном `AGENTS.md`), затем разложить по правилам выше.
+- **Скрины, вставленные в чат агенту** — файл по пути из сообщения; пути нет — достать из транскрипта Claude скриптом `extract-images` (`extract-images --help`). Разложить по правилам выше.
 - Решение и обоснование: `areas/vault-management/decisions/assets-colocated-in-instance-folder.md`.
 
 ## Связи — только во frontmatter
