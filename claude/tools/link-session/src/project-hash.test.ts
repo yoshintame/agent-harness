@@ -19,9 +19,9 @@ describe("projectHash", () => {
     expect(projectHash("/a/b.c_d")).toBe("-a-b-c-d");
   });
 
-  test("at-sign (worktree names like senate@crm-frontend) is replaced", () => {
-    expect(projectHash("/Users/yoshintame/.local/share/worktrees/senate@crm-frontend/persist-rework")).toBe(
-      "-Users-yoshintame--local-share-worktrees-senate-crm-frontend-persist-rework",
+  test("at-sign (worktree names like acme@crm-frontend) is replaced", () => {
+    expect(projectHash("/Users/yoshintame/.local/share/worktrees/acme@crm-frontend/persist-rework")).toBe(
+      "-Users-yoshintame--local-share-worktrees-acme-crm-frontend-persist-rework",
     );
   });
 
@@ -43,8 +43,8 @@ describe("projectHash", () => {
   describe("golden cases observed in ~/.claude/projects", () => {
     const cases: Array<[string, string]> = [
       ["/Users/yoshintame/.dotfiles", "-Users-yoshintame--dotfiles"],
-      ["/Users/yoshintame/Development/work/senate/senate@docs", "-Users-yoshintame-Development-work-senate-senate-docs"],
-      ["/Users/yoshintame/Development/work/senate/senate@e2e", "-Users-yoshintame-Development-work-senate-senate-e2e"],
+      ["/Users/yoshintame/Development/work/acme/acme@docs", "-Users-yoshintame-Development-work-acme-acme-docs"],
+      ["/Users/yoshintame/Development/work/acme/acme@e2e", "-Users-yoshintame-Development-work-acme-acme-e2e"],
       ["/Users/yoshintame/Documents/obsidian/yoshintame", "-Users-yoshintame-Documents-obsidian-yoshintame"],
       ["/private/tmp", "-private-tmp"],
     ];

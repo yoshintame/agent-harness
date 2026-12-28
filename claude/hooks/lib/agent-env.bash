@@ -1,11 +1,11 @@
-_vtb_tz() {
+_sync_tz() {
   local tz
-  tz=$(command git config --get vtb.tz 2>/dev/null)
+  tz=$(command git config --get user.timezone 2>/dev/null)
   if [ -n "$tz" ]; then export TZ="$tz"; else unset TZ; fi
 }
 
-cd() { builtin cd "$@" && _vtb_tz; }
+cd() { builtin cd "$@" && _sync_tz; }
 
 rm() { command gtrash put "$@"; }
 
-_vtb_tz
+_sync_tz
