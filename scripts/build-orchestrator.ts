@@ -18,14 +18,12 @@ const frontmatter = [
 
 export class BuildError extends Error {}
 
-function trimBlankLines(text: string): string {
-  const lines = text.split('\n')
-  while (lines.length > 0 && lines[0]!.trim() === '') lines.shift()
-  while (lines.length > 0 && lines[lines.length - 1]!.trim() === '') lines.pop()
-  return lines.join('\n')
+export function orchestratorText(systemPrompt: string): string {
+  const parts = [systemPrompt, ...[rolePath, rulesPath].map((path) => readFileSync(path, 'utf8'))]
+  return `${[frontmatter, orchestratorSentinel, ...parts.map((part) => part.trim())].join('\n\n')}\n`
 }
 
-export function buildOrchestrator(): { path: string; bytes: number } {
+export function buildOrchestrator(): void {
   if (!existsSync(systemPromptPath)) {
     throw new BuildError(`missing ${relative(repoRoot, systemPromptPath)}: run \`bun scripts/vendor-claude-code.ts\` first`)
   }
@@ -33,15 +31,10 @@ export function buildOrchestrator(): { path: string; bytes: number } {
   if (branch !== undefined && branch !== mainBranch) {
     throw new BuildError(`${relative(repoRoot, vendorDir)} is on ${branch}: the orchestrator is built from its ${mainBranch} branch, switch back first`)
   }
-  const systemPrompt = trimBlankLines(readFileSync(systemPromptPath, 'utf8'))
-  const role = trimBlankLines(readFileSync(rolePath, 'utf8'))
-  const rules = trimBlankLines(readFileSync(rulesPath, 'utf8'))
-  const text = `${frontmatter}\n\n${orchestratorSentinel}\n\n${systemPrompt}\n\n${role}\n\n${rules}\n`
+  const text = orchestratorText(readFileSync(systemPromptPath, 'utf8'))
   mkdirSync(dirname(orchestratorPath), { recursive: true })
   writeFileSync(orchestratorPath, text)
-  const bytes = Buffer.byteLength(text)
-  console.log(`wrote ${relative(repoRoot, orchestratorPath)} (${bytes} bytes)`)
-  return { path: orchestratorPath, bytes }
+  console.log(`wrote ${relative(repoRoot, orchestratorPath)} (${Buffer.byteLength(text)} bytes)`)
 }
 
 const main = defineCommand({

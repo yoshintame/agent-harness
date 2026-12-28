@@ -2,6 +2,7 @@
 [[hooks.SessionStart.hooks]]
 type = "command"
 command = "codex/hooks/main-session.sh"
+additionalContextLimit = 10000
 
 [[hooks.UserPromptSubmit]]
 [[hooks.UserPromptSubmit.hooks]]
