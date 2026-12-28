@@ -1008,9 +1008,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: d9143d563f11f6bd8ab44421c90f27efd85a5b8f
-  resolved_ref: v1.50.0+d9143d5
-  version: 1.50.0+d9143d5
+  resolved_commit: e9e5612cd0bdd0583b39f950758e1fa3424abfdd
+  resolved_ref: v1.50.1+e9e5612
+  version: 1.50.1+e9e5612
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1722,7 +1722,7 @@ dependencies:
     .agents/skills/review-cycle/references/launch.md: sha256:58fc3d78e507c128abf9f4d0ba71f95e5cbbfb579b629312014ec6a3efadd3dc
     .agents/skills/review-cycle/scripts/agent-role.ts: sha256:584dc9df62d4ec6d87d63f1bd0ef339a08b63017bb656651c3a2970f88adc7de
     .agents/skills/review-cycle/scripts/paseo-session.ts: sha256:efb4bd8bc34ac9ab7b181ad09f9001e48e7f8d384a1405b5edf4e7c805443466
-    .agents/skills/review-cycle/scripts/paseo-workspace.ts: sha256:f7fd4ef7815aad82558d4154d02376e748be39ffd742b4861e72a5e3bc40ec05
+    .agents/skills/review-cycle/scripts/paseo-workspace.ts: sha256:00d217ea69eb256ccfdf1fe7f53abcc470c641b59391dd9d6dbf73a99d8b78f0
     .agents/skills/review-cycle/scripts/review-slot.ts: sha256:827d4bd711fab92340024d0b0544e234bb6f67869209652c87a68418db9918ee
     .agents/skills/review-cycle/scripts/reviewer-exit.ts: sha256:a3a3d23dcf2095eb67b7c91cdfe1c2ce92d814333751bf70512eea4c61eb4d29
     .agents/skills/review-cycle/scripts/run-reviewer.ts: sha256:b9687f7931c38014780e856bd50116817f481699a14bc0aaa51145fba8db8297
@@ -1925,7 +1925,7 @@ dependencies:
     .claude/skills/review-cycle/references/launch.md: sha256:58fc3d78e507c128abf9f4d0ba71f95e5cbbfb579b629312014ec6a3efadd3dc
     .claude/skills/review-cycle/scripts/agent-role.ts: sha256:584dc9df62d4ec6d87d63f1bd0ef339a08b63017bb656651c3a2970f88adc7de
     .claude/skills/review-cycle/scripts/paseo-session.ts: sha256:efb4bd8bc34ac9ab7b181ad09f9001e48e7f8d384a1405b5edf4e7c805443466
-    .claude/skills/review-cycle/scripts/paseo-workspace.ts: sha256:f7fd4ef7815aad82558d4154d02376e748be39ffd742b4861e72a5e3bc40ec05
+    .claude/skills/review-cycle/scripts/paseo-workspace.ts: sha256:00d217ea69eb256ccfdf1fe7f53abcc470c641b59391dd9d6dbf73a99d8b78f0
     .claude/skills/review-cycle/scripts/review-slot.ts: sha256:827d4bd711fab92340024d0b0544e234bb6f67869209652c87a68418db9918ee
     .claude/skills/review-cycle/scripts/reviewer-exit.ts: sha256:a3a3d23dcf2095eb67b7c91cdfe1c2ce92d814333751bf70512eea4c61eb4d29
     .claude/skills/review-cycle/scripts/run-reviewer.ts: sha256:b9687f7931c38014780e856bd50116817f481699a14bc0aaa51145fba8db8297
@@ -1953,13 +1953,13 @@ dependencies:
     .claude/skills/worktree-open/scripts/link-and-open.ts: sha256:4c7f1cad9409d0fd4872e15bea195d2573903152759982f94245f6b59cc2c5fa
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:01bc4062a7eb006857694ed61451e55c7cc89b9fca8931e38df89f0dbe7f0ded
+  content_hash: sha256:4c2fd07c829f34a7a3171f6512ae98f15b4b283aa3091f3723f0c9b1be430109
   package_targets:
   - claude
   - codex
   constraint: ^1.0.0
-  resolved_tag: v1.50.0+d9143d5
-  resolved_at: '2026-12-28T17:50:28+00:00'
+  resolved_tag: v1.50.1+e9e5612
+  resolved_at: '2026-12-28T18:29:42+00:00'
   declared_license: UNLICENSED
 - repo_url: yoshintame/dbml-viewer
   name: dbml-viewer
@@ -5252,7 +5252,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:f7fd4ef7815aad82558d4154d02376e748be39ffd742b4861e72a5e3bc40ec05
+  content_hash: sha256:00d217ea69eb256ccfdf1fe7f53abcc470c641b59391dd9d6dbf73a99d8b78f0
 - kind: project-relative
   target: claude
   value: .claude/skills/review-cycle/scripts/review-slot.ts
@@ -9887,7 +9887,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:f7fd4ef7815aad82558d4154d02376e748be39ffd742b4861e72a5e3bc40ec05
+  content_hash: sha256:00d217ea69eb256ccfdf1fe7f53abcc470c641b59391dd9d6dbf73a99d8b78f0
 - kind: project-relative
   target: codex
   value: .agents/skills/review-cycle/scripts/review-slot.ts
