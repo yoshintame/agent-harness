@@ -476,7 +476,7 @@ describe("git-commit-atomic e2e", () => {
     test.each([
       ["a trailing comment", { "a.ts": "const a = 1 // one\n/* x */ run()\n" }],
       ["a shebang", { "a.sh": "#!/usr/bin/env bash\necho\n" }],
-      ["a tool directive", { "a.ts": "// eslint-disable-next-line no-console\n// @ts-expect-error\n// SPDX-License-Identifier: MIT\n", "a.sh": "# shellcheck disable=SC2016\n" }],
+      ["a tool directive", { "a.ts": "// eslint-disable-next-line no-console\n// @ts-expect-error\n// oxfmt-ignore\n// SPDX-License-Identifier: MIT\n", "a.sh": "# shellcheck disable=SC2016\n" }],
       ["a reference directive", { "a.ts": '/// <reference types="bun" />\n/// <reference path="./b.d.ts" />\n/// <reference lib="dom" />\n' }],
       ["a one-line type annotation", { "a.js": "/** @type {import('a').B<{ c: 1 }>} */\n/** @satisfies {A} */\n" }],
       ["a jsx pragma", { "a.tsx": "/** @jsx h */\n/* @jsxImportSource preact */\n/** @jsxRuntime classic @jsxFrag Fragment */\n" }],

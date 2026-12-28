@@ -35,7 +35,7 @@ const COMMENT_STARTS: [string, RegExp][] = [
 ]
 const TOOL_DIRECTIVES = [
   /^#!\s*\//,
-  /^\W*(eslint|oxlint|biome-ignore|prettier-ignore|stylua|selene|luacheck|@?ts-|shellcheck|noqa|type: ignore|pragma|(end)?region\b|(c8|v8|istanbul) ignore|SPDX-|copyright\b)/i,
+  /^\W*(eslint|oxlint|oxfmt|biome-ignore|prettier-ignore|stylua|selene|luacheck|@?ts-|shellcheck|noqa|type: ignore|pragma|(end)?region\b|(c8|v8|istanbul) ignore|SPDX-|copyright\b)/i,
   /^\W*(@(vitest|jest)-environment\b|(ruff|fmt):|swift-tools-version\b)/,
   /^\/\/\/\s*<reference\s+(types|path|lib)\s*=/,
   /^\/\*\*?\s*(@(type|satisfies)\s*\{.*\}|(@jsx\w*\s+[^\s*]+\s*)+)\s*\*\/$/,
