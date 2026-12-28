@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -11,19 +11,44 @@ symlinkSync(join(root, 'claude/hooks/session-start.sh'), linked)
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }))
 
-function run(env: { PASEO_AGENT_ID: string; AGENT_HARNESS_CHILD: string }) {
+const inPaseo = { PASEO_AGENT_ID: 'agent-1', AGENT_HARNESS_CHILD: '' }
+
+function run(env: typeof inPaseo, input = {}) {
   const result = Bun.spawnSync([linked], {
     env: { ...process.env, ...env, HOME: tmp, WT_HOOK_LOG: '0' },
-    stdin: Buffer.from(JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'session', cwd: tmp })),
+    stdin: Buffer.from(JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'session', cwd: tmp, ...input })),
   })
   expect({ code: result.exitCode, stderr: result.stderr.toString() }).toEqual({ code: 0, stderr: '' })
   return result.stdout.toString()
 }
 
-test('a Claude session in Paseo receives the Paseo rules', () => {
-  expect(JSON.parse(run({ PASEO_AGENT_ID: 'agent-1', AGENT_HARNESS_CHILD: '' }))).toEqual({
+function transcript(name: string, additionalContext: string) {
+  const path = join(tmp, `${name}.jsonl`)
+  const attachment = { type: 'hook_additional_context', content: [additionalContext], hookEvent: 'SessionStart' }
+  writeFileSync(path, `${JSON.stringify({ type: 'user' })}\n${JSON.stringify({ type: 'attachment', attachment })}\n`)
+  return path
+}
+
+const withRules = transcript('with-rules', paseo)
+const withoutRules = transcript('without-rules', 'other')
+const missing = join(tmp, 'missing.jsonl')
+
+test.each([
+  ['startup', withRules],
+  ['clear', withRules],
+  ['compact', withRules],
+  ['resume', withoutRules],
+  ['resume', missing],
+  ['fork', withoutRules],
+  ['fork', missing],
+])('a Claude session in Paseo receives the Paseo rules on %s with %s', (source, transcript_path) => {
+  expect(JSON.parse(run(inPaseo, { source, transcript_path }))).toEqual({
     hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: paseo },
   })
+})
+
+test.each(['resume', 'fork'])('%s adds nothing while the transcript holds the Paseo rules', (source) => {
+  expect(run(inPaseo, { source, transcript_path: withRules })).toBe('')
 })
 
 test.each([

@@ -9,7 +9,12 @@ _lib="$(dirname "$_self")/lib/cc-link.sh"
 input="$(cat)"
 
 paseo="$(dirname "$_self")/../../shared/prompts/paseo.md"
-if [ -n "${PASEO_AGENT_ID:-}" ] && [ -z "${AGENT_HARNESS_CHILD:-}" ] && [ -f "$paseo" ]; then
+in_history() {
+  local transcript
+  transcript="$(printf '%s' "$input" | jq -r 'select(.source == "resume" or .source == "fork") | .transcript_path // empty')"
+  [ -f "$transcript" ] && grep -qaF -e "$(sed 's/\..*//;q' "$paseo")" -- "$transcript"
+}
+if [ -n "${PASEO_AGENT_ID:-}" ] && [ -z "${AGENT_HARNESS_CHILD:-}" ] && [ -f "$paseo" ] && ! in_history; then
   jq -Rcs '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: .}}' "$paseo"
 fi
 
