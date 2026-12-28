@@ -38,10 +38,32 @@ deny() {
   exit 0
 }
 
+zsh_trap() {
+  local transcript
+  transcript="$(jq -r 'select(has("turn_id") and .tool_target_is_remote != true) | .transcript_path // empty' <<<"$input")"
+  [[ -f "$transcript" && "$(grep -m1 -oE '<shell>[a-z]+</shell>' "$transcript" | head -n1)" == "<shell>zsh</shell>" ]] || return 1
+  # shellcheck disable=SC2016
+  perl -0777 -e '
+    $_ = shift;
+    s/(?<!<)<<(-?)[ \t]*[\\"\x27]?(\w+)["\x27]?([^\n]*)\n.*?^\t*\2$/$3/gsm;
+    s@\$\x27(?:\\.|[^\x27\\])*\x27|\x27[^\x27]*\x27|\\.|"((?:\\.|[^"\\])*)"|(?<![^\s;&|()])#[^\n]*@
+      my $s = $1 // ""; $s =~ s/\\.//gs; join "", "Q", $s =~ /\$\{[^\s}]*|\$\w+/g @gse;
+    my $start = qr/(?:^|[;&|(){\n]|\b(?:do|then|else|if|elif|while|until|time)\s)\s*(?:\w+=\S*\s+)*/;
+    my $args = qr/(?:[ \t]+[^\s;&|()<>]+)*?[ \t]+/;
+    exit !(/$start(?:(?:local|declare|typeset|export|readonly)$args)?(?:status=|path=(?!\())/
+      || /$start(?:for[ \t]+|read$args)(?:status|path)(?![^\s;&|()<>])/
+      || /\$\{?(?:PIPESTATUS|BASH_REMATCH)\b|\$\{!\w|\$\{\w+\[0\]/);
+  ' "$cmd"
+}
+
+if zsh_trap; then
+  deny "Codex runs this command in zsh, where assigning \`status\` or \`path\`, \$PIPESTATUS, BASH_REMATCH, \${!v} and \${a[0]} fail or give wrong results. Rename the variable, or run the script as \`bash -c '...'\` in single quotes."
+fi
+
 if echo "$scan" | grep -qE '(^|[;&|`(]\s*)(npm|yarn)\s' \
    && ! echo "$scan" | grep -qE '(^|[;&|`(]\s*)(FORCE_NPM=1|FORCE_YARN=1)\s' \
    && ! echo "$scan" | grep -qE '(^|[;&|`(]\s*)npm\s+view\s'; then
-  deny "Prefer bun over npm/yarn. Common substitutions: npm install -> bun install, npm run X -> bun run X, npm test -> bun test, npx X -> bunx X. If the project genuinely requires npm/yarn, prefix the command with the matching force flag, e.g. \`FORCE_NPM=1 npm ci\` or \`FORCE_YARN=1 yarn install\`. The flag must appear at the start of the command (or right after a segment delimiter like ; && || |)."
+  deny "Prefer bun over npm/yarn. Common substitutions: npm install -> bun install, npm run X -> bun run X, npm test -> bun run test, npx X -> bunx X. If the project genuinely requires npm/yarn, prefix the command with the matching force flag, e.g. \`FORCE_NPM=1 npm ci\` or \`FORCE_YARN=1 yarn install\`. The flag must appear at the start of the command (or right after a segment delimiter like ; && || |)."
 fi
 
 if echo "$scan" | grep -qE '(^|[;&|`(]\s*)(pip|pip3)\s' \
