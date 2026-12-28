@@ -56,6 +56,8 @@
 #   --author "Name <email>"         override commit author (GIT_AUTHOR_*)
 #   --date <when>                   override author date (GIT_AUTHOR_DATE)
 #   --allow-empty-message           don't abort on empty post-edit message
+#   --allow-comments                commit whole-line code comments the diff adds;
+#                                   without it --auto and --no-edit exit 2 on them
 #
 # Unknown flags are rejected with exit 2.
 
@@ -76,6 +78,7 @@ SIGNOFF=0
 GPG_SIGN=()
 ALLOW_EMPTY_MSG=0
 NO_VERIFY=0
+ALLOW_COMMENTS=0
 AUTHOR=""
 DATE=""
 REPO=""
@@ -93,6 +96,7 @@ while [ $# -gt 0 ]; do
         --gpg-sign=*) GPG_SIGN=("-S${1#--gpg-sign=}"); shift ;;
         -n|--no-verify) NO_VERIFY=1; shift ;;
         --allow-empty-message) ALLOW_EMPTY_MSG=1; shift ;;
+        --allow-comments) ALLOW_COMMENTS=1; shift ;;
         --author=*) AUTHOR="${1#--author=}"; shift ;;
         --author) AUTHOR="${2:-}"; shift 2 ;;
         --date=*) DATE="${1#--date=}"; shift ;;
@@ -133,6 +137,12 @@ if [ "$SIGNING" = false ] && [ ${#GPG_SIGN[@]} -gt 0 ]; then
     exit 2
 fi
 [ "$SIGNING" = true ] && [ ${#GPG_SIGN[@]} -eq 0 ] && GPG_SIGN=(-S)
+
+refuse_added_comments() {
+    [ "$ALLOW_COMMENTS" -eq 1 ] && return
+    git -c core.quotePath=false diff-index --cached -p -U0 --no-renames --no-ext-diff --no-textconv --no-color "$1" |
+        bun "$FLOW" -C "$ROOT" comments
+}
 
 finish() {
     bun "$FLOW" -C "$ROOT" after-commit || true
@@ -221,6 +231,7 @@ if [ "$MODE" != --auto ]; then
     [ "$NO_VERIFY" -eq 1 ] && extras+=(--no-verify)
 
     if [ "$MODE" = --no-edit ]; then
+        refuse_added_comments HEAD || exit 2
         git commit -m "$MSG" ${extras[@]+"${extras[@]}"} || exit $?
         finish
     fi
@@ -269,6 +280,10 @@ while [ $i -lt 50 ]; do
             cat "$ERR" >&2; rm -f "$TMP"; exit 1
         fi
     done
+
+    if ! GIT_INDEX_FILE="$TMP" refuse_added_comments "$EXPECTED"; then
+        rm -f "$TMP"; exit 2
+    fi
 
     TREE=$(GIT_INDEX_FILE="$TMP" git write-tree 2>"$ERR")
     if [ -z "$TREE" ]; then

@@ -418,6 +418,105 @@ describe("git-commit-atomic e2e", () => {
     expect(runGit(repo, ["log", "--oneline"]).split("\n")).toHaveLength(1);
   });
 
+  describe.each(["--auto", "--no-edit"])("%s and added code comments", (mode) => {
+    function commit(files: Record<string, string>, { flags = [], base = {} }: { flags?: string[]; base?: Record<string, string> } = {}) {
+      const repo = makeRepo("atomic-comments");
+      for (const [name, content] of Object.entries(base)) writeRepoFile(repo, name, content);
+      if (Object.keys(base).length > 0) {
+        runGit(repo, ["add", "--", ...Object.keys(base)]);
+        runGit(repo, ["commit", "-m", "chore: base"]);
+      }
+      const head = runGit(repo, ["rev-parse", "HEAD"]);
+      for (const [name, content] of Object.entries(files)) writeRepoFile(repo, name, content);
+      return { repo, head, ...attempt(repo, Object.keys(files), [], flags) };
+    }
+
+    function attempt(repo: string, files: string[], patches: string[], flags: string[] = []) {
+      try {
+        runAtomic(repo, "feat: change", files, patches, { extraArgs: [mode, ...flags] });
+        return { code: 0, stderr: "" };
+      } catch (err) {
+        const { status, stderr } = err as { status: number; stderr: string };
+        return { code: status, stderr };
+      }
+    }
+
+    test("a whole-line comment is refused with its place and no commit", () => {
+      const { repo, head, code, stderr } = commit({ "a.ts": "const a = 1\n// sets b\nconst b = 2\n" });
+
+      expect(stderr).toBe(
+        "git-flow: the diff adds whole-line code comments:\n  a.ts:2: // sets b\nRemove them, or if the user or the comment review asked for them, repeat with --allow-comments\n",
+      );
+      expect(code).toBe(2);
+      expect(runGit(repo, ["rev-parse", "HEAD"])).toBe(head);
+      expect(runGit(repo, ["ls-files", "--others", "--cached"])).toBe("a.ts\ntracked.txt");
+      expect(new Bun.Glob("idx-atomic.*").scanSync({ cwd: join(repo, ".git") }).next().done).toBe(true);
+    });
+
+    test.each([
+      ["a.ts", "/**\n * Adds.\n */\n", [1, 2, 3]],
+      ["a.tsx", "<b>\n  {/* title */}\n</b>\n", [2]],
+      ["a.py", "x = 1\n# next\n", [2]],
+      ["a.sql", "-- rows\nselect\n  *\nfrom t\n", [1]],
+      ["a.lua", "-- rows\n", [1]],
+      ["a.vue", "<!-- head -->\n<b />\n", [1]],
+      ["my file.test.ts", "// case\n", [1]],
+    ])("%s comment lines are recognised", (name, content, lines) => {
+      const { stderr } = commit({ [name]: content });
+
+      expect([...stderr.matchAll(/^  (.+?):(\d+): /gm)].map((match) => [match[1], Number(match[2])])).toEqual(
+        lines.map((line) => [name, line]),
+      );
+    });
+
+    test.each([
+      ["a trailing comment", { "a.ts": "const a = 1 // one\n/* x */ run()\n" }],
+      ["a shebang", { "a.sh": "#!/usr/bin/env bash\necho\n" }],
+      ["a tool directive", { "a.ts": "// eslint-disable-next-line no-console\n// @ts-expect-error\n// SPDX-License-Identifier: MIT\n", "a.sh": "# shellcheck disable=SC2016\n" }],
+      ["a css universal selector", { "a.css": "* {\n  margin: 0;\n}\n" }],
+      ["markdown, data and unknown files", { "a.md": "# Title\n", "a.yaml": "# note\n", Makefile: "# note\n" }],
+      ["generated and vendored files", { ".gitattributes": "a.ts linguist-generated\nb.ts linguist-vendored=true\n", "a.ts": "// made\n", "b.ts": "// copied\n" }],
+    ])("%s is allowed", (_, files) => {
+      expect(commit(files as Record<string, string>)).toMatchObject({ code: 0, stderr: "" });
+    });
+
+    test("a comment moved to another file and re-indented is allowed", () => {
+      const base = { "a.sql": "-- keep\nselect 1;\n", "b.sql": "select 2;\n" };
+
+      expect(commit({ "a.sql": "select 1;\n", "b.sql": "select 2;\n  -- keep\n" }, { base }).code).toBe(0);
+    });
+
+    test("--allow-comments commits the comment", () => {
+      const { repo, code } = commit({ "a.ts": "// why\n" }, { flags: ["--allow-comments"] });
+
+      expect(code).toBe(0);
+      expect(runGit(repo, ["show", "HEAD:a.ts"])).toBe("// why");
+    });
+
+    test("a comment that comes from a patch is refused", () => {
+      const { repo } = commit({ "a.ts": "const a = 1\n" });
+      const head = runGit(repo, ["rev-parse", "HEAD"]);
+      writeRepoFile(repo, "a.ts", "const a = 1\n// from a patch\n");
+      const patch = join(repo, "p.patch");
+      writeFileSync(patch, `${runGit(repo, ["diff", "a.ts"])}\n`);
+
+      const { code, stderr } = attempt(repo, [], [patch]);
+
+      expect(code).toBe(2);
+      expect(stderr).toContain("  a.ts:2: // from a patch\n");
+      expect(runGit(repo, ["rev-parse", "HEAD"])).toBe(head);
+    });
+  });
+
+  test("--edit leaves added comments to the user", () => {
+    const repo = makeRepo("atomic-edit-comments");
+    writeRepoFile(repo, "a.ts", "// why\n");
+
+    runAtomic(repo, "feat: comment", ["a.ts"], [], { extraArgs: ["--edit"] });
+
+    expect(runGit(repo, ["show", "HEAD:a.ts"])).toBe("// why");
+  });
+
   test("parallel kitten/passport scenario lands both commits with correct attribution", async () => {
     for (let iter = 0; iter < 10; iter++) {
       const repo = makeRepo(`atomic-parallel-${iter}`);

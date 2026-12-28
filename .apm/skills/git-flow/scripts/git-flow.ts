@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const CONFIG_PATH = '.agents/project.toml'
@@ -23,6 +23,16 @@ const TEXTS = ['base', 'start_notes', 'branch_format', 'commit_format', 'commit_
 const RIGHTS = ['push', 'pr', 'merge']
 const LONG_LIVED = ['main', 'master', 'trunk', 'develop']
 const MERGE_FIELDS = ['via', 'commits', 'update', 'merge_commit', 'after_commit']
+
+const SLASH = String.raw`\/\/|\{?\/\*(?!.*\*\/\s*[^\s}])|\*(?=[\s/]|$)(?!.*\{$)`
+const COMMENT_STARTS: [string, RegExp][] = [
+  ['ts tsx mts cts js jsx mjs cjs css scss less go rs c h cc cpp hpp m mm cs java kt kts swift scala dart php proto zig', new RegExp(`^(${SLASH})`)],
+  ['html vue svelte', new RegExp(`^(<!--(?!.*-->\\s*\\S)|${SLASH})`)],
+  ['sh bash zsh fish py rb pl ex exs r jl nix tf', /^#/],
+  ['sql lua', /^--/],
+]
+const TOOL_DIRECTIVE =
+  /^(#!\s*\/|\W*(eslint|oxlint|biome-ignore|prettier-ignore|stylua|selene|luacheck|@?ts-|shellcheck|noqa|type: ignore|pragma|(end)?region\b|(c8|v8|istanbul) ignore|SPDX-|copyright\b))/i
 
 const DEFAULTS = {
   work: 'branch',
@@ -50,12 +60,13 @@ function main(): void {
   })
   const [command, argument] = positionals
   const root = git(values.repo, ['rev-parse', '--show-toplevel'])
+  if (command === 'comments') return refuseAddedComments(root, readFileSync(0, 'utf8'))
   if (command === 'check') return checkFile(argument ?? join(root, CONFIG_PATH), getRemote(root))
 
   const config = loadConfig(root)
   if (command === 'rules' && argument) return printRules(root, config, argument)
   if (command === 'after-commit') return runAfterCommit(root, config)
-  if (command !== 'land') throw new Refusal('usage: git-flow.ts [-C <repo>] rules start|commit|land | land [--user-asked] | check [<path>]')
+  if (command !== 'land') throw new Refusal('usage: git-flow.ts [-C <repo>] rules start|commit|land | land [--user-asked] | check [<path>] | comments < <diff>')
 
   if (!config.allow.includes('merge') && !values['user-asked']) {
     throw new Refusal('"merge" is missing from git.allow; show the branch and stop, or pass --user-asked if the user asked to land it')
@@ -134,6 +145,45 @@ function readPersonal(root: string, remoteName?: string): Rules | undefined {
 
 function toRepoPath(url: string): string {
   return url.replace(/^\w+:\/\//, '').replace(/^[^@/]+@/, '').replace(':', '/').replace(/\.git$/, '')
+}
+
+function refuseAddedComments(root: string, diff: string): void {
+  const found = findAddedComments(diff)
+  if (!found.length) return
+  const attributes = git(root, ['check-attr', '-z', 'linguist-generated', 'linguist-vendored', '--', ...new Set(found.map(({ path }) => path))]).split('\0')
+  const skipped = new Set(attributes.filter((_, index) => /^(set|true)$/.test(attributes[index + 2] ?? '') && index % 3 === 0))
+  const refused = found.filter(({ path }) => !skipped.has(path))
+  if (!refused.length) return
+  throw new Refusal(
+    `the diff adds whole-line code comments:\n${refused.map(({ path, line, text }) => `  ${path}:${line}: ${text}`).join('\n')}\nRemove them, or if the user or the comment review asked for them, repeat with --allow-comments`,
+  )
+}
+
+function findAddedComments(diff: string) {
+  const removed = new Set<string>()
+  const added: { path: string; line: number; text: string }[] = []
+  let [path, line, oldLeft, newLeft] = ['', 0, 0, 0]
+
+  for (const row of diff.split('\n')) {
+    const text = row.slice(1).trim()
+    if (oldLeft && row[0] === '-') {
+      oldLeft--
+      removed.add(text)
+    } else if (newLeft && row[0] === '+') {
+      newLeft--
+      added.push({ path, line: line++, text })
+    } else if (row.startsWith('+++ ')) {
+      path = row.slice('+++ b/'.length).replace(/\t$/, '')
+    } else {
+      const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(row)
+      if (hunk) [oldLeft, line, newLeft] = [Number(hunk[1] ?? 1), Number(hunk[2]), Number(hunk[3] ?? 1)]
+    }
+  }
+
+  return added.filter(({ path, text }) => {
+    const start = COMMENT_STARTS.find(([extensions]) => extensions.split(' ').includes(extname(path).slice(1)))?.[1]
+    return start?.test(text) && !TOOL_DIRECTIVE.test(text) && !removed.has(text)
+  })
 }
 
 function getRemote(root: string): string | undefined {
