@@ -22,6 +22,9 @@ Shell (macOS):
 - Prefer a tool's own directory flag (`git -C /path`, `bun run --cwd /path`) over `cd`.
 - Never start a long-lived process (dev server, tunnel, watcher) as a background task; if the task needs one running, stop and tell the caller what to start.
 
+Code:
+- Read the matching skill first: `ts-react-style` for TypeScript and React, `test-discipline` for tests, `refactor` for refactoring and cleanup. Skills named in the project's `AGENTS.md` take precedence.
+
 Git:
 - Commit your finished change yourself by following `~/.claude/skills/git-flow/references/commit.md`, unless the task says not to commit.
 - Stage only the files you changed; the tree is often dirty with unrelated work, so never `git add -A` or `git add .`.

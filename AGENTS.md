@@ -55,8 +55,7 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   (`full-fsync.py`), links it to `<file>.zst`, flushes the directory the same
   way and only then removes the source; a stale `.zst.tmp` from an interrupted
   run is redone, an existing `.zst` is never overwritten). Machine values —
-  checkout path, `CLAUDE.md` links into work directories, MCP secrets, apm and
-  mise wrappers — stay in dotfiles.
+  checkout path, MCP secrets, apm and mise wrappers — stay in dotfiles.
 - `shared/` — used by both Claude Code and Codex: `prompts/` (`main-session.md`:
   main-session role; `global-rules.md`: rules for every agent in any role,
   linked as both `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`; `paseo.md`:
@@ -80,7 +79,7 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   `cleanupPeriodDays` — is only a fallback for hosts without the module),
   `agent.gitconfig`, `agents/` (`general-purpose` overrides the built-in
   default subagent), `orchestrator/rules.md` (Claude-only
-  delegation rules), `instructions/dev-profile.md`, `hooks/` (with `hooks/lib/`), `tools/`.
+  delegation rules), `hooks/` (with `hooks/lib/`), `tools/`.
   `~/.claude/CLAUDE.md` is `shared/prompts/global-rules.md`: the main session,
   `general-purpose`, `lean` and `reviewer` load it, the built-in `Explore` does
   not. `~/.claude/AGENTS.md` would not do: Claude Code 2.1.357 reads it only as

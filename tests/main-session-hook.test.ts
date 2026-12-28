@@ -7,7 +7,6 @@ const root = join(import.meta.dir, '..')
 const read = (path: string) => readFileSync(join(root, path), 'utf8').trimEnd()
 const role = read('shared/prompts/main-session.md')
 const paseo = read('shared/prompts/paseo.md')
-const devProfile = read('claude/instructions/dev-profile.md')
 const { hooks } = Bun.TOML.parse(readFileSync(join(root, 'codex/hooks.toml'), 'utf8')) as {
   hooks: Record<string, { hooks: { command: string }[] }[]>
 }
@@ -126,12 +125,11 @@ test('a session that only read a transcript with the marker still receives the r
   expectTexts(start({ source: 'resume' }), [role])
 })
 
-test('the role, the Paseo rules, the dev profile and a 5000-byte work file stay below 9500 bytes', () => {
+test('the role, the Paseo rules and a 5000-byte work file stay below 9500 bytes', () => {
   const work = `${'w'.repeat(4999)}\n`
-  put('dev/CLAUDE.md', `${devProfile}\n`)
   put('dev/work/CLAUDE.md', work)
   const stdout = start({}, { agentId: 'agent-1' })
-  expectTexts(stdout, [role, paseo, devProfile, work.trimEnd()])
+  expectTexts(stdout, [role, paseo, work.trimEnd()])
   expect(Buffer.byteLength(JSON.parse(stdout).hookSpecificOutput.additionalContext)).toBeLessThan(9500)
 })
 
