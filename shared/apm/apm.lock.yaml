@@ -781,9 +781,9 @@ dependencies:
 - repo_url: senate-exchange/ai-skills
   name: ai-skills
   host: github.com
-  resolved_commit: 6c81e5a337f0334df7f0f5d7a60aa164ff931441
-  resolved_ref: v1.13.1
-  version: 1.13.1
+  resolved_commit: 8b0d1363b7a741b4ae6cdb3e31d28ed552d1b2cb
+  resolved_ref: v1.13.3
+  version: 1.13.3
   virtual_path: skills
   is_virtual: true
   package_type: skill_bundle
@@ -907,10 +907,10 @@ dependencies:
   deployed_file_hashes:
     .agents/skills/senate-backlog-outline/SKILL.md: sha256:0c0b537fc32480e19cde973a14a386a704c1307a53ce739543feff8cbef47547
     .agents/skills/senate-business-docs/SKILL.md: sha256:af078cf6feb152c3fc8b91056dd10cc1cf2a80d725e13f55d01f2ef76c61a7eb
-    .agents/skills/senate-dev-db-refresh/SKILL.md: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
+    .agents/skills/senate-dev-db-refresh/SKILL.md: sha256:a1df47f4f3c7d46064def2da4ec2de3d6de4eee4c561af9a34f8c9e51a3cf1db
     .agents/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh: sha256:60838f0d754ea1a334111de7c8e1d1e4df8b84dfc00b004da7a9166d2411a1fb
     .agents/skills/senate-dev-db-refresh/scripts/prod-db-config.sh: sha256:cf92416cfa52738fcd15b7c63a5a2b49854b8e917bca9a3d2e1c2af20c848a18
-    .agents/skills/senate-docs-audit/SKILL.md: sha256:c97ab6ba82214831fd1f283469f4aafc18c6658f7995440ebd7392ad1996c427
+    .agents/skills/senate-docs-audit/SKILL.md: sha256:c8dfb79d0a9659a8950caacf916a89c81453cef31f231ba97777d92f29b6049f
     .agents/skills/senate-docs-audit/scripts/inventory.ts: sha256:dd7d9f6a6d26ecf83ce6f4b44277b97fa56896f7834172514d8723a991cd26c5
     .agents/skills/senate-frontend-api/SKILL.md: sha256:84ac336a766b11c6e344e4150c54bce9c551959e46915030d2a24d0ada555579
     .agents/skills/senate-frontend-review/SKILL.md: sha256:3f6f71189db86e3a02170769691124469ddb92a69392a560441d3a64a7494560
@@ -941,13 +941,13 @@ dependencies:
     .agents/skills/senate-ts-react-style/references/typescript.md: sha256:4c624040b42b2c23ffc669515dbc55ba9e5fa6cd4bcf3d58989f360a0b2c517a
     .agents/skills/senate-update-docs-from-changes/SKILL.md: sha256:9680c572f2472c3b1d86e9e091f850a20a38aa8731a5093ea6774e945f8936b7
     .agents/skills/senate-vault-migration/SKILL.md: sha256:d670c46ec669165e6ff58bc95478bb95b6f348b8ea8b9d7160c0f8abe3142cfd
-    .agents/skills/senate-vault/SKILL.md: sha256:a458c5a630e47688c11f2e4240c387046dcbda180219965f79bbc4429edc30c3
+    .agents/skills/senate-vault/SKILL.md: sha256:83917f84c711ba1fb99bbd06b68562399c9fce1cab61900116b11ecbea3acc79
     .claude/skills/senate-backlog-outline/SKILL.md: sha256:0c0b537fc32480e19cde973a14a386a704c1307a53ce739543feff8cbef47547
     .claude/skills/senate-business-docs/SKILL.md: sha256:af078cf6feb152c3fc8b91056dd10cc1cf2a80d725e13f55d01f2ef76c61a7eb
-    .claude/skills/senate-dev-db-refresh/SKILL.md: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
+    .claude/skills/senate-dev-db-refresh/SKILL.md: sha256:a1df47f4f3c7d46064def2da4ec2de3d6de4eee4c561af9a34f8c9e51a3cf1db
     .claude/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh: sha256:60838f0d754ea1a334111de7c8e1d1e4df8b84dfc00b004da7a9166d2411a1fb
     .claude/skills/senate-dev-db-refresh/scripts/prod-db-config.sh: sha256:cf92416cfa52738fcd15b7c63a5a2b49854b8e917bca9a3d2e1c2af20c848a18
-    .claude/skills/senate-docs-audit/SKILL.md: sha256:c97ab6ba82214831fd1f283469f4aafc18c6658f7995440ebd7392ad1996c427
+    .claude/skills/senate-docs-audit/SKILL.md: sha256:c8dfb79d0a9659a8950caacf916a89c81453cef31f231ba97777d92f29b6049f
     .claude/skills/senate-docs-audit/scripts/inventory.ts: sha256:dd7d9f6a6d26ecf83ce6f4b44277b97fa56896f7834172514d8723a991cd26c5
     .claude/skills/senate-frontend-api/SKILL.md: sha256:84ac336a766b11c6e344e4150c54bce9c551959e46915030d2a24d0ada555579
     .claude/skills/senate-frontend-review/SKILL.md: sha256:3f6f71189db86e3a02170769691124469ddb92a69392a560441d3a64a7494560
@@ -978,8 +978,8 @@ dependencies:
     .claude/skills/senate-ts-react-style/references/typescript.md: sha256:4c624040b42b2c23ffc669515dbc55ba9e5fa6cd4bcf3d58989f360a0b2c517a
     .claude/skills/senate-update-docs-from-changes/SKILL.md: sha256:9680c572f2472c3b1d86e9e091f850a20a38aa8731a5093ea6774e945f8936b7
     .claude/skills/senate-vault-migration/SKILL.md: sha256:d670c46ec669165e6ff58bc95478bb95b6f348b8ea8b9d7160c0f8abe3142cfd
-    .claude/skills/senate-vault/SKILL.md: sha256:a458c5a630e47688c11f2e4240c387046dcbda180219965f79bbc4429edc30c3
-  content_hash: sha256:d52534c0dc7639d296200bca44708fc4ed7b3f579542afd006b2721f834f1141
+    .claude/skills/senate-vault/SKILL.md: sha256:83917f84c711ba1fb99bbd06b68562399c9fce1cab61900116b11ecbea3acc79
+  content_hash: sha256:7de2e78687547e3795ca5fe332304796a6914450aa0aaeda6e310461357b5581
   skill_paths:
     senate-backlog-outline: senate-backlog-outline
     senate-business-docs: senate-business-docs
@@ -1003,8 +1003,8 @@ dependencies:
     senate-vault: senate-vault
     senate-vault-migration: senate-vault-migration
   constraint: ^1.1.0
-  resolved_tag: v1.13.1
-  resolved_at: '2026-12-21T07:23:32+00:00'
+  resolved_tag: v1.13.3
+  resolved_at: '2026-12-28T18:15:17+00:00'
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
@@ -5387,7 +5387,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills/skills
   active_owner: senate-exchange/ai-skills/skills
-  content_hash: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
+  content_hash: sha256:a1df47f4f3c7d46064def2da4ec2de3d6de4eee4c561af9a34f8c9e51a3cf1db
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh
@@ -5423,7 +5423,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills/skills
   active_owner: senate-exchange/ai-skills/skills
-  content_hash: sha256:c97ab6ba82214831fd1f283469f4aafc18c6658f7995440ebd7392ad1996c427
+  content_hash: sha256:c8dfb79d0a9659a8950caacf916a89c81453cef31f231ba97777d92f29b6049f
 - kind: project-relative
   target: claude
   value: .claude/skills/senate-docs-audit/scripts/inventory.ts
@@ -5855,7 +5855,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills/skills
   active_owner: senate-exchange/ai-skills/skills
-  content_hash: sha256:a458c5a630e47688c11f2e4240c387046dcbda180219965f79bbc4429edc30c3
+  content_hash: sha256:83917f84c711ba1fb99bbd06b68562399c9fce1cab61900116b11ecbea3acc79
 - kind: project-relative
   target: claude
   value: .claude/skills/session-link
@@ -10022,7 +10022,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills/skills
   active_owner: senate-exchange/ai-skills/skills
-  content_hash: sha256:463020189079778606c169caf70b28d83cdfc438aebe39217380c9237fbe49e4
+  content_hash: sha256:a1df47f4f3c7d46064def2da4ec2de3d6de4eee4c561af9a34f8c9e51a3cf1db
 - kind: project-relative
   target: codex
   value: .agents/skills/senate-dev-db-refresh/scripts/pg16-wrappers.sh
@@ -10058,7 +10058,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills/skills
   active_owner: senate-exchange/ai-skills/skills
-  content_hash: sha256:c97ab6ba82214831fd1f283469f4aafc18c6658f7995440ebd7392ad1996c427
+  content_hash: sha256:c8dfb79d0a9659a8950caacf916a89c81453cef31f231ba97777d92f29b6049f
 - kind: project-relative
   target: codex
   value: .agents/skills/senate-docs-audit/scripts/inventory.ts
@@ -10490,7 +10490,7 @@ deployments:
   owners:
   - senate-exchange/ai-skills/skills
   active_owner: senate-exchange/ai-skills/skills
-  content_hash: sha256:a458c5a630e47688c11f2e4240c387046dcbda180219965f79bbc4429edc30c3
+  content_hash: sha256:83917f84c711ba1fb99bbd06b68562399c9fce1cab61900116b11ecbea3acc79
 - kind: project-relative
   target: codex
   value: .agents/skills/session-link
