@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 const root = join(import.meta.dir, '..')
 const role = readFileSync(join(root, 'shared/prompts/main-session.md'), 'utf8')
+const paseo = readFileSync(join(root, 'shared/prompts/paseo.md'), 'utf8')
 const { hooks } = Bun.TOML.parse(readFileSync(join(root, 'codex/hooks.toml'), 'utf8')) as {
   hooks: Record<string, { hooks: { command: string }[] }[]>
 }
@@ -18,13 +19,13 @@ const startup = {
   source: 'startup',
 }
 
-function run(input: string, child = '') {
+function run(input: string, child = '', agentId = '') {
   const sessionHooks = hooks.SessionStart?.flatMap((group) => group.hooks) ?? []
   expect(sessionHooks.map((hook) => hook.command)).toEqual(['codex/hooks/main-session.sh'])
   const command = join(root, sessionHooks[0]!.command)
   const result = Bun.spawnSync([command], {
     cwd: '/tmp',
-    env: { ...process.env, AGENT_HARNESS_CHILD: child },
+    env: { ...process.env, AGENT_HARNESS_CHILD: child, PASEO_AGENT_ID: agentId },
     stdin: Buffer.from(input),
   })
   expect({ code: result.exitCode, stderr: result.stderr.toString() }).toEqual({ code: 0, stderr: '' })
@@ -41,6 +42,14 @@ test.each(['1', 'service'])('a marked child (%s) receives no role', (child) => {
   expect(run(JSON.stringify(startup), child)).toBe('')
 })
 
+test('a Paseo session also receives the Paseo rules, and a marked child in Paseo only them', () => {
+  const context = (child: string) => JSON.parse(run(JSON.stringify(startup), child, 'agent-1'))
+  const expected = (additionalContext: string) => ({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } })
+  expect(paseo).toStartWith('Сессия работает в Paseo.')
+  expect(context('')).toEqual(expected(role + paseo))
+  expect(context('1')).toEqual(expected(paseo))
+})
+
 test('a natively spawned child receives no role', () => {
   const { source: _source, ...rest } = startup
   expect(run(JSON.stringify({
@@ -54,5 +63,5 @@ test('a natively spawned child receives no role', () => {
 
 test.each(['', '{', '{}', JSON.stringify({ ...startup, source: 'unexpected' })])(
   'invalid or unsupported input receives no role (%s)',
-  (input) => expect(run(input)).toBe(''),
+  (input) => expect(run(input, '', 'agent-1')).toBe(''),
 )

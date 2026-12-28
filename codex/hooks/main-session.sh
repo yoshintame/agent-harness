@@ -2,7 +2,6 @@
 set -eu
 
 input="$(cat)"
-[ -z "${AGENT_HARNESS_CHILD:-}" ] || exit 0
 
 if ! jq -e '
   .hook_event_name == "SessionStart"
@@ -11,6 +10,10 @@ if ! jq -e '
   exit 0
 fi
 
-jq -cn --rawfile role "${BASH_SOURCE[0]%/*}/../../shared/prompts/main-session.md" '
-  {hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $role}}
-'
+prompts="${BASH_SOURCE[0]%/*}/../../shared/prompts"
+files=()
+[ -n "${AGENT_HARNESS_CHILD:-}" ] || files+=("$prompts/main-session.md")
+[ -z "${PASEO_AGENT_ID:-}" ] || files+=("$prompts/paseo.md")
+[ "${#files[@]}" -gt 0 ] || exit 0
+
+jq -Rcs '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: .}}' "${files[@]}"

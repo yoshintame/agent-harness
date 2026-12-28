@@ -8,6 +8,11 @@ _lib="$(dirname "$_self")/lib/cc-link.sh"
 
 input="$(cat)"
 
+paseo="$(dirname "$_self")/../../shared/prompts/paseo.md"
+if [ -n "${PASEO_AGENT_ID:-}" ] && [ -z "${AGENT_HARNESS_CHILD:-}" ] && [ -f "$paseo" ]; then
+  jq -Rcs '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: .}}' "$paseo"
+fi
+
 if [ "${WT_HOOK_LOG:-0}" = "1" ]; then
   log_dir="$HOME/.claude/logs"
   mkdir -p "$log_dir"
