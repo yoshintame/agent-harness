@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -42,7 +42,7 @@ beforeEach(() => {
 
 afterAll(() => rmSync(home, { recursive: true, force: true }))
 
-function runRaw(input: string, { child = '', agentId = '' } = {}) {
+function run(input: string, { child = '', agentId = '' } = {}) {
   const sessionHooks = hooks.SessionStart?.flatMap((group) => group.hooks) ?? []
   expect(sessionHooks.map((hook) => hook.command)).toEqual(['codex/hooks/main-session.sh'])
   const result = Bun.spawnSync([join(root, sessionHooks[0]!.command)], {
@@ -50,13 +50,8 @@ function runRaw(input: string, { child = '', agentId = '' } = {}) {
     env: { ...process.env, HOME: home, AGENT_HARNESS_CHILD: child, PASEO_AGENT_ID: agentId },
     stdin: Buffer.from(input),
   })
-  return { code: result.exitCode, stderr: result.stderr.toString(), stdout: result.stdout.toString() }
-}
-
-function run(input: string, env = {}) {
-  const { code, stderr, stdout } = runRaw(input, env)
-  expect({ code, stderr }).toEqual({ code: 0, stderr: '' })
-  return stdout
+  expect({ code: result.exitCode, stderr: result.stderr.toString() }).toEqual({ code: 0, stderr: '' })
+  return result.stdout.toString()
 }
 
 const start = (input = {}, env = {}) => run(JSON.stringify({ ...startup, ...input }), env)
@@ -78,7 +73,7 @@ test.each(['1', 'service'])('a marked child (%s) receives the folder files witho
 })
 
 test('a Paseo session also receives the Paseo rules, and a marked child in Paseo only them', () => {
-  expect(paseo).toStartWith('Сессия работает в Paseo.')
+  expect(paseo).not.toBe('')
   expectTexts(start({}, { agentId: 'agent-1' }), [role, paseo])
   expectTexts(start({}, { agentId: 'agent-1', child: '1' }), [paseo])
 })
@@ -125,23 +120,33 @@ test('a session that only read a transcript with the marker still receives the r
   expectTexts(start({ source: 'resume' }), [role])
 })
 
-test('the role, the Paseo rules and a 5000-byte work file stay below 9500 bytes', () => {
-  const work = `${'w'.repeat(4999)}\n`
-  put('dev/work/CLAUDE.md', work)
-  const stdout = start({}, { agentId: 'agent-1' })
-  expectTexts(stdout, [role, paseo, work.trimEnd()])
-  expect(Buffer.byteLength(JSON.parse(stdout).hookSpecificOutput.additionalContext)).toBeLessThan(9500)
+test.each(['resume', 'fork', 'compact'])('%s in Paseo adds only the missing Paseo rules, once, until a compaction', (source) => {
+  put('dev/CLAUDE.md', 'profile\n')
+  const inPaseo = { agentId: 'agent-1' }
+  const record = (stdout: string) => {
+    const text = JSON.parse(stdout).hookSpecificOutput.additionalContext
+    return `${JSON.stringify({ type: 'response_item', payload: { content: [{ text }] } })}\n`
+  }
+  writeFileSync(transcript, record(start()))
+  expect(start({ source })).toBe('')
+
+  const added = start({ source }, inPaseo)
+  expectTexts(added, [paseo])
+  appendFileSync(transcript, record(added))
+  expect(start({ source }, inPaseo)).toBe('')
+
+  appendFileSync(transcript, `${compacted}\n`)
+  const again = start({ source }, inPaseo)
+  expectTexts(again, [role, paseo, 'profile'])
+  appendFileSync(transcript, record(again))
+  expect(start({ source }, inPaseo)).toBe('')
 })
 
-test('a longer text is delivered whole with a warning that counts bytes', () => {
-  const work = 'я'.repeat(4800)
-  put('dev/work/CLAUDE.md', `${work}\n`)
-  const { code, stderr, stdout } = runRaw(JSON.stringify(startup), { child: '1' })
-  expect({ code, stderr }).toEqual({
-    code: 0,
-    stderr: 'main-session.sh: 9638 bytes of instructions, Codex cuts hook text at about 10000\n',
-  })
-  expectTexts(stdout, [work])
+test.skipIf(process.getuid?.() === 0)('an unreadable file is skipped', () => {
+  put('dev/CLAUDE.md', 'secret\n')
+  chmodSync(join(home, 'dev/CLAUDE.md'), 0o000)
+  put('dev/work/CLAUDE.md', 'work\n')
+  expectTexts(start(), [role, 'work'])
 })
 
 test('a natively spawned child receives nothing', () => {

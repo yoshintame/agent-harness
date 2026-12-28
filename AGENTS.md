@@ -60,7 +60,8 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   main-session role; `global-rules.md`: rules for every agent in any role,
   linked as both `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`; `paseo.md`:
   rules the `SessionStart` hooks `claude/hooks/session-start.sh` and
-  `codex/hooks/main-session.sh` add when `PASEO_AGENT_ID` is set),
+  `codex/hooks/main-session.sh` add when `PASEO_AGENT_ID` is set and the
+  history does not hold them yet),
   `apm/` (global APM manifest and lock), `hooks/`, `tools/`, `telemetry/`
   (`collector.yaml`: OTLP on 127.0.0.1:4317/4318, file exporters under
   `${env:AGENT_TELEMETRY_DIR}`, which
@@ -93,9 +94,10 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   `SessionStart` delivers `shared/prompts/main-session.md`, the Paseo rules and
   the `CLAUDE.md` and `AGENTS.md` files of the folders above the Git root up to
   the home folder, which Claude reads by itself and Codex ignores; a session
-  marked `AGENT_HARNESS_CHILD` gets no role; it adds nothing while a copy newer
-  than the last compaction is in the transcript; Codex cuts hook text at about
-  10,000 bytes, so the script warns from 9,500),
+  marked `AGENT_HARNESS_CHILD` gets no role; while a copy newer than the last
+  compaction is in the transcript it adds nothing, or only the Paseo rules when
+  that copy lacks them; `additionalContextLimit` in `hooks.toml` raises the
+  default of 2,500 tokens, above which Codex shortens hook text),
   `hooks/heavy-rewrite.sh` (the `PreToolUse` counterpart of the Claude shell
   prefix: classifies the command with `claude/hooks/lib/heavy.bash` and returns
   it with `heavy` inserted as `updatedInput`. Codex runs exec policy and
