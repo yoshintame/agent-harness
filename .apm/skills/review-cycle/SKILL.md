@@ -39,6 +39,7 @@ description: Проверить дифф задачи.
 |---|---|---|---|
 | Баги | что угодно, включая инструкции и документы | все | любой |
 | Структура | код | `full` | полное |
+| Комментарии | от 50 добавленных строк кода | `full` | полное |
 | Конвенции проекта | что угодно, если в репозитории есть скил `*-review` | `full`, `critical` | полное |
 | Скилы | `SKILL.md` и файлы в каталоге скила | `full`, `critical` | любой |
 | Безопасность | права, секреты, внешние входы, сеть, миграции, зависимости; в `spike` — что угодно | все | любой |
@@ -47,6 +48,7 @@ description: Проверить дифф задачи.
 
 - баги — `$AGENT_HARNESS/vendor/claude-code/skills/code-review/high.md`;
 - структура — `~/.agents/skills/thermo-nuclear-code-quality-review/SKILL.md`;
+- комментарии — `references/comments.md` из каталога этого скила;
 - конвенции — `SKILL.md` скила `*-review` из `.claude/skills/` или `.agents/skills/` репозитория;
 - скилы — `~/.agents/skills/create-skill/SKILL.md`;
 - безопасность — `$AGENT_HARNESS/vendor/claude-code/skills/security-review/prompt.md`.
