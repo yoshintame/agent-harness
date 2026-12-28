@@ -445,7 +445,7 @@ describe("git-commit-atomic e2e", () => {
       const { repo, head, code, stderr } = commit({ "a.ts": "const a = 1\n// sets b\nconst b = 2\n" });
 
       expect(stderr).toBe(
-        "git-flow: the diff adds whole-line code comments:\n  a.ts:2: // sets b\nRemove them, or if the user or the comment review asked for them, repeat with --allow-comments\n",
+        "git-flow: the diff adds whole-line code comments:\n  a.ts:2: // sets b\nRemove only the ones you wrote without being asked.\nIf the others are the user's, requested, generated, or not comments at all, repeat with --allow-comments\n",
       );
       expect(code).toBe(2);
       expect(runGit(repo, ["rev-parse", "HEAD"])).toBe(head);
@@ -461,6 +461,10 @@ describe("git-commit-atomic e2e", () => {
       ["a.lua", "-- rows\n", [1]],
       ["a.vue", "<!-- head -->\n<b />\n", [1]],
       ["my file.test.ts", "// case\n", [1]],
+      ["b.ts", "/** Adds. */\n/** @type {A} the config */\n/** @param {A} a */\n// reference path=a\n", [1, 2, 3, 4]],
+      ["c.ts", "/**\n * @type {A}\n */\n", [1, 2, 3]],
+      ["d.ts", "/**\n * {@link x}\n * { id: 1 }\n */\n", [1, 2, 3, 4]],
+      ["a.css", "/*\n * {@link x}\n * Resets { margin }\n */\n", [1, 2, 3, 4]],
     ])("%s comment lines are recognised", (name, content, lines) => {
       const { stderr } = commit({ [name]: content });
 
@@ -473,7 +477,13 @@ describe("git-commit-atomic e2e", () => {
       ["a trailing comment", { "a.ts": "const a = 1 // one\n/* x */ run()\n" }],
       ["a shebang", { "a.sh": "#!/usr/bin/env bash\necho\n" }],
       ["a tool directive", { "a.ts": "// eslint-disable-next-line no-console\n// @ts-expect-error\n// SPDX-License-Identifier: MIT\n", "a.sh": "# shellcheck disable=SC2016\n" }],
+      ["a reference directive", { "a.ts": '/// <reference types="bun" />\n/// <reference path="./b.d.ts" />\n/// <reference lib="dom" />\n' }],
+      ["a one-line type annotation", { "a.js": "/** @type {import('a').B<{ c: 1 }>} */\n/** @satisfies {A} */\n" }],
+      ["a jsx pragma", { "a.tsx": "/** @jsx h */\n/* @jsxImportSource preact */\n/** @jsxRuntime classic @jsxFrag Fragment */\n" }],
+      ["a test environment", { "a.ts": "// @vitest-environment jsdom\n/** @jest-environment node */\n" }],
+      ["a formatter or tools directive", { "a.py": "# ruff: noqa: E501\n# fmt: off\n", "Package.swift": "// swift-tools-version:5.9\n" }],
       ["a css universal selector", { "a.css": "* {\n  margin: 0;\n}\n" }],
+      ["a one-line css rule", { "a.css": "* { box-sizing: border-box; }\n* + * { margin: 0 }\n", "a.vue": "<style>\n* { margin: 0; }\n</style>\n" }],
       ["markdown, data and unknown files", { "a.md": "# Title\n", "a.yaml": "# note\n", Makefile: "# note\n" }],
       ["generated and vendored files", { ".gitattributes": "a.ts linguist-generated\nb.ts linguist-vendored=true\n", "a.ts": "// made\n", "b.ts": "// copied\n" }],
     ])("%s is allowed", (_, files) => {

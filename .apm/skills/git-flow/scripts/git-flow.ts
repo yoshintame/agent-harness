@@ -25,14 +25,21 @@ const LONG_LIVED = ['main', 'master', 'trunk', 'develop']
 const MERGE_FIELDS = ['via', 'commits', 'update', 'merge_commit', 'after_commit']
 
 const SLASH = String.raw`\/\/|\{?\/\*(?!.*\*\/\s*[^\s}])|\*(?=[\s/]|$)(?!.*\{$)`
+const CSS_RULE = String.raw`\*[^@{]*\{[^@{}]*:[^@{}]*\}`
 const COMMENT_STARTS: [string, RegExp][] = [
-  ['ts tsx mts cts js jsx mjs cjs css scss less go rs c h cc cpp hpp m mm cs java kt kts swift scala dart php proto zig', new RegExp(`^(${SLASH})`)],
-  ['html vue svelte', new RegExp(`^(<!--(?!.*-->\\s*\\S)|${SLASH})`)],
+  ['ts tsx mts cts js jsx mjs cjs go rs c h cc cpp hpp m mm cs java kt kts swift scala dart php proto zig', new RegExp(`^(${SLASH})`)],
+  ['css scss less', new RegExp(`^(?!${CSS_RULE})(${SLASH})`)],
+  ['html vue svelte', new RegExp(`^(?!${CSS_RULE})(<!--(?!.*-->\\s*\\S)|${SLASH})`)],
   ['sh bash zsh fish py rb pl ex exs r jl nix tf', /^#/],
   ['sql lua', /^--/],
 ]
-const TOOL_DIRECTIVE =
-  /^(#!\s*\/|\W*(eslint|oxlint|biome-ignore|prettier-ignore|stylua|selene|luacheck|@?ts-|shellcheck|noqa|type: ignore|pragma|(end)?region\b|(c8|v8|istanbul) ignore|SPDX-|copyright\b))/i
+const TOOL_DIRECTIVES = [
+  /^#!\s*\//,
+  /^\W*(eslint|oxlint|biome-ignore|prettier-ignore|stylua|selene|luacheck|@?ts-|shellcheck|noqa|type: ignore|pragma|(end)?region\b|(c8|v8|istanbul) ignore|SPDX-|copyright\b)/i,
+  /^\W*(@(vitest|jest)-environment\b|(ruff|fmt):|swift-tools-version\b)/,
+  /^\/\/\/\s*<reference\s+(types|path|lib)\s*=/,
+  /^\/\*\*?\s*(@(type|satisfies)\s*\{.*\}|(@jsx\w*\s+[^\s*]+\s*)+)\s*\*\/$/,
+]
 
 const DEFAULTS = {
   work: 'branch',
@@ -155,7 +162,7 @@ function refuseAddedComments(root: string, diff: string): void {
   const refused = found.filter(({ path }) => !skipped.has(path))
   if (!refused.length) return
   throw new Refusal(
-    `the diff adds whole-line code comments:\n${refused.map(({ path, line, text }) => `  ${path}:${line}: ${text}`).join('\n')}\nRemove them, or if the user or the comment review asked for them, repeat with --allow-comments`,
+    `the diff adds whole-line code comments:\n${refused.map(({ path, line, text }) => `  ${path}:${line}: ${text}`).join('\n')}\nRemove only the ones you wrote without being asked.\nIf the others are the user's, requested, generated, or not comments at all, repeat with --allow-comments`,
   )
 }
 
@@ -182,7 +189,7 @@ function findAddedComments(diff: string) {
 
   return added.filter(({ path, text }) => {
     const start = COMMENT_STARTS.find(([extensions]) => extensions.split(' ').includes(extname(path).slice(1)))?.[1]
-    return start?.test(text) && !TOOL_DIRECTIVE.test(text) && !removed.has(text)
+    return start?.test(text) && !TOOL_DIRECTIVES.some((directive) => directive.test(text)) && !removed.has(text)
   })
 }
 
