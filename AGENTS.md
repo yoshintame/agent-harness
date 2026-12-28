@@ -57,9 +57,12 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   run is redone, an existing `.zst` is never overwritten). Machine values —
   checkout path, `CLAUDE.md` links into work directories, MCP secrets, apm and
   mise wrappers — stay in dotfiles.
-- `shared/` — used by both Claude Code and Codex: `prompts/` (main-session role),
-  `apm/` (global APM manifest
-  and lock), `hooks/`, `tools/`, `telemetry/` (`collector.yaml`: OTLP on
+- `shared/` — used by both Claude Code and Codex: `prompts/` (`main-session.md`:
+  main-session role; `global-rules.md`: rules for the Claude main session and
+  every Codex session; `paseo.md`: rules the `SessionStart` hooks
+  `claude/hooks/session-start.sh` and `codex/hooks/main-session.sh` add when
+  `PASEO_AGENT_ID` is set), `apm/` (global APM manifest and lock), `hooks/`,
+  `tools/`, `telemetry/` (`collector.yaml`: OTLP on
   127.0.0.1:4317/4318, file exporters under `${env:AGENT_TELEMETRY_DIR}`, which
   the module sets, rotation at 100 MB keeping every old file, and a filter that
   drops listed Codex internal spans from services named `codex*`, plus
@@ -75,15 +78,16 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   `settings.json` link lives here, and its copy in `settings.json` —
   `cleanupPeriodDays` — is only a fallback for hosts without the module),
   `agent.gitconfig`, `agents/` (`general-purpose` overrides the built-in
-  default subagent), `orchestrator/rules.md`,
+  default subagent), `orchestrator/rules.md` (Claude-only rules),
   `instructions/dev-profile.md`, `hooks/` (with `hooks/lib/`), `tools/`.
-  There is no global `CLAUDE.md`: orchestrator rules live in its agent,
-  executor rules in `general-purpose`.
+  There is no global `CLAUDE.md`: the shared and Claude-only rules are built
+  into the orchestrator agent, executor rules live in `general-purpose`.
 - `codex/` — Codex only: `config.harness.toml` (harness keys only: no trust
   paths, plugins, model or MCP entries), `hooks.toml` (hook list with
   harness-relative commands, rendered by the `nix/darwin/codex` module into
   `/etc/codex/requirements.toml`), `hooks/main-session.sh` (delivers
-  `shared/prompts/main-session.md` on root `SessionStart`),
+  `shared/prompts/main-session.md` on root `SessionStart`; a session marked
+  `AGENT_HARNESS_CHILD` gets only the Paseo rules),
   `hooks/heavy-rewrite.sh` (the `PreToolUse` counterpart of the Claude shell
   prefix: classifies the command with `claude/hooks/lib/heavy.bash` and returns
   it with `heavy` inserted as `updatedInput`. Codex runs exec policy and
@@ -96,7 +100,9 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   environment, not `shell_environment_policy.set`, so the hook takes `HEAVY_DIR`
   from `shell_environment_policy.set` in `$CODEX_HOME/config.toml` and ignores
   an inherited one), `rules/`,
-  `instructions/AGENTS.md` (linked as `~/.codex/AGENTS.md`).
+  `instructions/AGENTS.md` (linked as `~/.codex/AGENTS.md`; a symlink to
+  `shared/prompts/global-rules.md`, so a rule for Codex alone goes into a hook
+  or config, not into this file).
 - `paseo/` — Paseo only: `plugins/<id>/` holds Paseo plugins, each a package
   of its own (`package.json`, `bun.lock`, gitignored `node_modules`: run
   `bun install` there; tests `bun test`, `bun run typecheck`). Paseo installs
@@ -156,8 +162,8 @@ other install) the script just writes a plain upstream export into
 
 `scripts/build-orchestrator.ts` builds the gitignored `claude/agents/orchestrator.md`
 from `vendor/claude-code/system-prompt.md` (the `main` branch when `vendor/` is a
-clone), `shared/prompts/main-session.md` and `claude/orchestrator/rules.md`, and
-marks it with the sentinel line
+clone), `shared/prompts/main-session.md`, `shared/prompts/global-rules.md` and
+`claude/orchestrator/rules.md`, and marks it with the sentinel line
 `<!-- agent-harness:orchestrator -->` so the transcript scan skips its prompt. The
 `SessionStart` hook `claude/hooks/orchestrator-refresh.sh` notices a new
 `claude --version` and starts `scripts/refresh-orchestrator.ts` in the background
@@ -169,8 +175,9 @@ After a rules change run `build-orchestrator.ts` by hand.
 The capture session, `artifact-publish` and the Paseo reviewers of
 `run-reviewer.ts` (through the `env` of `agents.create`) get
 `AGENT_HARNESS_CHILD=1`; the refresh hook and
-`shared/hooks/session-title.sh` skip their work when it is set, as does the
-Codex role hook. Separate Codex executors use the same marker.
+`shared/hooks/session-title.sh` skip their work when it is set, the Codex role
+hook leaves the role out, and `claude/hooks/session-start.sh` leaves the Paseo
+rules out. Separate Codex executors use the same marker.
 
 `CLAUDE_CODE_SHELL_PREFIX` in `claude/settings.json` points at
 `~/.claude/shell-prefix`, a wrapper in the Nix store that the home module

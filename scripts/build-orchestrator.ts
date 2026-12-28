@@ -6,6 +6,7 @@ import { exportDir, mainBranch, orchestratorSentinel, repoRoot, vendorBranch, ve
 
 const systemPromptPath = join(exportDir, 'system-prompt.md')
 const rolePath = join(repoRoot, 'shared', 'prompts', 'main-session.md')
+const globalRulesPath = join(repoRoot, 'shared', 'prompts', 'global-rules.md')
 const rulesPath = join(repoRoot, 'claude', 'orchestrator', 'rules.md')
 export const orchestratorPath = join(repoRoot, 'claude', 'agents', 'orchestrator.md')
 
@@ -25,6 +26,11 @@ function trimBlankLines(text: string): string {
   return lines.join('\n')
 }
 
+export function orchestratorText(systemPrompt: string): string {
+  const parts = [systemPrompt, ...[rolePath, globalRulesPath, rulesPath].map((path) => readFileSync(path, 'utf8'))]
+  return `${[frontmatter, orchestratorSentinel, ...parts.map(trimBlankLines)].join('\n\n')}\n`
+}
+
 export function buildOrchestrator(): { path: string; bytes: number } {
   if (!existsSync(systemPromptPath)) {
     throw new BuildError(`missing ${relative(repoRoot, systemPromptPath)}: run \`bun scripts/vendor-claude-code.ts\` first`)
@@ -33,10 +39,7 @@ export function buildOrchestrator(): { path: string; bytes: number } {
   if (branch !== undefined && branch !== mainBranch) {
     throw new BuildError(`${relative(repoRoot, vendorDir)} is on ${branch}: the orchestrator is built from its ${mainBranch} branch, switch back first`)
   }
-  const systemPrompt = trimBlankLines(readFileSync(systemPromptPath, 'utf8'))
-  const role = trimBlankLines(readFileSync(rolePath, 'utf8'))
-  const rules = trimBlankLines(readFileSync(rulesPath, 'utf8'))
-  const text = `${frontmatter}\n\n${orchestratorSentinel}\n\n${systemPrompt}\n\n${role}\n\n${rules}\n`
+  const text = orchestratorText(readFileSync(systemPromptPath, 'utf8'))
   mkdirSync(dirname(orchestratorPath), { recursive: true })
   writeFileSync(orchestratorPath, text)
   const bytes = Buffer.byteLength(text)
@@ -47,7 +50,7 @@ export function buildOrchestrator(): { path: string; bytes: number } {
 const main = defineCommand({
   meta: {
     name: 'build-orchestrator',
-    description: 'Build the gitignored claude/agents/orchestrator.md from the vendored system prompt, shared role and Claude rules',
+    description: 'Build the gitignored claude/agents/orchestrator.md from the vendored system prompt, shared role, shared rules and Claude rules',
   },
   run() {
     try {
