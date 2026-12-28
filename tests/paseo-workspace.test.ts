@@ -287,6 +287,65 @@ describe('withPaseoWorkspace', () => {
     })
   })
 
+  describe('several projects on the main checkout, stored by different paths', () => {
+    let real: { projectId: string; projectRootPath: string }
+    let linked: typeof real
+    let linkedAgain: typeof real
+
+    beforeEach(() => {
+      const root = realpathSync(repo)
+      symlinkSync(root, join(dir, 'old-location'))
+      symlinkSync(root, join(dir, 'older-location'))
+      real = { projectId: 'prj_real', projectRootPath: root }
+      linked = { projectId: 'prj_linked', projectRootPath: join(dir, 'old-location') }
+      linkedAgain = { projectId: 'prj_linked_again', projectRootPath: join(dir, 'older-location') }
+    })
+
+    test.each([
+      ['listed first', () => [real, linked]],
+      ['listed last', () => [linked, real]],
+      ['stored with a trailing slash', () => [linked, { ...real, projectRootPath: `${real.projectRootPath}/` }]],
+    ])('the only one stored by the real path is used without a question and named on stderr: %s', async (_, projects) => {
+      const fake = fakeRepo({ projects: projects() })
+
+      await placeOne(fake)
+
+      expect(fake.workspaceCreates).toEqual([{ source: { kind: 'directory', path: worktreeDir, projectId: 'prj_real' }, background: true }])
+      expect(stderr).toContain('project: prj_real chosen by its real path, skipped prj_linked\n')
+    })
+
+    test.each([
+      ['none is stored by the real path', () => [linked, linkedAgain], 'prj_linked, prj_linked_again'],
+      ['two are stored by the real path', () => [linked, real, { ...real, projectId: 'prj_real_too' }], 'prj_linked, prj_real, prj_real_too'],
+    ])('the placement is still refused when %s', async (_, projects, ids) => {
+      const fake = fakeRepo({ projects: projects() })
+
+      const error = await placeOne(fake)
+
+      expect([(error as ReviewerExit).code, (error as ReviewerExit).message]).toEqual([
+        5,
+        `Paseo project choice needed: several Paseo projects have the main checkout ${realpathSync(repo)} as their root (${ids}); pass --project <id>`,
+      ])
+      expect(fake.workspaceCreates).toEqual([])
+    })
+
+    test('the current workspace on the tree in the symlinked project wins over the real path', async () => {
+      const fake = fakeRepo({ projects: [real, linked], workspaces: [workspaceAt(worktreeDir, 'wks_orchestrator', 'prj_linked')] })
+
+      await placeOrchestrated(fake)
+
+      expect([fake.placedIn, fake.workspaceCreates]).toEqual([['wks_orchestrator'], []])
+    })
+
+    test('an explicit --project naming the symlinked project wins over the real path', async () => {
+      const fake = fakeRepo({ projects: [real, linked] })
+
+      await placeOne(fake, 'prj_linked')
+
+      expect(fake.workspaceCreates.map(({ source }) => source.projectId)).toEqual(['prj_linked'])
+    })
+  })
+
   test.each([
     ['is being archived', { archivingAt: '2026-12-13T10:00:00.000Z' }],
     ['sits in another project', { projectId: 'prj_other' }],
