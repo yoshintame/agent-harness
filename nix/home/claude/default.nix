@@ -79,6 +79,7 @@ in
     home.file.".claude/shell-prefix".source = shellPrefix;
 
     nixLink.links = {
+      "~/.claude/CLAUDE.md" = harness "shared/prompts/global-rules.md";
       "~/.claude/settings.json" = harness "claude/settings.json";
       "~/.claude/agents" = harness "claude/agents";
       "~/.claude/hooks/" = glob "claude/hooks/**";

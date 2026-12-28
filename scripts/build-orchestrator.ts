@@ -6,7 +6,6 @@ import { exportDir, mainBranch, orchestratorSentinel, repoRoot, vendorBranch, ve
 
 const systemPromptPath = join(exportDir, 'system-prompt.md')
 const rolePath = join(repoRoot, 'shared', 'prompts', 'main-session.md')
-const globalRulesPath = join(repoRoot, 'shared', 'prompts', 'global-rules.md')
 const rulesPath = join(repoRoot, 'claude', 'orchestrator', 'rules.md')
 export const orchestratorPath = join(repoRoot, 'claude', 'agents', 'orchestrator.md')
 
@@ -27,7 +26,7 @@ function trimBlankLines(text: string): string {
 }
 
 export function orchestratorText(systemPrompt: string): string {
-  const parts = [systemPrompt, ...[rolePath, globalRulesPath, rulesPath].map((path) => readFileSync(path, 'utf8'))]
+  const parts = [systemPrompt, ...[rolePath, rulesPath].map((path) => readFileSync(path, 'utf8'))]
   return `${[frontmatter, orchestratorSentinel, ...parts.map(trimBlankLines)].join('\n\n')}\n`
 }
 
@@ -50,7 +49,7 @@ export function buildOrchestrator(): { path: string; bytes: number } {
 const main = defineCommand({
   meta: {
     name: 'build-orchestrator',
-    description: 'Build the gitignored claude/agents/orchestrator.md from the vendored system prompt, shared role, shared rules and Claude rules',
+    description: 'Build the gitignored claude/agents/orchestrator.md from the vendored system prompt, shared role and Claude rules',
   },
   run() {
     try {
