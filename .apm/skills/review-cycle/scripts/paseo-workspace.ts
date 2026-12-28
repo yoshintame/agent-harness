@@ -236,6 +236,14 @@ function resolveProjectId({ projects, mainRoot, worktree, own, chosenProjectId }
       `${PROJECT_CHOICE_NEEDED} no Paseo project has the main checkout ${mainRoot} as its root; add the repository as a project in Paseo or pass --project <id>, no project is created automatically`,
     )
   }
+
+  const realRoot = canonicalPath(mainRoot)
+  const [real, ...otherReal] = rooted.filter((project) => resolve(project.projectRootPath) === realRoot)
+  if (real !== undefined && otherReal.length === 0) {
+    const skipped = rooted.filter((project) => project !== real).map((project) => project.projectId)
+    process.stderr.write(`project: ${real.projectId} chosen by its real path, skipped ${skipped.join(', ')}\n`)
+    return real.projectId
+  }
   throw new ReviewerExit(
     ExitCode.SetupError,
     `${PROJECT_CHOICE_NEEDED} several Paseo projects have the main checkout ${mainRoot} as their root (${rooted.map((project) => project.projectId).join(', ')}); pass --project <id>`,
