@@ -62,6 +62,21 @@ const traps = [
   'echo ${list[0]}',
   "bash -c 'true'\nstatus=1",
   "cat <<'EOF' > x.sh\nok\nEOF\nstatus=1",
+  'for i in 0 1 2; do echo "$root/${dirs[$i]}"; done',
+  'for i in {0..2}; do echo ${dirs[${i}]}; done',
+  'for i in $(seq 0 $((n - 1))); do echo "${dirs[i]}"; done',
+  'for ((i=0; i<3; i++)); do echo ${dirs[i]}; done',
+  'for (( i = 0; i < $((n - 1)); i++ )); do\n  echo "${dirs[$i]}"\ndone',
+  'i=0; while [ $i -lt 3 ]; do echo "${dirs[$i]}"; i=$((i+1)); done',
+  'rsync -a a/ host:b/; status=$?',
+  "ssh host 'make'; status=$?",
+  'if ! status=$(make); then echo x; fi',
+  '! path=$(pwd)',
+  'make && \\\n  status=$?',
+  'echo "a \\\n${!v}"',
+  'case $x in status=*) path=/x;; esac',
+  '(case $x in a) ;; esac; status=1)',
+  'if [[ $x =~ ^(a|b)$ ]]; then status=1; fi',
 ]
 
 test.each(traps)('Codex in zsh denies %j with the bash -c hint', (command) => {
@@ -86,6 +101,18 @@ test.each([
   "rg '\\$PIPESTATUS|status=' .",
   "echo $'it\\'s\\nstatus=1'",
   'echo ok # status=1; ${!v}',
+  'for k in a b; do echo ${map[$k]}; done',
+  'for i in 1 2 10; do echo ${dirs[$i]}; done',
+  'declare -A map; for k in 0 1; do echo ${map[$k]}; done',
+  'for i in 0 1; do echo "${dirs[$i + 1]} ${dirs[i+1]} ${dirs[$((i+1))]} ${name:$i:1}"; done',
+  'for ((i=1; i<=3; i++)); do echo ${dirs[i]}; done',
+  'i=0; for x in a b; do i=$((i+1)); echo ${dirs[$i]}; done',
+  "ssh host 'status=1; echo ${PIPESTATUS[0]}'",
+  "ssh host bash <<'EOF'\nstatus=1\nEOF",
+  'ssh host npm test',
+  'case $x in status=*) echo a;; path=*|status=*) echo b;; esac',
+  'case "$x" in\n  a) echo a ;; # first\n  (status=*|path=*)\n    echo b ;;\nesac',
+  '[[ $x =~ ^(status=|path=) ]] && echo ok',
 ])('Codex in zsh allows %j', (command) => {
   expect(reason(command)).toBeUndefined()
 })
