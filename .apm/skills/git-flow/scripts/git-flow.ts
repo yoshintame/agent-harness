@@ -264,7 +264,7 @@ function runAfterCommit(root: string, config: Config): void {
 }
 
 function land(root: string, config: Config, attempts = 5): string {
-  const { work, via, base, remote, commits, update, merge_commit } = config
+  const { work, via, base, remote, commits, update, merge_commit, allow, push_deploys } = config
   const branch = git(root, ['branch', '--show-current'])
   if (!base) throw new Refusal(`cannot tell the default branch, try git remote set-head ${remote} --auto`)
   if (work === 'trunk' || !isWorkBranch(branch, config)) throw new Refusal(`nothing to land: ${branch || 'a detached HEAD'} is not a work branch`)
@@ -290,6 +290,12 @@ function land(root: string, config: Config, attempts = 5): string {
     return `gh pr merge ${Bun.$.escape(branch)} ${flag} --match-head-commit ${head}`
   }
 
+  const pushNext = remote && !push_deploys && allow.includes('push')
+  const serverBase = `refs/remotes/${remote}/${base}`
+  if (pushNext && exists(root, serverBase) && ![targetSha, head].some((sha) => isAncestor(root, serverBase, sha))) {
+    throw new Refusal(`${remote}/${base} has commits that ${base} lacks, so a push would be rejected; nothing was changed. Update ${base} from ${remote} first, then land again`)
+  }
+
   const clone = git(root, ['worktree', 'list', '--porcelain']).split('\n\n').find((entry) => entry.split('\n').includes(`branch refs/heads/${base}`))?.split('\n')[0]?.slice('worktree '.length)
   if (!clone) throw new Refusal(`${base} is not checked out in any worktree; check it out in the main clone and land again`)
 
@@ -301,7 +307,9 @@ function land(root: string, config: Config, attempts = 5): string {
   if (!moved.ok) throw new Refusal(baseMoved ? `${base} keeps moving, land again` : `${clone} was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ${moved.err}`)
 
   const followed = tryGit(root, ['merge', '--ff-only', '--no-overwrite-ignore', result])
-  return `landed ${branch} into ${base} as ${result}${followed.ok ? '' : `, but ${branch} did not follow: ${followed.err}`}`
+  const landed = `landed ${branch} into ${base} as ${result}${followed.ok ? '' : `, but ${branch} did not follow: ${followed.err}`}`
+  if (!pushNext) return landed
+  return `${landed}\nnext, without asking: git -C ${Bun.$.escape(clone)} push --no-follow-tags ${Bun.$.escape(remote)} ${result}:refs/heads/${Bun.$.escape(base)}`
 }
 
 function isAncestor(root: string, ancestor: string, descendant: string): boolean {
