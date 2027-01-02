@@ -1,1 +1,1 @@
-../../shared/prompts/global-rules.md
+../../shared/prompts/common.md

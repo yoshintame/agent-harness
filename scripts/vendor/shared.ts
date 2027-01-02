@@ -5,8 +5,6 @@ export const repoRoot = resolve(import.meta.dir, '..', '..')
 export const vendorDir = join(repoRoot, 'vendor')
 export const exportSubdir = 'claude-code'
 export const exportDir = join(vendorDir, exportSubdir)
-export const upstreamBranch = 'upstream'
-export const mainBranch = 'main'
 export const orchestratorSentinel = '<!-- agent-harness:orchestrator -->'
 export const legacyOrchestratorMarker = '# Правила оркестратора'
 export const childEnv = { AGENT_HARNESS_CHILD: '1' }
@@ -32,12 +30,6 @@ export function gitOk(cwd: string, args: string[]): string {
 
 export function isVendorClone(): boolean {
   return existsSync(join(vendorDir, '.git'))
-}
-
-export function vendorBranch(): string | undefined {
-  if (!isVendorClone()) return undefined
-  const result = git(vendorDir, ['rev-parse', '--abbrev-ref', 'HEAD'])
-  return result.ok ? result.stdout.trim() : 'unknown'
 }
 
 export function nonEmptyLines(text: string): string[] {

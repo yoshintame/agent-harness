@@ -7,7 +7,7 @@ import { captureSystemPrompt } from './vendor/capture'
 import { Collector, exportTo, type Found, nonInteractiveSystemPromptKey, scanTranscript, systemPromptKey } from './vendor/extract'
 import { exportDir, GitError, installedVersion, isVendorClone } from './vendor/shared'
 import { listTranscripts, readTranscript } from './vendor/transcripts'
-import { gitSink, plainSink, preflight, type Report } from './vendor/vendor-branch'
+import { gitSink, plainSink, preflight, type Report } from './vendor/vendor-commit'
 
 export interface VendorOptions {
   projects?: string
@@ -48,7 +48,7 @@ const main = defineCommand({
   meta: {
     name: 'vendor-claude-code',
     description:
-      'Vendor Claude Code prompt texts from local session transcripts into vendor/claude-code (gitignored); when vendor/ is a git clone, commit them to its upstream branch and merge into main',
+      'Vendor Claude Code prompt texts from local session transcripts into vendor/claude-code (gitignored); when vendor/ is a git clone, commit them there',
   },
   args: {
     projects: {
@@ -75,7 +75,6 @@ const main = defineCommand({
     try {
       const report = await vendorClaudeCode({ projects: args.projects, capture: args.capture, dryRun: args['dry-run'], out: args.out })
       if (args['dry-run']) console.log(`dry run: wrote ${report.dir}`)
-      if (report.merge === 'conflict') process.exit(1)
     } catch (error) {
       if (!(error instanceof GitError)) throw error
       console.error(error.message)
