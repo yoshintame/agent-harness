@@ -327,10 +327,10 @@ function landInTurn(root: string, config: Config, afterCommit = false): string {
   return inTurn(root, 'landing', () => {
     if (loadConfig(root).text !== config.text) throw new Refusal('the git rules of this repository have just changed; the next commit or land follows the new ones')
     return land(root, config, afterCommit)
-  })
+  }, '; nothing was changed, the next commit or land tries again')
 }
 
-function inTurn<T>(root: string, queue: keyof typeof QUEUE_WAIT_MS, run: () => T): T {
+function inTurn<T>(root: string, queue: keyof typeof QUEUE_WAIT_MS, run: () => T, advice = ''): T {
   const path = join(git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']), `git-flow-${queue}-queue`)
   const wait = Number(env.GIT_FLOW_WAIT_MS) || QUEUE_WAIT_MS[queue]
   let lock: Database | undefined
@@ -341,7 +341,7 @@ function inTurn<T>(root: string, queue: keyof typeof QUEUE_WAIT_MS, run: () => T
   } catch (error) {
     if (!(error instanceof SQLiteError)) throw error
     const reason = error.code === 'SQLITE_BUSY' ? `waited ${wait / 1000} s for another ${queue} in this repository` : `cannot lock ${path}: ${error.message}`
-    throw new Refusal(`${reason}; nothing was changed, the next commit or land tries again`)
+    throw new Refusal(`${reason}${advice}`)
   } finally {
     lock?.close()
   }

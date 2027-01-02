@@ -908,7 +908,7 @@ describe('pushing the base after a commit', () => {
     expect(await startCommit(second!)).toEqual({
       code: 0,
       out: expect.stringContaining(`landed two into main as ${head(clone)}`),
-      err: `${LATER}waited 0.3 s for another push in this repository; nothing was changed, the next commit or land tries again`,
+      err: `${LATER}waited 0.3 s for another push in this repository`,
     })
     write(join(home, 'go'), '')
     expect((await pushing).err).toBe('')
@@ -922,7 +922,7 @@ describe('pushing the base after a commit', () => {
     pushFromOther('server.txt', 'server\n')
     const { landing } = await holdLandingWhileSigning()
     env.GIT_FLOW_WAIT_MS = '300'
-    expect(atomic(clone, 'a.txt', 'a\n').err).toBe(`${LATER}waited 0.3 s for another landing in this repository; nothing was changed, the next commit or land tries again`)
+    expect(atomic(clone, 'a.txt', 'a\n').err).toBe(`${LATER}waited 0.3 s for another landing in this repository`)
     expect(git(clone, 'ls-files')).not.toContain('server.txt')
     write(join(home, 'go'), '')
     await landing.exited
