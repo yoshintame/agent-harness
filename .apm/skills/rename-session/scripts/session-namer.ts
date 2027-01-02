@@ -492,7 +492,10 @@ function applyWorkspaceTitle(job: Job, agent: { id?: string; workspaceId: string
   if (title === undefined || !isWorkspaceTitle(title)) return 'no title'
   const current = readWorkspaceTitle(workspaceId)
   if (current === undefined) return 'workspace not found'
-  const generated = agent?.id !== undefined && !FEATURE_REGEX.test(stripStatus(current)) && isFreshWorkspace(workspaceId, agent.id)
+  const generated =
+    agent?.id !== undefined &&
+    !FEATURE_REGEX.test(stripStatus(current)) &&
+    isFreshWorkspace(workspaceId, agent.id, job.createdAt)
   return applyPaseoTitle(generated ? '' : current, title, job.promptTitle, () =>
     runPaseo(['workspace', 'rename', workspaceId, title]),
   )
