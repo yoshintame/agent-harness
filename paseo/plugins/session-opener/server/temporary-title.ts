@@ -12,7 +12,7 @@ export async function markTemporaryTitle({ request }: PluginHookPayload<'workspa
     if (request.title?.trim()) return undefined
     const line = firstLineOf(request.firstAgentContext?.prompt ?? '')
     if (line === '') return undefined
-    const title = `${line} …`
+    const title = `${line} (auto-generated)`
 
     return { ...request, title, metadata: { ...request.metadata, [TEMPORARY_TITLE_KEY]: title } }
   } catch (error) {

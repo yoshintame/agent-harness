@@ -925,14 +925,14 @@ test('--feature keeps a manual title from workspaces.v2.json', () => {
 })
 
 test.each([
-  ['replaces the temporary title', 'fix the login redirect …', [['workspace', 'rename', 'wks-1', 'fresh-feature']]],
+  ['replaces the temporary title', 'fix the login redirect (auto-generated)', [['workspace', 'rename', 'wks-1', 'fresh-feature']]],
   ['keeps a title typed over the temporary one', 'Release planning', []],
 ])('--feature %s', (_contract, title, workspaceCalls) => {
   writeCodexStub()
   writePaseoStub()
   writePaseoAgent({ nativeHandle: 'codex-thread-1', workspaceId: 'wks-1' })
   writeV2Workspaces([
-    { metadata: { 'agentHarness.temporaryTitle': 'fix the login redirect …' }, title, workspaceId: 'wks-1' },
+    { metadata: { 'agentHarness.temporaryTitle': 'fix the login redirect (auto-generated)' }, title, workspaceId: 'wks-1' },
   ])
 
   const result = run(['--feature', 'fresh-feature', 'test-task'], { CODEX_THREAD_ID: 'codex-thread-1' })
