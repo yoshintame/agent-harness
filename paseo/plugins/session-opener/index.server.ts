@@ -7,6 +7,7 @@ import { nodeGit } from './server/git'
 import { SessionOpener } from './server/opener'
 import { paseoPortOf } from './server/paseo-directory'
 import { defaultSessionRoots, SessionIndex } from './server/session-index'
+import { markTemporaryTitle } from './server/temporary-title'
 import { importRpc, placementsRpc, searchRpc, unarchivePlanRpc, unarchiveRpc } from './shared/contracts'
 
 const INDEX_MAX_AGE_MS = 15_000
@@ -25,6 +26,8 @@ export default function contribute(server: PluginServerContext) {
   server.handle(importRpc, (request, { paseo }) => opener.import({ ...request, port: paseoPortOf(paseo) }))
   server.handle(unarchivePlanRpc, ({ agentId }, { paseo }) => opener.unarchivePlan({ agentId, port: paseoPortOf(paseo) }))
   server.handle(unarchiveRpc, ({ agentId }, { paseo }) => opener.unarchive({ agentId, port: paseoPortOf(paseo) }))
+
+  server.addHook('workspace.create.before', markTemporaryTitle)
 
   return () => {}
 }

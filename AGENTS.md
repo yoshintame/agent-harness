@@ -122,7 +122,11 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   `/open <query>`) that finds Claude Code and Codex sessions, Paseo agents and
   workspaces by name, id or id prefix and opens them; it imports a session
   that is not in Paseo into a workspace on its directory or a new workspace of
-  a chosen project, and unarchives an archived agent only on request.
+  a chosen project, and unarchives an archived agent only on request. Its
+  `workspace.create.before` hook marks the temporary title of a new workspace
+  for the session namer (`rename-session`, `references/background-naming.md`);
+  Paseo waits for this hook and a failure there blocks workspace creation, so it
+  stays short and catches every error.
   `run-generator/` is not a plugin: a standalone Bun CLI (own `package.json`,
   `bun test`, `bun run typecheck`, `bun run test:e2e`; usage in its
   `README.md`) that writes a local, git-excluded `paseo.json` from
