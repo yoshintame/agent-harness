@@ -70,7 +70,7 @@ function main(): void {
   if (command === 'comments') return refuseAddedComments(root, readFileSync(0, 'utf8'))
   if (command === 'check') return checkFile(argument ?? join(root, CONFIG_PATH), getRemote(root))
 
-  const config = loadConfig(root)
+  const config = loadConfig(root, command === 'after-commit' ? undefined : warnMissing)
   if (command === 'rules' && argument) return printRules(root, config, argument)
   if (command === 'after-commit') return runAfterCommit(root, config)
   if (command !== 'land') throw new Refusal('usage: git-flow.ts [-C <repo>] rules start|commit|land | land [--user-asked] | check [<path>] | comments < <diff>')
@@ -81,12 +81,12 @@ function main(): void {
   console.log(land(root, config))
 }
 
-function loadConfig(root: string) {
+function loadConfig(root: string, onMissing?: (source: string) => void) {
   const remote = getRemote(root)
   const defaultBranch = getDefaultBranch(root, remote)
   const onServer = readFrom(root, `${remote}/${defaultBranch}`, remote)
   const onLocal = onServer && onServer.via !== 'local' ? undefined : readFrom(root, `${defaultBranch}`, remote)
-  const rules = onLocal ?? onServer ?? readPersonal(root, remote) ?? parseRules('', '', remote)
+  const rules = onLocal ?? onServer ?? readPersonal(root, remote, onMissing) ?? parseRules('', '', remote)
   const allow = rules.after_commit === 'land' ? [...new Set([...rules.allow, 'merge'])] : rules.allow
   return { ...rules, allow, base: rules.base ?? defaultBranch, defaultBranch, remote }
 }
@@ -128,8 +128,12 @@ function parseRules(text: string, source: string, remote?: string) {
   return rules
 }
 
-function readPersonal(root: string, remote?: string): Rules | undefined {
-  const file = findPersonalFiles((...args) => tryGit(root, args).out).find(({ rules }) => rules.git)
+function warnMissing(source: string): void {
+  console.error(`WARNING: skipped ${source}, a dangling link; if it covers this repository, a broader rule file may now give it more rights`)
+}
+
+function readPersonal(root: string, remote?: string, onMissing?: (source: string) => void): Rules | undefined {
+  const file = findPersonalFiles((...args) => tryGit(root, args).out, onMissing).find(({ rules }) => rules.git)
   return file && parseRules(file.text, file.source, remote)
 }
 

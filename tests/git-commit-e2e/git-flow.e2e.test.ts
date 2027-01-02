@@ -154,6 +154,23 @@ describe('repository rules', () => {
     expect(flow(clone, 'rules', 'land').out).toStartWith('base: dev\n')
   })
 
+  test('a dangling link among the personal files is skipped with one warning, a broken file is refused', () => {
+    git(clone, 'remote', 'add', 'origin', 'git@github.com:acme/app.git')
+    const projects = join(home, '.config/agent-harness/projects')
+    write(join(projects, 'b.toml'), 'remote = "github.com/acme/*"\n[git]\nbase = "dev"\n')
+    symlinkSync(join(home, 'gone.toml'), join(projects, 'a.toml'))
+    const warning = `WARNING: skipped ${join(projects, 'a.toml')}, a dangling link; if it covers this repository, a broader rule file may now give it more rights`
+    const rules = flow(clone, 'rules', 'land')
+    expect({ code: rules.code, err: rules.err }).toEqual({ code: 0, err: warning })
+    expect(rules.out).toStartWith('base: dev\n')
+    expect(atomic(clone, 'a.txt', 'a\n')).toEqual({ code: 0, out: '', err: warning })
+
+    write(join(home, 'gone.toml'), 'remote = \n')
+    const refused = flow(clone, 'rules', 'land')
+    expect(refused.code).toBe(1)
+    expect(refused.err).toStartWith(`git-flow: ${join(projects, 'a.toml')}: invalid TOML`)
+  })
+
   test('a work branch cannot change its own rules, committed or not', () => {
     setConfig('[git]\nallow = ["push"]\n')
     addRemote()
