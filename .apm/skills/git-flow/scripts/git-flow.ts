@@ -7,6 +7,8 @@ import { findPersonalFiles, parseToml, Refusal } from './personal-rules.ts'
 
 const CONFIG_PATH = '.agents/project.toml'
 const PUSH_TIMEOUT_MS = 60_000
+const ANSWER_TIMEOUT_MS = 8_000
+const SSH_LIMITS = '-o BatchMode=yes -o ConnectTimeout=5'
 const USER_GIT = 'env -u GIT_CONFIG_GLOBAL git'
 
 const CHOICES: Record<string, unknown[]> = {
@@ -185,6 +187,10 @@ function isWorkBranch(branch: string, { base, defaultBranch }: Config): boolean 
   return Boolean(branch && base) && ![base, defaultBranch, ...LONG_LIVED, 'production', 'staging'].includes(branch)
 }
 
+function pushesBase({ remote, push_deploys, allow }: Config): boolean {
+  return Boolean(remote) && !push_deploys && allow.includes('push')
+}
+
 function printRules(root: string, config: Config, action: string): void {
   const print = { start: printStartRules, commit: printCommitRules, land: printLandRules }[action]
   if (!print) throw new Refusal(`no rules for "${action}", use start, commit or land`)
@@ -205,12 +211,20 @@ function printStartRules({ work, via, remote, base, start_notes, branch_format }
 
 function printCommitRules(config: Config, root: string): void {
   const commitlint = readdirSync(root).find((name) => /^(\.commitlintrc(\..+)?|commitlint\.config\..+)$/.test(name))
-  const inWorkBranch = isWorkBranch(git(root, ['branch', '--show-current']), config)
-  const next = { push: `the script pushes this branch to ${config.remote}`, land: `the script merges this branch into ${config.base}` }[config.after_commit]
+  const next = describeAfterCommit(config, git(root, ['branch', '--show-current']))
   console.log(`base: ${config.base ?? 'unknown'}`)
   console.log(`format: ${commitlint ? `commitlint, see ${commitlint}` : (config.commit_format ?? 'not set, follow the recent commits')}`)
   if (config.commit_notes) console.log(`notes: ${config.commit_notes}`)
-  console.log(`after the commit: ${(inWorkBranch && next) || 'nothing, the commit stays local'}`)
+  console.log(`after the commit: ${next ?? 'nothing, the commit stays local'}`)
+}
+
+function describeAfterCommit(config: Config, branch: string): string | undefined {
+  const { after_commit, base, remote } = config
+  const publishes = after_commit === 'land' && pushesBase(config)
+  if (publishes && branch === base) return `the script pushes ${base} to ${remote}`
+  if (after_commit === 'none' || !isWorkBranch(branch, config)) return undefined
+  if (after_commit === 'push') return `the script pushes this branch to ${remote}`
+  return `the script merges this branch into ${base}${publishes ? ` and pushes ${base} to ${remote}` : ''}`
 }
 
 function printLandRules({ base, via, review, allow, push_deploys }: Config): void {
@@ -222,9 +236,9 @@ function printLandRules({ base, via, review, allow, push_deploys }: Config): voi
 }
 
 function runAfterCommit(root: string, config: Config): void {
-  const { after_commit, remote } = config
+  const { after_commit, base, remote } = config
   const branch = git(root, ['branch', '--show-current'])
-  if (after_commit === 'none' || !isWorkBranch(branch, config)) return
+  if (!describeAfterCommit(config, branch)) return
 
   try {
     if (after_commit === 'push') {
@@ -233,15 +247,67 @@ function runAfterCommit(root: string, config: Config): void {
       console.log(`pushed ${branch} to ${remote}`)
       return
     }
-    console.log(land(root, config))
+    if (branch !== base) console.log(land(root, config, true))
   } catch (error) {
     if (!(error instanceof Refusal)) throw error
     console.error(`WARNING: the commit is kept in ${branch}, but ${after_commit} did not happen: ${error.message}`)
+    return
+  }
+
+  if (!pushesBase(config)) return
+  try {
+    console.log(publishBase(root, config))
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error
+    console.error(`WARNING: the commit is in ${base}, but ${base} is not on ${remote} yet, the next commit sends it: ${error.message}`)
   }
 }
 
-function land(root: string, config: Config, attempts = 5): string {
-  const { work, via, base, remote, commits, update, merge_commit, allow, push_deploys } = config
+function publishBase(root: string, config: Config, attempts = 2): string {
+  const { base, remote } = config
+  const ref = `refs/heads/${base}`
+  const listed = tryNetwork(root, ['ls-remote', String(remote), ref], ANSWER_TIMEOUT_MS)
+  if (!listed.ok) throw new Refusal(listed.err.split('\n')[0] || `${remote} did not answer in time`)
+
+  const server = listed.out.split('\t')[0]
+  if (server) mergeServerBase(root, config, server)
+  const sha = git(root, ['rev-parse', ref])
+  const published = `${base} is on ${remote} as ${sha}`
+  if (sha === server) return published
+
+  const pushed = tryNetwork(root, ['push', '--porcelain', '--no-follow-tags', String(remote), `${sha}:${ref}`], PUSH_TIMEOUT_MS)
+  if (pushed.ok) return published
+  const rejected = pushed.out.split('\n').find((line) => line.startsWith('!'))
+  if (rejected && attempts > 1) return publishBase(root, config, attempts - 1)
+  throw new Refusal(rejected?.split('\t')[2] ?? (pushed.err.split('\n')[0] || 'the push timed out'))
+}
+
+function mergeServerBase(root: string, config: Config, server: string, attempts = 5): void {
+  const { base, remote } = config
+  const hasServer = () => tryGit(root, ['cat-file', '-e', `${server}^{commit}`]).ok
+  if (!hasServer()) {
+    const fetched = tryNetwork(root, ['fetch', '--quiet', '--no-tags', String(remote), String(base)], PUSH_TIMEOUT_MS)
+    if (!hasServer()) throw new Refusal(fetched.err.split('\n')[0] || 'the fetch timed out')
+  }
+
+  const local = git(root, ['rev-parse', `refs/heads/${base}`])
+  if (isAncestor(root, server, local)) return
+  const clone = findBaseClone(root, config)
+  const { tree, conflicts } = mergeTrees(root, local, server)
+  if (conflicts.length) {
+    throw new Refusal(`conflict with ${remote}/${base} in ${conflicts.join(', ')}; nothing was changed. Run "${mergeCommand(clone, config)}", resolve it, git add the files and run "${USER_GIT} commit --no-edit" there`)
+  }
+
+  const result = isAncestor(root, local, server) ? server : createMerge(root, tree, [local, server], `Merge remote-tracking branch '${remote}/${base}'`, ANSWER_TIMEOUT_MS)
+  if (!moveBase(root, config, clone, local, result)) {
+    if (attempts > 1) return mergeServerBase(root, config, server, attempts - 1)
+    throw new Refusal(`${base} keeps moving`)
+  }
+  tryGit(root, ['merge', '--ff-only', '--no-overwrite-ignore', result])
+}
+
+function land(root: string, config: Config, afterCommit = false, attempts = 5): string {
+  const { work, via, base, remote, commits, update, merge_commit } = config
   const branch = git(root, ['branch', '--show-current'])
   if (!base) throw new Refusal(`cannot tell the default branch, try git remote set-head ${remote} --auto`)
   if (work === 'trunk' || !isWorkBranch(branch, config)) throw new Refusal(`nothing to land: ${branch || 'a detached HEAD'} is not a work branch`)
@@ -252,9 +318,7 @@ function land(root: string, config: Config, attempts = 5): string {
   if (isAncestor(root, head, targetSha)) return `nothing to land: ${target} already contains ${branch}`
   readFrom(root, head, remote)
 
-  const merged = tryGit(root, ['merge-tree', '--write-tree', '--name-only', '--no-messages', targetSha, head])
-  const [tree = '', ...conflicts] = merged.out.split('\n')
-  if (!merged.ok && !conflicts.length) throw new Refusal(merged.err)
+  const { tree, conflicts } = mergeTrees(root, targetSha, head)
   if (update === 'rebase' && !isAncestor(root, targetSha, head)) throw new Refusal(`${target} has moved on, and git.update = "rebase" is not implemented yet`)
   if (conflicts.length && update === 'none') throw new Refusal(`conflict in ${conflicts.join(', ')}, and resolving it with git.update = "none" is not implemented yet`)
   if (conflicts.length) {
@@ -267,26 +331,54 @@ function land(root: string, config: Config, attempts = 5): string {
     return `gh pr merge ${Bun.$.escape(branch)} ${flag} --match-head-commit ${head}`
   }
 
-  const pushNext = remote && !push_deploys && allow.includes('push')
+  const clone = findBaseClone(root, config)
+  const printsPush = !afterCommit && pushesBase(config)
   const serverBase = `refs/remotes/${remote}/${base}`
-  if (pushNext && exists(root, serverBase) && ![targetSha, head].some((sha) => isAncestor(root, serverBase, sha))) {
-    throw new Refusal(`${remote}/${base} has commits that ${base} lacks, so a push would be rejected; nothing was changed. Update ${base} from ${remote} first, then land again`)
+  if (printsPush && exists(root, serverBase) && ![targetSha, head].some((sha) => isAncestor(root, serverBase, sha))) {
+    throw new Refusal(`${remote}/${base} has commits that ${base} lacks, so a push would be rejected; nothing was changed. Run "${mergeCommand(clone, config)}", then land again`)
   }
 
-  const clone = git(root, ['worktree', 'list', '--porcelain']).split('\n\n').find((entry) => entry.split('\n').includes(`branch refs/heads/${base}`))?.split('\n')[0]?.slice('worktree '.length)
-  if (!clone) throw new Refusal(`${base} is not checked out in any worktree; check it out in the main clone and land again`)
-
-  const sign = tryGit(root, ['config', '--type=bool', 'commit.gpgsign']).out === 'true' ? ['-S'] : []
-  const result = merge_commit ? git(root, ['commit-tree', ...sign, tree, '-p', targetSha, '-p', head, '-m', `Merge branch '${branch}'`]) : head
-  const moved = tryGit(clone, ['merge', '--ff-only', '--no-overwrite-ignore', result])
-  const baseMoved = !moved.ok && git(root, ['rev-parse', '--verify', `${base}^{commit}`]) !== targetSha
-  if (baseMoved && attempts > 1) return land(root, config, attempts - 1)
-  if (!moved.ok) throw new Refusal(baseMoved ? `${base} keeps moving, land again` : `${clone} was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ${moved.err}`)
+  const result = merge_commit ? createMerge(root, tree, [targetSha, head], `Merge branch '${branch}'`) : head
+  if (!moveBase(root, config, clone, targetSha, result)) {
+    if (attempts > 1) return land(root, config, afterCommit, attempts - 1)
+    throw new Refusal(`${base} keeps moving, land again`)
+  }
 
   const followed = tryGit(root, ['merge', '--ff-only', '--no-overwrite-ignore', result])
   const landed = `landed ${branch} into ${base} as ${result}${followed.ok ? '' : `, but ${branch} did not follow: ${followed.err}`}`
-  if (!pushNext) return landed
+  if (!printsPush) return landed
   return `${landed}\nnext, without asking: git -C ${Bun.$.escape(clone)} push --no-follow-tags ${Bun.$.escape(remote)} ${result}:refs/heads/${Bun.$.escape(base)}`
+}
+
+function findBaseClone(root: string, { base }: Config): string {
+  const clone = git(root, ['worktree', 'list', '--porcelain']).split('\n\n').find((entry) => entry.split('\n').includes(`branch refs/heads/${base}`))?.split('\n')[0]?.slice('worktree '.length)
+  if (!clone) throw new Refusal(`${base} is not checked out in any worktree; check it out in the main clone and land again`)
+  return clone
+}
+
+function mergeCommand(clone: string, { remote, base }: Config): string {
+  return `${USER_GIT} -C ${Bun.$.escape(clone)} merge ${Bun.$.escape(`${remote}/${base}`)}`
+}
+
+function mergeTrees(root: string, ours: string, theirs: string) {
+  const merged = tryGit(root, ['merge-tree', '--write-tree', '--name-only', '--no-messages', ours, theirs])
+  const [tree = '', ...conflicts] = merged.out.split('\n')
+  if (!merged.ok && !conflicts.length) throw new Refusal(merged.err)
+  return { tree, conflicts }
+}
+
+function createMerge(root: string, tree: string, parents: string[], message: string, timeout?: number): string {
+  const sign = tryGit(root, ['config', '--type=bool', 'commit.gpgsign']).out === 'true' ? ['-S'] : []
+  const created = tryGit(root, ['commit-tree', ...sign, tree, ...parents.flatMap((sha) => ['-p', sha]), '-m', message], timeout)
+  if (!created.ok) throw new Refusal(created.err || 'signing the merge timed out')
+  return created.out
+}
+
+function moveBase(root: string, { base }: Config, clone: string, from: string, to: string): boolean {
+  const moved = tryGit(clone, ['merge', '--ff-only', '--no-overwrite-ignore', to])
+  if (moved.ok) return true
+  if (git(root, ['rev-parse', '--verify', `${base}^{commit}`]) !== from) return false
+  throw new Refusal(`${clone} was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ${moved.err}`)
 }
 
 function isAncestor(root: string, ancestor: string, descendant: string): boolean {
@@ -303,8 +395,13 @@ function git(cwd: string, args: string[]): string {
   return result.out
 }
 
-function tryGit(cwd: string, args: string[], timeout?: number) {
-  const { exitCode, stdout, stderr } = Bun.spawnSync(['git', '-C', cwd, ...args], { env: { ...env, GIT_TERMINAL_PROMPT: '0' }, timeout })
+function tryNetwork(root: string, args: string[], timeout: number) {
+  const ssh = env.GIT_SSH_COMMAND || tryGit(root, ['config', 'core.sshCommand']).out || 'ssh'
+  return tryGit(root, args, timeout, { GIT_ASKPASS: '', GIT_SSH_COMMAND: `${ssh} ${SSH_LIMITS}` })
+}
+
+function tryGit(cwd: string, args: string[], timeout?: number, extraEnv?: Record<string, string>) {
+  const { exitCode, stdout, stderr } = Bun.spawnSync(['git', '-C', cwd, ...args], { env: { ...env, GIT_TERMINAL_PROMPT: '0', ...extraEnv }, timeout })
   return { ok: exitCode === 0, out: stdout.toString().trimEnd(), err: stderr.toString().trim() }
 }
 
