@@ -84,6 +84,7 @@ export function startExecutor({ session, launch, prompt, lockDir, ownWorkspaceId
         provider: launch.provider,
         ...(launch.mode ? { modeId: launch.mode } : {}),
         ...(launch.thinking ? { thinkingOptionId: launch.thinking } : {}),
+        ...(launch.provider.startsWith('claude/') ? { options: { extraArgs: { agent: 'general-purpose' } } } : {}),
       },
       env: CHILD_ENV,
       ...(launch.title ? { title: launch.title } : {}),
