@@ -24,8 +24,9 @@
 #                         retry with the new HEAD snapshot. Hooks are NOT
 #                         run (plumbing flow).
 #
-#   The mode flags are mutually exclusive. Signing follows the user's own
-#   commit.gpgsign for the repository, ignoring the agent's GIT_CONFIG_GLOBAL.
+#   The mode flags are mutually exclusive. Signing follows
+#   commit.gpgsign for the repository: from the agent's GIT_CONFIG_GLOBAL when
+#   ~/.config/agent-github/gitconfig exists, otherwise from the user's own config.
 #   git-flow.ts checks the repository rules first and runs git.after_commit.
 #
 # Usage:
