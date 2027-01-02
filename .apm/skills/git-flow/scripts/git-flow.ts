@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
+import { findPersonalFiles, parseToml, Refusal } from './personal-rules.ts'
+
 const CONFIG_PATH = '.agents/project.toml'
-const PERSONAL_DIR = join(homedir(), '.config/agent-harness/projects')
 const PUSH_TIMEOUT_MS = 60_000
 const USER_GIT = 'env -u GIT_CONFIG_GLOBAL git'
 
@@ -55,8 +55,6 @@ const DEFAULTS = {
 
 type Rules = ReturnType<typeof parseRules>
 type Config = ReturnType<typeof loadConfig>
-
-class Refusal extends Error {}
 
 const { GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_CONFIG_GLOBAL, ...env } = process.env
 
@@ -128,30 +126,9 @@ function parseRules(text: string, source: string, remote?: string) {
   return rules
 }
 
-function parseToml(text: string, source: string): Record<string, unknown> {
-  try {
-    return Bun.TOML.parse(text) as Record<string, unknown>
-  } catch (error) {
-    throw new Refusal(`${source}: invalid TOML: ${(error as Error).message.split('\n')[0]}`)
-  }
-}
-
-function readPersonal(root: string, remoteName?: string): Rules | undefined {
-  if (!existsSync(PERSONAL_DIR)) return undefined
-  const urls = tryGit(root, ['config', '--get-regexp', '^remote\\..*\\.url$']).out.split('\n').map((line) => toRepoPath(line.split(' ')[1] ?? ''))
-
-  for (const name of readdirSync(PERSONAL_DIR).filter((entry) => entry.endsWith('.toml')).sort()) {
-    const source = join(PERSONAL_DIR, name)
-    const text = readFileSync(source, 'utf8')
-    const { remote } = parseToml(text, source)
-    if (typeof remote !== 'string') throw new Refusal(`${source}: remote must be a pattern such as github.com/owner/*`)
-    const pattern = new Bun.Glob(toRepoPath(remote))
-    if (urls.some((url) => pattern.match(url))) return parseRules(text, source, remoteName)
-  }
-}
-
-function toRepoPath(url: string): string {
-  return url.replace(/^\w+:\/\//, '').replace(/^[^@/]+@/, '').replace(':', '/').replace(/\.git$/, '')
+function readPersonal(root: string, remote?: string): Rules | undefined {
+  const file = findPersonalFiles((...args) => tryGit(root, args).out).find(({ rules }) => rules.git)
+  return file && parseRules(file.text, file.source, remote)
 }
 
 function refuseAddedComments(root: string, diff: string): void {

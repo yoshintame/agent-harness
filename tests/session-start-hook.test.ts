@@ -65,6 +65,7 @@ test.each([
   ['resume', compacted],
   ['resume', missing],
   ['fork', withoutRules],
+  ['fork', missing],
 ])('a Claude session in Paseo receives the Paseo rules on %s with %s', (source, transcript_path) => {
   expectContext(run(inPaseo, { source, transcript_path }), paseo)
 })
@@ -72,8 +73,7 @@ test.each([
 test.each([
   ['resume', withRules],
   ['fork', withRules],
-  ['fork', missing],
-])('%s with %s adds nothing: the history holds the Paseo rules, or a fork has no transcript yet', (source, transcript_path) => {
+])('%s with %s adds nothing: the history holds the Paseo rules', (source, transcript_path) => {
   expect(run(inPaseo, { source, transcript_path })).toBe('')
 })
 

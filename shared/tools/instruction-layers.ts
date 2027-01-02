@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { findPersonalFiles, parseToml } from '../../.apm/skills/git-flow/scripts/personal-rules.ts'
 
 interface HookInput {
   hook_event_name?: string
@@ -27,13 +28,14 @@ const input = readInput(await Bun.stdin.text())
 const isSubagent = input.hook_event_name === 'SubagentStart' || Boolean(input.agent_id)
 
 const history = (!isSubagent && attempt(() => readHistory(input))) || ''
-const texts = new Map<string, string>()
+const layers = new Map<string, string>()
 for (const { name, path } of findLayers(input.cwd || '/')) {
   const text = readText(path)
-  if (text && !history.includes(mark(name)) && ![...texts.values()].includes(text)) texts.set(name, text)
+  if (text && ![...layers.values()].includes(text)) layers.set(name, text)
 }
-if (texts.size) {
-  const additionalContext = [...texts].map(([name, text]) => `${mark(name)}\n\n${text}`).join('\n\n')
+const missing = [...layers].filter(([name]) => !history.includes(mark(name)))
+if (missing.length) {
+  const additionalContext = missing.map(([name, text]) => `${mark(name)}\n\n${text}`).join('\n\n')
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name, additionalContext } }))
 }
 
@@ -41,8 +43,7 @@ function readInput(text: string): HookInput {
   const parsed = attempt(() => JSON.parse(text) as HookInput) ?? {}
   const isStart = parsed.hook_event_name === 'SessionStart' && ['startup', 'resume', 'clear', 'compact', 'fork'].includes(parsed.source ?? '')
   const isClaudeSubagent = parsed.hook_event_name === 'SubagentStart' && client === 'claude'
-  const isUnwrittenClaudeFork = client === 'claude' && parsed.source === 'fork' && !existsSync(parsed.transcript_path ?? '')
-  if ((!isStart && !isClaudeSubagent) || isUnwrittenClaudeFork) process.exit(0)
+  if (!isStart && !isClaudeSubagent) process.exit(0)
   return parsed
 }
 
@@ -64,14 +65,8 @@ function findLayers(cwd: string): Layer[] {
 function findSphere(cwd: string): string | undefined {
   const commonDir = git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir')
   if (!commonDir) return undefined
-  const urls = git(cwd, 'config', '--get-regexp', '^remote\\..*\\.url$').split('\n').map((line) => toRepoPath(line.split(' ')[1] ?? ''))
-  const rules = (attempt(() => readdirSync(join(LOCAL, 'projects'))) ?? [])
-    .filter((name) => name.endsWith('.toml'))
-    .sort()
-    .map((name) => readToml(join(LOCAL, 'projects', name)))
-    .filter(({ remote }) => typeof remote === 'string' && urls.some((url) => new Bun.Glob(toRepoPath(remote)).match(url)))
-  const own = readToml(join(dirname(commonDir), '.agents/project.toml'))
-  const sphere = [own, ...rules].map((rule) => rule.sphere).find(Boolean)
+  const own = attempt(() => parseToml(readFileSync(join(dirname(commonDir), '.agents/project.toml'), 'utf8'), '').sphere)
+  const sphere = own || findPersonalFiles((...args) => git(cwd, ...args)).find(({ rules }) => rules.sphere)?.rules.sphere
   return typeof sphere === 'string' && /^[\w-]+$/.test(sphere) ? sphere : undefined
 }
 
@@ -88,32 +83,13 @@ function findFolderFiles(cwd: string): Layer[] {
 
 function readHistory({ source, transcript_path }: HookInput): string {
   const isNew = source === 'startup' || source === 'clear' || (client === 'claude' && source === 'compact')
-  const lines = isNew ? [] : readTranscript(transcript_path ?? '')
+  const lines = isNew ? [] : readFileSync(transcript_path ?? '', 'utf8').split('\n')
   const compaction = lines.findLastIndex((line) => line.includes('"type":"compacted"') || line.includes('"subtype":"compact_boundary"'))
   return lines.slice(compaction + 1).filter((line) => /"<!-- agent-harness:[^"]+? -->\\n/.test(line)).join('\n')
 }
 
-function readTranscript(path: string): string[] {
-  const file = readFileSync(path)
-  const lines = (path.endsWith('.zst') ? Bun.zstdDecompressSync(file) : file).toString().split('\n')
-  const { ordinal, payload } = attempt(() => JSON.parse(lines[0] ?? '')) ?? {}
-  if (!payload?.forked_from_id) return lines
-
-  const sessions = new Bun.Glob(`{sessions,archived_sessions}/**/rollout-*-${payload.forked_from_id}.jsonl{,.zst}`)
-  const [parent] = sessions.scanSync({ cwd: path.split('/sessions/')[0], absolute: true })
-  return parent ? [...readTranscript(parent).slice(0, ordinal), ...lines] : lines
-}
-
 function mark(name: string): string {
   return `<!-- agent-harness:${name} -->`
-}
-
-function toRepoPath(url: string): string {
-  return url.replace(/^\w+:\/\//, '').replace(/^[^@/]+@/, '').replace(':', '/').replace(/\.git$/, '')
-}
-
-function readToml(path: string): Record<string, unknown> {
-  return attempt(() => Bun.TOML.parse(readFileSync(path, 'utf8')) as Record<string, unknown>) ?? {}
 }
 
 function readText(path: string): string | undefined {

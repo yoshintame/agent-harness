@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test'
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const root = join(import.meta.dir, '..')
 const read = (path: string) => readFileSync(join(root, path), 'utf8').trimEnd()
@@ -137,12 +137,15 @@ test('files above the Git root come from the outermost folder to the nearest, wi
   expectTexts(start({ cwd: join(repo, 'src') }), [role, ...paths.map((path) => above(path))])
 })
 
-test('a file repeated through a link or a copy is included once, at its outermost place', () => {
+test('a file repeated through a link or a copy is included once, at its outermost place, and not again on resume', () => {
   put('shared.md', 'profile\n')
   symlinkSync(join(home, 'shared.md'), join(home, 'dev/CLAUDE.md'))
   put('dev/work/CLAUDE.md', 'work\n')
   put('dev/work/AGENTS.md', 'profile\n')
-  expectTexts(start(), [role, above('dev/CLAUDE.md', 'profile'), above('dev/work/CLAUDE.md', 'work')])
+  const started = start()
+  expectTexts(started, [role, above('dev/CLAUDE.md', 'profile'), above('dev/work/CLAUDE.md', 'work')])
+  writeFileSync(transcript, record(started))
+  expect(start({ source: 'resume' })).toBe('')
 })
 
 test('outside a Git repository the working directory takes the place of its root', () => {
@@ -164,23 +167,6 @@ test.each(['resume', 'fork', 'compact'])('%s adds the rules again when a compact
 test.each(['startup', 'clear'])('%s adds the rules whatever the history holds', (source) => {
   writeFileSync(transcript, `${delivered}\n`)
   expectTexts(start({ source }), [role])
-})
-
-test.each(['.jsonl', '.jsonl.zst'])('a fork looks for the rules in the part of the parent rollout it was made from (%s)', (extension) => {
-  const sessions = join(home, '.codex/sessions/2027/01')
-  const meta = (ordinal: number, parent?: string) => JSON.stringify({ ordinal, type: 'session_meta', payload: { forked_from_id: parent } })
-  const parent = [meta(0), record(start()).trimEnd(), '{"ordinal":2}', compacted].join('\n')
-  const fork = (ordinal: number) => {
-    const path = join(sessions, '02/rollout-2027-01-02-child.jsonl')
-    put(relative(home, path), `${meta(ordinal, 'parent')}\n`)
-    return start({ source: 'fork', transcript_path: path })
-  }
-  expectTexts(fork(3), [role])
-  put(relative(home, join(sessions, `01/rollout-2027-01-01-parent${extension}`)), '')
-  writeFileSync(join(sessions, `01/rollout-2027-01-01-parent${extension}`), extension.endsWith('.zst') ? Bun.zstdCompressSync(parent) : parent)
-  expect(fork(3)).toBe('')
-  expectTexts(fork(1), [role])
-  expectTexts(fork(4), [role])
 })
 
 test('a session that only read a transcript with the marker still receives the rules', () => {

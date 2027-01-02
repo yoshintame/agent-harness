@@ -146,14 +146,16 @@ meaning. Put a rule where its readers are, not where it is easy to deliver.
 - **Start hook.** `claude/hooks/session-start.sh` and `codex/hooks/main-session.sh`
   run `shared/tools/instruction-layers.ts`. Every text starts with a marker
   `<!-- agent-harness:<layer> -->`; the script skips a text whose marker stands in
-  the transcript after the last compaction. A Codex fork keeps only its own part
-  of the history, so the script also reads the parent rollout. For Codex it adds
-  the `CLAUDE.md` and `AGENTS.md` files of the folders above the Git root up to
-  the home folder, which Claude reads by itself.
+  the transcript after the last compaction. A fork whose own transcript does not
+  hold the texts yet receives them once more. For Codex it adds the `CLAUDE.md`
+  and `AGENTS.md` files of the folders above the Git root up to the home folder,
+  which Claude reads by itself.
 - **Sphere.** The optional top-level field `sphere = "<name>"` in
   `.agents/project.toml` of the main clone, else in the first matching file of
-  `~/.config/agent-harness/projects/` that has it. Texts of private spheres never
-  go into this public repository, and neither do their names.
+  `~/.config/agent-harness/projects/` that has it. `git-flow` takes the first one
+  with a `[git]` table, and `personal-rules.ts` among its scripts finds the files
+  for both. Texts of private spheres never go into this public repository, and
+  neither do their names.
 - **`AGENT_HARNESS_CHILD`.** `executor` and `reviewer` name the role of a separate
   child session; `start-executor.ts` and `run-reviewer.ts` set them. `1` marks a
   service session without a role (prompt capture, `artifact-publish`,

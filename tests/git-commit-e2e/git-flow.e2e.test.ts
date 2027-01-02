@@ -146,6 +146,14 @@ describe('repository rules', () => {
     expect(flow(clone, 'rules', 'land').out).toContain('allowed without asking: nothing')
   })
 
+  test('a matching personal file without [git] gives way to a later one that has it', () => {
+    git(clone, 'remote', 'add', 'origin', 'git@github.com:acme/app.git')
+    write(join(home, '.config/agent-harness/projects/a.toml'), 'remote = "github.com/acme/app"\nsphere = "private"\n')
+    write(join(home, '.config/agent-harness/projects/b.toml'), 'remote = "github.com/acme/*"\n[git]\nbase = "dev"\n')
+    write(join(home, '.config/agent-harness/projects/c.toml'), 'remote = "github.com/acme/*"\n[git]\nbase = "wrong"\n')
+    expect(flow(clone, 'rules', 'land').out).toStartWith('base: dev\n')
+  })
+
   test('a work branch cannot change its own rules, committed or not', () => {
     setConfig('[git]\nallow = ["push"]\n')
     addRemote()
