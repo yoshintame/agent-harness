@@ -11,6 +11,7 @@ import {
   codexHome,
   FEATURE_REGEX,
   formatSessionName,
+  isFreshWorkspace,
   isRecord,
   isStatusName,
   MAX_VISIBLE_LEN,
@@ -32,6 +33,7 @@ import {
   runPaseo,
   SessionStatus,
   SLUG_REGEX,
+  stripStatus,
   writeProviderTitle,
 } from './lib/session-name'
 
@@ -315,7 +317,7 @@ async function nameJob(job: Job): Promise<NamingResult> {
   if (!(await confirmTitle(target, name))) throw new Error(`${JSON.stringify(name)} was written but is not in the session`)
 
   const agent = applyAgentName(job, name)
-  const workspace = agent?.outcome === FOREIGN_AGENT ? 'skipped' : applyWorkspaceTitle(job, agent?.workspaceId, workspaceTitle)
+  const workspace = agent?.outcome === FOREIGN_AGENT ? 'skipped' : applyWorkspaceTitle(job, agent, workspaceTitle)
   return { status: 'named', name, ...origin, agent: agent?.outcome, workspace }
 }
 
@@ -474,23 +476,27 @@ async function confirmTitle(target: ProviderTarget, name: string): Promise<boole
   return true
 }
 
-function applyAgentName(job: Job, name: string): { outcome: string; workspaceId: string } | undefined {
+function applyAgentName(job: Job, name: string): { id?: string; outcome: string; workspaceId: string } | undefined {
   const agent = job.paseo.agentId === undefined ? resolvePaseoAgent(job.target.id) : readPaseoAgent(job.paseo.agentId)
   if (agent === undefined) return job.paseo.agentId === undefined ? undefined : { outcome: 'agent not found', workspaceId: '' }
   if (!belongsToSession(agent, job.target.id)) return { outcome: FOREIGN_AGENT, workspaceId: '' }
   const outcome = applyPaseoTitle(agent.title, name, job.promptTitle, () =>
     runPaseo(['agent', 'update', agent.id, '--name', name]),
   )
-  return { outcome, workspaceId: agent.workspaceId }
+  return { id: agent.id, outcome, workspaceId: agent.workspaceId }
 }
 
-function applyWorkspaceTitle(job: Job, agentWorkspaceId: string | undefined, title: string | undefined): string {
-  const workspaceId = job.paseo.workspaceId ?? nonEmpty(agentWorkspaceId)
+function applyWorkspaceTitle(job: Job, agent: { id?: string; workspaceId: string } | undefined, title: string | undefined): string {
+  const workspaceId = job.paseo.workspaceId ?? nonEmpty(agent?.workspaceId)
   if (workspaceId === undefined) return 'no workspace'
   if (title === undefined || !isWorkspaceTitle(title)) return 'no title'
   const current = readWorkspaceTitle(workspaceId)
   if (current === undefined) return 'workspace not found'
-  return applyPaseoTitle(current, title, job.promptTitle, () =>
+  const generated =
+    agent?.id !== undefined &&
+    !FEATURE_REGEX.test(stripStatus(current)) &&
+    isFreshWorkspace(workspaceId, agent.id, job.createdAt)
+  return applyPaseoTitle(generated ? '' : current, title, job.promptTitle, () =>
     runPaseo(['workspace', 'rename', workspaceId, title]),
   )
 }
