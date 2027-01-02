@@ -11,21 +11,10 @@ export const childEnv = { AGENT_HARNESS_CHILD: '1' }
 
 export class GitError extends Error {}
 
-export interface GitResult {
-  ok: boolean
-  stdout: string
-  stderr: string
-}
-
-export function git(cwd: string, args: string[]): GitResult {
-  const result = Bun.spawnSync(['git', '-C', cwd, ...args], { stdout: 'pipe', stderr: 'pipe' })
-  return { ok: result.exitCode === 0, stdout: result.stdout.toString(), stderr: result.stderr.toString().trim() }
-}
-
-export function gitOk(cwd: string, args: string[]): string {
-  const result = git(cwd, args)
-  if (!result.ok) throw new GitError(`git ${args.join(' ')} failed in ${cwd}: ${result.stderr}`)
-  return result.stdout
+export function git(cwd: string, args: string[]): string {
+  const { exitCode, stdout, stderr } = Bun.spawnSync(['git', '-C', cwd, ...args], { stderr: 'pipe' })
+  if (exitCode !== 0) throw new GitError(`git ${args.join(' ')} failed in ${cwd}: ${stderr.toString().trim()}`)
+  return stdout.toString()
 }
 
 export function isVendorClone(): boolean {
