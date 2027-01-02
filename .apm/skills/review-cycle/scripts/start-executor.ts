@@ -13,7 +13,7 @@ import { openReviewPool } from './review-slot.ts'
 import { ExitCode, ReviewerExit } from './reviewer-exit.ts'
 
 const LOCK_WAIT_MS = 10 * 60_000
-const CHILD_ENV = { AGENT_HARNESS_CHILD: '1' }
+const CHILD_ENV = { AGENT_HARNESS_CHILD: AgentRole.Executor }
 export const START_TIME_UP = textsOf(AgentRole.Executor).timeUp
 
 export interface ExecutorLaunch {

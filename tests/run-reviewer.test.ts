@@ -727,7 +727,7 @@ describe('reviewWithFallback', () => {
     await review(fake)
 
     expect(fake.created).toEqual(['codex/gpt-6.2-sol', 'claude/claude-opus-5-5'])
-    expect(fake.envs).toEqual([{ AGENT_HARNESS_CHILD: '1' }, { AGENT_HARNESS_CHILD: '1' }])
+    expect(fake.envs).toEqual([{ AGENT_HARNESS_CHILD: 'reviewer' }, { AGENT_HARNESS_CHILD: 'reviewer' }])
   })
 
   test('a run that errors before writing anything falls back like a limit', async () => {

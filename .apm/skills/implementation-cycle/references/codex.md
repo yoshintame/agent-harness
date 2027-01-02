@@ -2,7 +2,7 @@
 
 Через `$paseo` вызови `list_profiles` и `list_models` для `codex`. Сверь профиль Sol с каталогом. Без указания пользователя предпочти `gpt-6.2-sol` с `high`, затем другой доступный Sol с `high`. Сообщи об отклонении от профиля. Если Sol High недоступен или явное указание пользователя невыполнимо, верни вопрос.
 
-Запускай исполнителя только скриптом `scripts/start-executor.ts` из каталога активной версии `review-cycle`, не через `paseo run`. Скрипт сам выбирает workspace дерева в проекте репозитория и ставит `AGENT_HARNESS_CHILD=1`. Передай бриф по stdin. Строка `EXECUTOR_BRIEF_END` внутри брифа завершит heredoc, поэтому исключи её.
+Запускай исполнителя только скриптом `scripts/start-executor.ts` из каталога активной версии `review-cycle`, не через `paseo run`. Скрипт сам выбирает workspace дерева в проекте репозитория и ставит `AGENT_HARNESS_CHILD=executor`. Передай бриф по stdin. Строка `EXECUTOR_BRIEF_END` внутри брифа завершит heredoc, поэтому исключи её.
 
 ```bash
 <review-cycle-dir>/scripts/start-executor.ts --worktree "$worktree" --provider "codex/$sol_model" \

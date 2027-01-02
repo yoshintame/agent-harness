@@ -638,7 +638,7 @@ async function runReviewer({
         thinkingOptionId: launch.thinking,
         options: launch.options,
       },
-      env: { AGENT_HARNESS_CHILD: '1' },
+      env: { AGENT_HARNESS_CHILD: AgentRole.Reviewer },
       title,
       prompt,
     })
