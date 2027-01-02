@@ -56,13 +56,8 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   way and only then removes the source; a stale `.zst.tmp` from an interrupted
   run is redone, an existing `.zst` is never overwritten). Machine values —
   checkout path, MCP secrets, apm and mise wrappers — stay in dotfiles.
-- `shared/` — used by both Claude Code and Codex: `prompts/` (`main-session.md`:
-  main-session role; `global-rules.md`: rules for every agent in any role,
-  linked as both `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`; `paseo.md`:
-  rules the `SessionStart` hooks `claude/hooks/session-start.sh` and
-  `codex/hooks/main-session.sh` add when `PASEO_AGENT_ID` is set and the
-  history does not hold them yet),
-  `apm/` (global APM manifest and lock), `hooks/`, `tools/`, `telemetry/`
+- `shared/` — used by both Claude Code and Codex: `prompts/` (see "Instruction
+  layers"), `apm/` (global APM manifest and lock), `hooks/`, `tools/`, `telemetry/`
   (`collector.yaml`: OTLP on 127.0.0.1:4317/4318, file exporters under
   `${env:AGENT_TELEMETRY_DIR}`, which
   the module sets, rotation at 100 MB keeping every old file, and a filter that
@@ -79,25 +74,14 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   `settings.json` link lives here, and its copy in `settings.json` —
   `cleanupPeriodDays` — is only a fallback for hosts without the module),
   `agent.gitconfig`, `agents/` (`general-purpose` overrides the built-in
-  default subagent), `orchestrator/rules.md` (Claude-only
-  delegation rules), `hooks/` (with `hooks/lib/`), `tools/`.
-  `~/.claude/CLAUDE.md` is `shared/prompts/global-rules.md`: the main session,
-  `general-purpose`, `lean` and `reviewer` load it, the built-in `Explore` does
-  not. `~/.claude/AGENTS.md` would not do: Claude Code 2.1.357 reads it only as
-  a file of the home folder, in sessions below it. The role and the Claude-only
-  rules are built into the orchestrator agent, executor rules live in
-  `general-purpose`.
+  default subagent; all of them are built, see "Instruction layers"), `hooks/`
+  (with `hooks/lib/`), `tools/`.
 - `codex/` — Codex only: `config.harness.toml` (harness keys only: no trust
   paths, plugins, model or MCP entries), `hooks.toml` (hook list with
   harness-relative commands, rendered by the `nix/darwin/codex` module into
-  `/etc/codex/requirements.toml`), `hooks/main-session.sh` (on root
-  `SessionStart` delivers `shared/prompts/main-session.md`, the Paseo rules and
-  the `CLAUDE.md` and `AGENTS.md` files of the folders above the Git root up to
-  the home folder, which Claude reads by itself and Codex ignores; a session
-  marked `AGENT_HARNESS_CHILD` gets no role; while a copy newer than the last
-  compaction is in the transcript it adds nothing, or only the Paseo rules when
-  that copy lacks them; `additionalContextLimit` in `hooks.toml` raises the
-  default of 2,500 tokens, above which Codex shortens hook text),
+  `/etc/codex/requirements.toml`), `hooks/main-session.sh` (`SessionStart`: runs
+  `shared/tools/instruction-layers.ts`; `additionalContextLimit` in `hooks.toml`
+  raises the default of 2,500 tokens, above which Codex shortens hook text),
   `hooks/heavy-rewrite.sh` (the `PreToolUse` counterpart of the Claude shell
   prefix: classifies the command with `claude/hooks/lib/heavy.bash` and returns
   it with `heavy` inserted as `updatedInput`. Codex runs exec policy and
@@ -111,8 +95,7 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   from `shell_environment_policy.set` in `$CODEX_HOME/config.toml` and ignores
   an inherited one), `rules/`,
   `instructions/AGENTS.md` (linked as `~/.codex/AGENTS.md`; a symlink to
-  `shared/prompts/global-rules.md`, so a rule for Codex alone goes into a hook
-  or config, not into this file).
+  `shared/prompts/common.md`).
 - `paseo/` — Paseo only: `plugins/<id>/` holds Paseo plugins, each a package
   of its own (`package.json`, `bun.lock`, gitignored `node_modules`: run
   `bun install` there; tests `bun test`, `bun run typecheck`). Paseo installs
@@ -137,6 +120,52 @@ its darwin modules (`darwinModules.default`) for the system-level files.
 Vendor dirs (`claude/`, `codex/`, `paseo/`, `shared/`) sit at the top. A script used by
 one skill lives in that skill's `scripts/`; `tools/` is only for things shared by
 several skills, hooks or services.
+
+## Instruction layers
+
+The texts in `shared/prompts/` are the same for both clients and sorted by
+meaning. Put a rule where its readers are, not where it is easy to deliver.
+
+| Layer | Text | Claude Code | Codex |
+|---|---|---|---|
+| Common | `common.md` | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` |
+| Role | `roles/{main,executor,reviewer}.md` | agent definition | start hook, `AGENT_HARNESS_CHILD` |
+| Sphere | `spheres/<name>.md` here or in `~/.config/agent-harness/spheres/` | start hook, `SubagentStart` | start hook |
+| Project | the repository's `AGENTS.md` | read by the client | read by the client |
+| Environment | `env/paseo.md` | start hook when `PASEO_AGENT_ID` is set | same |
+| Environment | `env/claude-*.md` | agent definition | none |
+
+- **Files.** The built-in `Explore` loads neither the common rules nor the
+  project's `AGENTS.md`. `~/.claude/AGENTS.md` cannot replace
+  `~/.claude/CLAUDE.md`: Claude Code 2.1.357 reads it only in sessions below the
+  home folder.
+- **Agents.** `bun scripts/build-agents.ts` writes `claude/agents/*.md` from the
+  layers: `general-purpose`, `lean` and `reviewer` are committed, `orchestrator`
+  is gitignored because it starts with Anthropic's system prompt. Run it after a
+  change in `roles/` or `env/claude-*.md` and never edit the results.
+- **Start hook.** `claude/hooks/session-start.sh` and `codex/hooks/main-session.sh`
+  run `shared/tools/instruction-layers.ts`. Every text starts with a marker
+  `<!-- agent-harness:<layer> -->`; the script skips a text whose marker stands in
+  the transcript after the last compaction. A fork whose own transcript does not
+  hold the texts yet receives them once more. For Codex it adds the `CLAUDE.md`
+  and `AGENTS.md` files of the folders above the Git root up to the home folder,
+  which Claude reads by itself.
+- **Sphere.** The optional top-level field `sphere = "<name>"` in
+  `.agents/project.toml` of the main clone, else in the first matching file of
+  `~/.config/agent-harness/projects/` that has it. `git-flow` takes the first one
+  with a `[git]` table, and `personal-rules.ts` among its scripts finds the files
+  for both. A repository whose git rules come from a personal file must name its
+  sphere in that personal file, because its own file replaces the personal git
+  rules. Texts of private spheres never go into this public repository, and
+  neither do their names.
+- **`AGENT_HARNESS_CHILD`.** `executor` and `reviewer` name the role of a separate
+  child session; `start-executor.ts` and `run-reviewer.ts` set them. `1` marks a
+  service session without a role (prompt capture, `artifact-publish`,
+  `rename-session`, `doc-lint`). Any value turns off the refresh hook, the session
+  namer and, in Claude, the Paseo text.
+- `shared/prompts/global-rules.md` is a link to `common.md` for installations
+  whose `~/.claude/CLAUDE.md` still points at the old name. Delete it once the
+  Home Manager generation links `common.md`.
 
 Home paths in config: write `~/` only where the tool expands it. Outside hook
 commands, `$HOME` and `${HOME}` are never expanded in these files.
@@ -163,35 +192,36 @@ subagent prompt, `/code-review` and `/security-review` recipes, the built-in
 leaves `vendor/` alone. `vendor/` is gitignored
 because the texts are Anthropic's proprietary content: never commit them here.
 
-On this Mac `vendor/` is a clone of the private `yoshintame/claude-code-vendor`
-(vendor-branch scheme). Branch `upstream` holds one commit per Claude Code
-version with the export as is; branch `main` — the checked-out one — holds my
-edits to `claude-code/system-prompt.md`, made as ordinary commits. The script
-writes the export onto `upstream` through a temporary worktree, commits
-`upstream: Claude Code <version>` if anything changed and merges `upstream` into
-`main`; on a conflict it aborts the merge, leaves `main` untouched and exits
-non-zero — resolve with `git -C vendor merge upstream`. Without the clone (any
-other install) the script just writes a plain upstream export into
+On this Mac `vendor/` is a clone of the private `yoshintame/claude-code-vendor`.
+`claude-code/` there always holds Anthropic's original, one commit per Claude
+Code version; the script commits it and refuses to start over uncommitted
+changes. Our changes to the system prompt lie beside it as `system-prompt.patch`.
+Without the clone (any other install) the script just writes the export into
 `vendor/claude-code/`.
 
-`scripts/build-orchestrator.ts` builds the gitignored `claude/agents/orchestrator.md`
-from `vendor/claude-code/system-prompt.md` (the `main` branch when `vendor/` is a
-clone), `shared/prompts/main-session.md` and `claude/orchestrator/rules.md`, and
-marks it with the sentinel line
-`<!-- agent-harness:orchestrator -->` so the transcript scan skips its prompt. The
-`SessionStart` hook `claude/hooks/orchestrator-refresh.sh` notices a new
+`scripts/build-agents.ts` applies the patch to a copy of the original and puts the
+sentinel line `<!-- agent-harness:orchestrator -->` before it, so the transcript
+scan skips the orchestrator's prompt. When the patch is missing or does not apply
+it stops with an error and leaves `orchestrator.md` as it was. To change the
+patch, or to adapt it to a new original:
+
+```bash
+cd vendor
+git apply --3way system-prompt.patch
+# edit claude-code/system-prompt.md, resolve conflict markers
+git add claude-code/system-prompt.md
+git diff --cached -- claude-code/system-prompt.md > system-prompt.patch
+git restore --staged --worktree claude-code/system-prompt.md
+git commit -m "adapt the patch" system-prompt.patch
+bun ../scripts/build-agents.ts
+```
+
+The `SessionStart` hook `claude/hooks/orchestrator-refresh.sh` notices a new
 `claude --version` and starts `scripts/refresh-orchestrator.ts` in the background
 once per version (log: `~/.claude/logs/orchestrator-refresh.log`); that script
 checks the vendor clone, captures the prompt with the main session's model,
-merges and rebuilds, and leaves a result the hook reports in the next session.
-After a rules change run `build-orchestrator.ts` by hand.
-
-The capture session, `artifact-publish` and the Paseo reviewers of
-`run-reviewer.ts` (through the `env` of `agents.create`) get
-`AGENT_HARNESS_CHILD=1`; the refresh hook and
-`shared/hooks/session-title.sh` skip their work when it is set, the Codex role
-hook leaves the role out, and `claude/hooks/session-start.sh` leaves the Paseo
-rules out. Separate Codex executors use the same marker.
+commits it and rebuilds the agents, and leaves a result the hook reports in the
+next session.
 
 `CLAUDE_CODE_SHELL_PREFIX` in `claude/settings.json` points at
 `~/.claude/shell-prefix`, a wrapper in the Nix store that the home module

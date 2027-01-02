@@ -2,6 +2,7 @@
 [[hooks.SessionStart.hooks]]
 type = "command"
 command = "codex/hooks/main-session.sh"
+timeout = 30
 additionalContextLimit = 10000
 
 [[hooks.UserPromptSubmit]]

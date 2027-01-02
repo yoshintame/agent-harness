@@ -3,10 +3,10 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } 
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { defineCommand, runMain } from 'citty'
-import { buildOrchestrator } from './build-orchestrator'
+import { buildAgents } from './build-agents'
 import { vendorClaudeCode } from './vendor-claude-code'
-import { exportedVersion, installedVersion, isVendorClone, mainBranch, upstreamBranch, vendorDir } from './vendor/shared'
-import { preflight, type Report } from './vendor/vendor-branch'
+import { exportedVersion, installedVersion, isVendorClone } from './vendor/shared'
+import { preflight, type Report } from './vendor/vendor-commit'
 
 export const stateDir = join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'orchestrator-refresh')
 export const logPath = join(homedir(), '.claude', 'logs', 'orchestrator-refresh.log')
@@ -71,10 +71,9 @@ export function releaseLock(lockDir: string): void {
   if (owner === String(process.pid)) rmSync(lockDir, { recursive: true, force: true })
 }
 
-function changeSummary(report: Report): string {
-  if (report.mode === 'plain') return 'vendor/claude-code re-exported (vendor/ is not a git clone, so upstream changes are not tracked)'
-  const files = report.changed.map((line) => line.replace(/^[A-Z0-9]+\t/, '')).join(', ')
-  return `vendor ${upstreamBranch} changed: ${files || 'nothing'}; merged into vendor/${mainBranch}`
+function changeSummary({ changed }: Report): string {
+  const files = changed.map((line) => line.replace(/^[A-Z0-9]+\t/, '')).join(', ')
+  return isVendorClone() ? `vendor changed: ${files || 'nothing'}` : 'vendor/claude-code re-exported (vendor/ is not a git clone, so upstream changes are not tracked)'
 }
 
 export async function refresh(): Promise<Marker> {
@@ -105,20 +104,13 @@ export async function refresh(): Promise<Marker> {
     }
   }
 
-  if (report.merge === 'conflict') {
-    return {
-      version: target,
-      message: `Claude Code updated to ${target}: merging vendor ${upstreamBranch} into ${mainBranch} stopped on a conflict (${report.conflicts.join(', ') || 'see the log'}) and was aborted. Resolve with git -C ${vendorDir} merge ${upstreamBranch}, then run bun scripts/build-orchestrator.ts; ${still}.`,
-    }
-  }
-
   const summary = changeSummary(report)
   try {
-    buildOrchestrator()
+    buildAgents()
   } catch (error) {
     return {
       version: target,
-      message: `Claude Code updated to ${target}; ${summary}; but bun scripts/build-orchestrator.ts failed, so ${still}. See ${logPath}.`,
+      message: `Claude Code updated to ${target}; ${summary}; but bun scripts/build-agents.ts failed, so ${still}. See ${logPath}.`,
       error: errorText(error),
     }
   }
@@ -128,7 +120,7 @@ export async function refresh(): Promise<Marker> {
 const main = defineCommand({
   meta: {
     name: 'refresh-orchestrator',
-    description: 'Capture the new Claude Code system prompt, merge it into vendor/ and rebuild the orchestrator; leave a result marker for the next session',
+    description: 'Capture the new Claude Code system prompt into vendor/ and rebuild the agents with our patch; leave a result marker for the next session',
   },
   async run() {
     mkdirSync(stateDir, { recursive: true })

@@ -5,39 +5,20 @@ export const repoRoot = resolve(import.meta.dir, '..', '..')
 export const vendorDir = join(repoRoot, 'vendor')
 export const exportSubdir = 'claude-code'
 export const exportDir = join(vendorDir, exportSubdir)
-export const upstreamBranch = 'upstream'
-export const mainBranch = 'main'
 export const orchestratorSentinel = '<!-- agent-harness:orchestrator -->'
 export const legacyOrchestratorMarker = '# Правила оркестратора'
 export const childEnv = { AGENT_HARNESS_CHILD: '1' }
 
 export class GitError extends Error {}
 
-export interface GitResult {
-  ok: boolean
-  stdout: string
-  stderr: string
-}
-
-export function git(cwd: string, args: string[]): GitResult {
-  const result = Bun.spawnSync(['git', '-C', cwd, ...args], { stdout: 'pipe', stderr: 'pipe' })
-  return { ok: result.exitCode === 0, stdout: result.stdout.toString(), stderr: result.stderr.toString().trim() }
-}
-
-export function gitOk(cwd: string, args: string[]): string {
-  const result = git(cwd, args)
-  if (!result.ok) throw new GitError(`git ${args.join(' ')} failed in ${cwd}: ${result.stderr}`)
-  return result.stdout
+export function git(cwd: string, args: string[]): string {
+  const { exitCode, stdout, stderr } = Bun.spawnSync(['git', '-C', cwd, ...args], { stderr: 'pipe' })
+  if (exitCode !== 0) throw new GitError(`git ${args.join(' ')} failed in ${cwd}: ${stderr.toString().trim()}`)
+  return stdout.toString()
 }
 
 export function isVendorClone(): boolean {
   return existsSync(join(vendorDir, '.git'))
-}
-
-export function vendorBranch(): string | undefined {
-  if (!isVendorClone()) return undefined
-  const result = git(vendorDir, ['rev-parse', '--abbrev-ref', 'HEAD'])
-  return result.ok ? result.stdout.trim() : 'unknown'
 }
 
 export function nonEmptyLines(text: string): string[] {

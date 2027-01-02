@@ -140,7 +140,7 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
     expect([after.projects, after.visible]).toEqual([before.projects, before.visible])
     expect([inspected.exitCode, continued.exitCode]).toEqual([0, 0])
     expect(agent).toMatchObject({ provider: 'mock', model: 'ten-second-stream', thinkingOptionId: 'high', currentModeId: 'load-test', cwd: trees.fresh })
-    expect(await agentEnvMarker(agentId)).toBe('1')
+    expect(await agentEnvMarker(agentId)).toBe('executor')
     report('new tree', before, after)
   }, 60_000)
 
@@ -335,13 +335,13 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
       }
 
       return withPaseoWorkspace(input, async ({ createAgent }) => {
-        const failedAttempt = await createAgent({ config: { provider: 'codex/gpt-6.2-sol', modeId: 'auto' }, env: { AGENT_HARNESS_CHILD: '1' }, prompt: 'synthetic review brief' }).then(
+        const failedAttempt = await createAgent({ config: { provider: 'codex/gpt-6.2-sol', modeId: 'auto' }, env: { AGENT_HARNESS_CHILD: 'reviewer' }, prompt: 'synthetic review brief' }).then(
           () => 'started',
           (error: Error) => error.message,
         )
         const agent = await createAgent({
           config: { provider: MOCK_PROVIDER, modeId: 'load-test' },
-          env: { AGENT_HARNESS_CHILD: '1' },
+          env: { AGENT_HARNESS_CHILD: 'reviewer' },
           title: 'e2e reviewer',
           prompt: 'synthetic review brief',
         })
@@ -442,7 +442,7 @@ describe.skipIf(!E2E)('placement on an isolated Paseo daemon', () => {
     return withPaseoWorkspace(input, async ({ createAgent }) => {
       const agent = await createAgent({
         config: { provider: MOCK_PROVIDER, modeId: 'load-test' },
-        env: { AGENT_HARNESS_CHILD: '1' },
+        env: { AGENT_HARNESS_CHILD: 'reviewer' },
         title: 'e2e reviewer',
         prompt: 'synthetic review brief',
       })

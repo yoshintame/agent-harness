@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Collector, exportTable, parseRecipe, scanTranscript } from '../scripts/vendor/extract'
 import { readTranscript } from '../scripts/vendor/transcripts'
-import { preflight } from '../scripts/vendor/vendor-branch'
+import { gitSink, preflight } from '../scripts/vendor/vendor-commit'
 
 const fixtures = resolve(import.meta.dir, 'fixtures', 'vendor-claude-code')
 const projects = join(fixtures, 'projects')
@@ -140,16 +140,29 @@ test('dry run writes a plain export without touching vendor/', () => {
   )
 })
 
-test('preflight refuses an upstream branch checked out in another worktree', () => {
+test('a new export is committed once onto the clone, next to an untouched patch, and uncommitted changes stop it', () => {
   const repo = join(tmp, 'repo')
-  const git = (...args: string[]) => Bun.spawnSync(['git', '-C', repo, ...args], { stdout: 'pipe', stderr: 'pipe' })
-  mkdirSync(repo)
+  const git = (...args: string[]) => Bun.spawnSync(['git', '-C', repo, ...args], { stdout: 'pipe', stderr: 'pipe' }).stdout.toString()
+  const exporter = (dir: string) => {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'system-prompt.md'), 'new\n')
+    return { version: '2.0.0', warnings: [], missing: [], sources: [] }
+  }
+  mkdirSync(join(repo, 'claude-code'), { recursive: true })
   git('init', '-q', '-b', 'main')
-  writeFileSync(join(repo, 'a'), 'a\n')
-  git('add', 'a')
-  git('-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'a')
-  git('branch', 'upstream')
-  expect(() => preflight(repo)).not.toThrow()
-  git('worktree', 'add', '-q', join(tmp, 'wt'), 'upstream')
-  expect(() => preflight(repo)).toThrow(/checked out in another worktree/)
+  git('config', 'user.name', 't')
+  git('config', 'user.email', 't@t')
+  writeFileSync(join(repo, 'claude-code/system-prompt.md'), 'old\n')
+  writeFileSync(join(repo, 'system-prompt.patch'), 'patch\n')
+  git('add', '-A')
+  git('-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'init')
+
+  expect(gitSink(exporter, repo).changed).toEqual(['M\tclaude-code/system-prompt.md'])
+  expect(git('log', '--format=%s')).toBe('upstream: Claude Code 2.0.0\ninit\n')
+  expect(gitSink(exporter, repo).changed).toEqual([])
+  expect(git('log', '--format=%s')).toBe('upstream: Claude Code 2.0.0\ninit\n')
+  expect(git('status', '--porcelain')).toBe('')
+
+  writeFileSync(join(repo, 'system-prompt.patch'), 'edited\n')
+  expect(() => preflight(repo)).toThrow(/uncommitted changes/)
 })

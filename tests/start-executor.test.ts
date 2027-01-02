@@ -55,7 +55,7 @@ describe('startExecutor', () => {
     expect(fake.agentCreates).toEqual([
       {
         config: { provider: 'codex/gpt-6.2-sol', modeId: 'auto-review', thinkingOptionId: 'high' },
-        env: { AGENT_HARNESS_CHILD: '1' },
+        env: { AGENT_HARNESS_CHILD: 'executor' },
         title: 'executor',
         prompt: 'brief',
         background: true,
@@ -66,12 +66,13 @@ describe('startExecutor', () => {
     expect(fake.workspaceCreates).toEqual([])
   })
 
-  test('a Claude executor without mode, thinking or title sends only its provider and the child marker', async () => {
+  test('a Claude executor without mode, thinking or title runs as the general-purpose agent with its provider and the child marker', async () => {
     const fake = fakeRepo()
 
     await start(fake, codexLaunch({ provider: 'claude/claude-opus-5-5', mode: null, thinking: null, title: null }))
 
-    expect(fake.agentCreates).toEqual([{ config: { provider: 'claude/claude-opus-5-5' }, env: { AGENT_HARNESS_CHILD: '1' }, prompt: 'brief', background: true }])
+    const config = { provider: 'claude/claude-opus-5-5', options: { extraArgs: { agent: 'general-purpose' } } }
+    expect(fake.agentCreates).toEqual([{ config, env: { AGENT_HARNESS_CHILD: 'executor' }, prompt: 'brief', background: true }])
     expect(fake.workspaceCreates).toEqual([{ source: { kind: 'directory', path: worktreeDir, projectId: 'prj_main' }, background: true }])
   })
 
