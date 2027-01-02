@@ -463,6 +463,28 @@ describe('landing locally', () => {
     expect(head(clone)).toBe(head(worktree))
   })
 
+  test.each([
+    ['names the push of the landed commit when the rules allow it', 'allow = ["push", "merge"]', true],
+    ['says nothing about a push the rules do not allow', 'allow = ["merge"]', false],
+    ['says nothing about a push that deploys', 'allow = ["push", "merge"]\npush_deploys = true', false],
+  ])('a landing %s', (_, rules, named) => {
+    setConfig(`[git]\nvia = "local"\n${rules}\n`)
+    addRemote()
+    addWorktree()
+    atomic(worktree, 'a.txt', 'a\n')
+    const { out } = flow(worktree, 'land')
+    const sha = head(clone)
+    const next = `\nnext, without asking: git push --no-follow-tags origin ${sha}:refs/heads/main`
+    expect(out).toBe(`landed feature into main as ${sha}${named ? next : ''}`)
+  })
+
+  test('a landing says nothing about a push in a repository without a remote', () => {
+    setConfig('[git]\nallow = ["push", "merge"]\n')
+    addWorktree()
+    atomic(worktree, 'a.txt', 'a\n')
+    expect(flow(worktree, 'land').out).toBe(`landed feature into main as ${head(clone)}`)
+  })
+
   test('merge_commit = false fast-forwards, and a moved base asks for the missing rebase', () => {
     setConfig('[git]\nupdate = "rebase"\nmerge_commit = false\nallow = ["merge"]\n')
     addWorktree()
