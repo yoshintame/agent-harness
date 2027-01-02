@@ -47,6 +47,7 @@ export const MAX_VISIBLE_LEN = 80
 const NAME_REGEX = /^(🔴|🟡|🟢) ([a-z0-9]+(?:-[a-z0-9]+){1,4})(?: #([1-9][0-9]*))?$/u
 const LEGACY_NAME_REGEX = /^(🔴|🟡|🟢) [a-z0-9-]+\/[a-z0-9-]+$/u
 const STATUS_PREFIX_REGEX = /^(🔴|🟡|🟢) /u
+const SLASH_MENTION_REGEX = /(^|\s)\/(?=[^\s/"']+(?:\s|$))/g
 const PASEO_PARENT_LABEL = 'paseo.parent-agent-id'
 export const PASEO_PROMPT_TITLE_LIMIT = 60
 const CODEX_RENAME_TIMEOUT_MS = 10_000
@@ -88,7 +89,11 @@ export function promptDerivedTitle(prompt: string): string | undefined {
 
 export function isManualTitle(title: string, promptTitle: string | undefined): boolean {
   const rest = stripStatus(title).trim()
-  return rest.length > 0 && rest !== promptTitle
+  return rest.length > 0 && (promptTitle === undefined || withDollarMentions(rest) !== withDollarMentions(promptTitle))
+}
+
+function withDollarMentions(text: string): string {
+  return text.replace(SLASH_MENTION_REGEX, '$1$$')
 }
 
 export function stripStatus(name: string): string {

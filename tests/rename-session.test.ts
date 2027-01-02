@@ -433,6 +433,29 @@ test('a tab title Paseo derived from the first prompt takes the session name on 
   expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 old-task-name']])
 })
 
+test.each([['/catch-up login redirect'], ['🔴 /catch-up login redirect']])(
+  'a Codex tab still holding the slash form of its first prompt takes the session name on a status change: %s',
+  (title) => {
+    writeCodexStub()
+    mkdirSync(join(home, '.codex'), { recursive: true })
+    writeFileSync(
+      join(home, '.codex', 'session_index.jsonl'),
+      `${JSON.stringify({ id: 'codex-thread-1', thread_name: '🔴 old-task-name' })}\n`,
+    )
+    const job = join(home, '.local', 'state', 'agent-harness', 'session-naming', 'codex-codex-thread-1')
+    mkdirSync(job, { recursive: true })
+    writeFileSync(join(job, 'result.json'), JSON.stringify({ promptTitle: '$catch-up login redirect' }))
+    writePaseoStub()
+    writePaseoAgent({ nativeHandle: 'codex-thread-1', title, workspaceId: 'wks-1' })
+
+    const result = run(['--status', 'paused'], { CODEX_THREAD_ID: 'codex-thread-1' })
+
+    expect(result.success, result.stderr).toBe(true)
+    expect(result.stdout).toBe('🔴 old-task-name → 🟡 old-task-name\n')
+    expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 old-task-name']])
+  },
+)
+
 test('refuses done while a file the session edited stays uncommitted', () => {
   const file = join(initRepo(), 'a.txt')
   writeFileSync(file, 'changed\n')

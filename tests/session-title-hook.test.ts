@@ -389,6 +389,42 @@ test('the prompt-derived Paseo titles are replaced on a cold start', async () =>
   ])
 })
 
+test.each([
+  ['/catch-up login redirect', '$catch-up login redirect'],
+  ['fix the redirect, then /review-cycle, /done', 'fix the redirect, then $review-cycle, $done'],
+  ['run /catch-up on /usr/bin', 'run $catch-up on /usr/bin'],
+])('titles with the slash form of a Codex skill mention are replaced: %s', async (typed, received) => {
+  writeRollout()
+  writePaseo(typed, typed)
+
+  runHook(codexInput(received), paseoEnv)
+  const result = await waitForResult('codex', 'thread-1')
+
+  expect(result).toMatchObject({ status: 'named', agent: 'renamed', workspace: 'renamed' })
+  expect(paseoArgs()).toEqual([
+    ['agent', 'update', 'agent-1', '--name', '🔴 fix-login-redirect'],
+    ['workspace', 'rename', 'wks_example', 'fix-login-redirect'],
+  ])
+})
+
+test.each([
+  ['Login bug follow-up', '$catch-up login redirect'],
+  ['/catch-up billing', '$catch-up login redirect'],
+  ['catch-up login redirect', '$catch-up login redirect'],
+  ['clean /usr/bin', 'clean $usr/bin'],
+  ['clean /usr/bin', 'clean /usr/lib'],
+  ['clean a/b', 'clean a$b'],
+])('a title that differs from the prompt by more than the skill mention form is kept: %s, %s', async (title, received) => {
+  writeRollout()
+  writePaseo(title, title)
+
+  runHook(codexInput(received), paseoEnv)
+  const result = await waitForResult('codex', 'thread-1')
+
+  expect(result).toMatchObject({ status: 'named', agent: 'kept-manual', workspace: 'kept-manual' })
+  expect(paseoArgs()).toEqual([])
+})
+
 test('a manual Paseo agent name without a status emoji set while the model answers is kept', async () => {
   writeTranscript([])
   writePaseo('почини редирект после логина', null)
