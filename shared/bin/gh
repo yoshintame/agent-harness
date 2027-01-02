@@ -14,11 +14,14 @@ previous=
 for argument in "$@"; do
   case "$previous" in
     -R | --repo) repo=$argument && break ;;
-    -b | --body | -t | --title) previous= && continue ;;
+    --owner) [ "$1" != project ] || { repo=$argument/ && break; } ;;
+    -b | --body | -t | --title | -d | --description | -q | --jq) previous= && continue ;;
   esac
+  if [ "$1" = repo ] && [[ $argument == [!-]*/* ]]; then repo=$argument && break; fi
   case "$argument" in
     --repo=*) repo=${argument#--repo=} && break ;;
     -R?*) repo=${argument#-R} && break ;;
+    --owner=*) [ "$1" != project ] || { repo=${argument#--owner=}/ && break; } ;;
     https://github.com/*/*) repo=$argument ;;
     repos/[!'{']*/* | /repos/[!'{']*/*) [ "$1" != api ] || repo=${argument#*repos/} ;;
   esac
