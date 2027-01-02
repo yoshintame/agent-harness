@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
@@ -9,7 +10,8 @@ const CONFIG_PATH = '.agents/project.toml'
 const PUSH_TIMEOUT_MS = 60_000
 const ANSWER_TIMEOUT_MS = 8_000
 const SSH_LIMITS = '-o BatchMode=yes -o ConnectTimeout=5'
-const USER_GIT = 'env -u GIT_CONFIG_GLOBAL git'
+const AGENT_SIGNS = existsSync(join(homedir(), '.config/agent-github/gitconfig'))
+const USER_GIT = AGENT_SIGNS ? 'git' : 'env -u GIT_CONFIG_GLOBAL git'
 
 const CHOICES: Record<string, unknown[]> = {
   work: ['branch', 'trunk'],
@@ -58,7 +60,8 @@ const DEFAULTS = {
 type Rules = ReturnType<typeof parseRules>
 type Config = ReturnType<typeof loadConfig>
 
-const { GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_CONFIG_GLOBAL, ...env } = process.env
+const { GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, ...env } = process.env
+if (!AGENT_SIGNS) delete env.GIT_CONFIG_GLOBAL
 
 function main(): void {
   const { values, positionals } = parseArgs({

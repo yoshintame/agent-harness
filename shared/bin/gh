@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+while read -r gh; do
+  [ "$gh" -ef "$0" ] || break
+done < <(type -aP gh)
+if [ -z "$gh" ]; then
+  echo "gh: GitHub CLI is not installed" >&2
+  exit 127
+fi
+
+credentials=$HOME/.config/agent-github/credential-helper
+[ -x "$credentials" ] || exec "$gh" "$@"
+
+github='^(.*(//|@))?((ssh|www)\.)?[Gg]it[Hh]ub\.com'
+explicit='' positional='' current='' previous=-
+[[ ! "${1:-} " =~ ^(browse|cache|co|issue|label|pr|release|repo|ruleset|run|secret|variable|workflow)\  ]] || current=1
+[[ ! "${1:-} ${2:-}" =~ ^repo\ (clone|create|list)$ ]] || current=
+for argument in "$@"; do
+  if [[ "$1 $previous" =~ ^(project\ --owner|[a-z-]+\ --repo|[a-z-]+\ -[a-z]*R)$ ]]; then
+    explicit=$argument
+  elif [[ "$1 $argument" =~ ^(project\ --owner=|[a-z-]+\ --repo=|[a-z-]+\ -R=?)(.+)$ ]]; then
+    explicit=${BASH_REMATCH[2]}
+  fi
+  case "$1:$argument" in
+    api:*'{owner}'* | api:*'{repo}'* | api:*:owner* | api:*:repo*) current=1 ;;
+    api:repos/* | api:/repos/* | api:https://api.github.com/repos/*) positional=github.com/${argument#*repos/} ;;
+    *:-o | *:--org | *:--org=*) current= ;;
+    repo:[[:alnum:]]*/* | *:https://github.com/*/*) [[ $previous == -* ]] || positional=${positional:-$argument} ;;
+    repo:[[:alnum:]]*) [[ ${2:-} != list || $previous =~ ^(-.*|repo)$ ]] || positional=$argument ;;
+  esac
+  previous=$argument
+done
+
+repo=${explicit:-${positional:-${current:+${GH_REPO:-}}}}
+if [ -z "$repo" ] && [ -n "$current" ]; then
+  for name in upstream github origin $(git remote 2>/dev/null); do
+    url=$(git remote get-url "$name" 2>/dev/null) || continue
+    [[ $url =~ $github ]] || continue
+    resolved=$(git config "remote.$name.gh-resolved") || { repo=${repo:-$url} && continue; }
+    [ "$resolved" = base ] || url=$resolved
+    repo=$url && break
+  done
+fi
+
+if [[ $repo =~ $github(:[0-9]+/|[:/])/*([^/]+/[^/]+) ]]; then
+  repo=${BASH_REMATCH[6]}
+elif [[ $repo =~ $github ]]; then
+  echo "gh: cannot tell the owner of $repo, name the repository with -R OWNER/REPO" >&2
+  exit 1
+fi
+if [[ $repo =~ ^[^/:]+(/[^/]+)?$ ]]; then
+  token=$(printf 'path=%s\n' "$repo" | "$credentials" get | sed -n 's/^password=//p')
+  [ -z "$token" ] || export GH_TOKEN="$token"
+fi
+exec "$gh" "$@"
