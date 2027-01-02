@@ -290,6 +290,12 @@ function land(root: string, config: Config, attempts = 5): string {
     return `gh pr merge ${Bun.$.escape(branch)} ${flag} --match-head-commit ${head}`
   }
 
+  const pushNext = remote && !push_deploys && allow.includes('push')
+  const serverBase = `refs/remotes/${remote}/${base}`
+  if (pushNext && exists(root, serverBase) && ![targetSha, head].some((sha) => isAncestor(root, serverBase, sha))) {
+    throw new Refusal(`${remote}/${base} has commits that ${base} lacks, so a push would be rejected; nothing was changed. Update ${base} from ${remote} first, then land again`)
+  }
+
   const clone = git(root, ['worktree', 'list', '--porcelain']).split('\n\n').find((entry) => entry.split('\n').includes(`branch refs/heads/${base}`))?.split('\n')[0]?.slice('worktree '.length)
   if (!clone) throw new Refusal(`${base} is not checked out in any worktree; check it out in the main clone and land again`)
 
@@ -302,8 +308,8 @@ function land(root: string, config: Config, attempts = 5): string {
 
   const followed = tryGit(root, ['merge', '--ff-only', '--no-overwrite-ignore', result])
   const landed = `landed ${branch} into ${base} as ${result}${followed.ok ? '' : `, but ${branch} did not follow: ${followed.err}`}`
-  if (!remote || push_deploys || !allow.includes('push')) return landed
-  return `${landed}\nnext, without asking: git push --no-follow-tags ${Bun.$.escape(remote)} ${result}:refs/heads/${Bun.$.escape(base)}`
+  if (!pushNext) return landed
+  return `${landed}\nnext, without asking: git -C ${Bun.$.escape(clone)} push --no-follow-tags ${Bun.$.escape(remote)} ${result}:refs/heads/${Bun.$.escape(base)}`
 }
 
 function isAncestor(root: string, ancestor: string, descendant: string): boolean {

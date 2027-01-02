@@ -474,7 +474,7 @@ describe('landing locally', () => {
     atomic(worktree, 'a.txt', 'a\n')
     const { out } = flow(worktree, 'land')
     const sha = head(clone)
-    const next = `\nnext, without asking: git push --no-follow-tags origin ${sha}:refs/heads/main`
+    const next = `\nnext, without asking: git -C "${clone}" push --no-follow-tags origin ${sha}:refs/heads/main`
     expect(out).toBe(`landed feature into main as ${sha}${named ? next : ''}`)
   })
 
@@ -483,6 +483,76 @@ describe('landing locally', () => {
     addWorktree()
     atomic(worktree, 'a.txt', 'a\n')
     expect(flow(worktree, 'land').out).toBe(`landed feature into main as ${head(clone)}`)
+  })
+
+  test('the printed push works from any folder after the work tree is removed', () => {
+    clone = join(sandbox, 'main clone')
+    createClone(clone)
+    setConfig('[git]\nvia = "local"\nallow = ["push", "merge"]\n')
+    addRemote()
+    addWorktree()
+    atomic(worktree, 'a.txt', 'a\n')
+    const command = flow(worktree, 'land').out.split('next, without asking: ')[1] ?? ''
+    git(clone, 'worktree', 'remove', worktree)
+    const pushed = run('sh', '-c', command)
+    expect(pushed.code, pushed.err).toBe(0)
+    expect(git(remote, 'rev-parse', 'refs/heads/main')).toBe(head(clone))
+  })
+
+  test('a remote without the base branch does not stop a landing that is to be pushed', () => {
+    setConfig('[git]\nvia = "local"\nallow = ["push", "merge"]\n')
+    git(sandbox, 'init', '-q', '--bare', remote)
+    git(clone, 'remote', 'add', 'origin', remote)
+    addWorktree()
+    atomic(worktree, 'a.txt', 'a\n')
+    expect(flow(worktree, 'land').out).toContain('next, without asking: ')
+  })
+
+  describe('while the server base holds a commit the local one lacks', () => {
+    function prepare(rules: string): void {
+      setConfig(`[git]\nvia = "local"\n${rules}\n`)
+      addRemote()
+      addWorktree()
+      const other = join(sandbox, 'other')
+      git(sandbox, 'clone', '-q', remote, other)
+      commitFile(other, 'server.txt', 'server\n')
+      git(other, 'push', '-q', 'origin', 'main')
+      git(clone, 'fetch', '-q', 'origin')
+    }
+
+    test('a landing that is to be pushed is refused and changes nothing', () => {
+      prepare('allow = ["push", "merge"]')
+      atomic(worktree, 'a.txt', 'a\n')
+      const before = [...snapshot(), head(worktree)]
+      const refused = flow(worktree, 'land')
+      expect(refused.code).toBe(1)
+      expect(refused.err).toBe('git-flow: origin/main has commits that main lacks, so a push would be rejected; nothing was changed. Update main from origin first, then land again')
+      expect([...snapshot(), head(worktree)]).toEqual(before)
+
+      git(clone, 'merge', '-q', '--ff-only', 'origin/main')
+      expect(flow(worktree, 'land').out).toContain('next, without asking: ')
+    })
+
+    test('a branch that already holds the server commits lands', () => {
+      prepare('allow = ["push", "merge"]')
+      git(worktree, 'merge', '-q', '--ff-only', 'origin/main')
+      atomic(worktree, 'a.txt', 'a\n')
+      expect(flow(worktree, 'land').out).toContain('next, without asking: ')
+    })
+
+    test.each([
+      ['without the push right', 'allow = ["merge"]'],
+      ['where a push deploys', 'allow = ["push", "merge"]\npush_deploys = true'],
+    ])('a repository %s still lands', (_, rules) => {
+      prepare(rules)
+      atomic(worktree, 'a.txt', 'a\n')
+      expect(flow(worktree, 'land').out).toBe(`landed feature into main as ${head(clone)}`)
+    })
+
+    test('the landing after a commit still runs without the push right', () => {
+      prepare('review = false\nafter_commit = "land"')
+      expect(atomic(worktree, 'a.txt', 'a\n').out).toContain('landed feature into main')
+    })
   })
 
   test('merge_commit = false fast-forwards, and a moved base asks for the missing rebase', () => {
