@@ -433,9 +433,13 @@ test('a tab title Paseo derived from the first prompt takes the session name on 
   expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🟡 old-task-name']])
 })
 
-test.each([['/catch-up login redirect'], ['🔴 /catch-up login redirect']])(
+test.each([
+  ['/catch-up login redirect', '$catch-up login redirect'],
+  ['🔴 /catch-up login redirect', '$catch-up login redirect'],
+  ['/catch-up', '$catch-up'],
+])(
   'a Codex tab still holding the slash form of its first prompt takes the session name on a status change: %s',
-  (title) => {
+  (title, promptTitle) => {
     writeCodexStub()
     mkdirSync(join(home, '.codex'), { recursive: true })
     writeFileSync(
@@ -444,7 +448,7 @@ test.each([['/catch-up login redirect'], ['🔴 /catch-up login redirect']])(
     )
     const job = join(home, '.local', 'state', 'agent-harness', 'session-naming', 'codex-codex-thread-1')
     mkdirSync(job, { recursive: true })
-    writeFileSync(join(job, 'result.json'), JSON.stringify({ promptTitle: '$catch-up login redirect' }))
+    writeFileSync(join(job, 'result.json'), JSON.stringify({ promptTitle }))
     writePaseoStub()
     writePaseoAgent({ nativeHandle: 'codex-thread-1', title, workspaceId: 'wks-1' })
 

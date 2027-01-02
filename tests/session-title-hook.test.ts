@@ -393,6 +393,7 @@ test.each([
   ['/catch-up login redirect', '$catch-up login redirect'],
   ['fix the redirect, then /review-cycle, /done', 'fix the redirect, then $review-cycle, $done'],
   ['run /catch-up on /usr/bin', 'run $catch-up on /usr/bin'],
+  ['/catch-up', '$catch-up\nlogin redirect'],
 ])('titles with the slash form of a Codex skill mention are replaced: %s', async (typed, received) => {
   writeRollout()
   writePaseo(typed, typed)
@@ -410,6 +411,8 @@ test.each([
 test.each([
   ['Login bug follow-up', '$catch-up login redirect'],
   ['/catch-up billing', '$catch-up login redirect'],
+  ['/catch-up', '$catch-up login redirect'],
+  ['/catch-up', '$review-cycle\nlogin redirect'],
   ['catch-up login redirect', '$catch-up login redirect'],
   ['clean /usr/bin', 'clean $usr/bin'],
   ['clean /usr/bin', 'clean /usr/lib'],
