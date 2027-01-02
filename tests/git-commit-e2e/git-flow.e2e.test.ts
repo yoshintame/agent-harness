@@ -776,7 +776,7 @@ describe('pushing the base after a commit', () => {
       const result = atomic(worktree, 'a.txt', 'a\n')
       expect(result.err).toBe('')
       expect(result.out).toEndWith('\nmain stays local: its rules do not allow the push')
-      expect(parents(clone)[1]).toBe(server)
+      expect(parents(clone)[1] === server).toBe(!rules.includes('via = "pr"'))
       expect(serverHead()).toBe(server)
     })
   })
