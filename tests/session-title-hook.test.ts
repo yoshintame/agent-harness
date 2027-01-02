@@ -489,7 +489,12 @@ test('a user rename of the temporary title before the name arrives is kept', asy
   expect(paseoArgs()).toEqual([agentRename])
 })
 
-test.each(['🔴 fix the login redirect …', 'fix the login redirect … later', 'Fix the login redirect …', 'auth-cleanup'])(
+test.each([
+  '🔴 fix the login redirect (auto-generated)',
+  'fix the login redirect (auto-generated) later',
+  'Fix the login redirect (auto-generated)',
+  'auth-cleanup',
+])(
   'a title that only resembles the temporary one is kept: %s',
   async (title) => {
     writeTranscript([])
@@ -502,12 +507,12 @@ test.each(['🔴 fix the login redirect …', 'fix the login redirect … later'
   },
 )
 
-test.each([undefined, null, {}, { other: 'fix the login redirect …' }])(
+test.each([undefined, null, {}, { other: 'fix the login redirect (auto-generated)' }])(
   'a marked title without the stored string is kept: %j',
   async (metadata) => {
     writeTranscript([])
     writePaseoAgentTitle(null)
-    writeV2Workspaces([{ metadata, title: 'fix the login redirect …', workspaceId: 'wks_example' }])
+    writeV2Workspaces([{ metadata, title: 'fix the login redirect (auto-generated)', workspaceId: 'wks_example' }])
 
     runHook(claudeInput('fix the login redirect'), paseoEnv)
 

@@ -209,7 +209,7 @@ describe.skipIf(!E2E)('with the plugin that marks the temporary title', () => {
 
   test('a directory workspace keeps the marked title past the generator and is then named', async () => {
     const { agentId, workspaceId } = await create('directory', 'please fix the marked upload\nin two places')
-    const marked = 'please fix the marked upload …'
+    const marked = 'please fix the marked upload (auto-generated)'
     expect(workspaceRecord(workspaceId)).toMatchObject({ title: marked, metadata: { [TITLE_KEY]: marked } })
     await generatorDone()
     expect(workspaceRecord(workspaceId).title).toBe(marked)
@@ -222,7 +222,7 @@ describe.skipIf(!E2E)('with the plugin that marks the temporary title', () => {
   test('a worktree workspace gets the generated branch and our title', async () => {
     const line = `please fix the marked worktree ${'x'.repeat(28)}😀 upload`
     const { agentId, workspaceId } = await create('worktree', line)
-    const marked = `${line.slice(0, 59)} …`
+    const marked = `${line.slice(0, 59)} (auto-generated)`
     expect(workspaceRecord(workspaceId)).toMatchObject({ title: marked, metadata: { [TITLE_KEY]: marked } })
     await generatorDone()
     const { cwd, title } = workspaceRecord(workspaceId)

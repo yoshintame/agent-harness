@@ -25,14 +25,14 @@ describe('temporary workspace title', () => {
   })
 
   test.each([
-    ['one line', 'fix the login redirect', 'fix the login redirect …'],
-    ['the first non-empty line with collapsed spaces', '\n  \r\n  fix\t the  redirect \r\nmore text', 'fix the redirect …'],
-    ['exactly 60 characters', 'a'.repeat(60), `${'a'.repeat(60)} …`],
-    ['a long line cut at 60 characters', 'a'.repeat(5000), `${'a'.repeat(60)} …`],
-    ['a cut that ends with a space', `${'a'.repeat(59)} tail`, `${'a'.repeat(59)} …`],
-    ['an emoji that fits', `${'a'.repeat(58)}😀 tail`, `${'a'.repeat(58)}😀 …`],
-    ['an emoji the limit would split', `${'a'.repeat(59)}😀 tail`, `${'a'.repeat(59)} …`],
-    ['a line that already ends with the mark', 'wait …', 'wait … …'],
+    ['one line', 'fix the login redirect', 'fix the login redirect (auto-generated)'],
+    ['the first non-empty line with collapsed spaces', '\n  \r\n  fix\t the  redirect \r\nmore text', 'fix the redirect (auto-generated)'],
+    ['exactly 60 characters', 'a'.repeat(60), `${'a'.repeat(60)} (auto-generated)`],
+    ['a long line cut at 60 characters', 'a'.repeat(5000), `${'a'.repeat(60)} (auto-generated)`],
+    ['a cut that ends with a space', `${'a'.repeat(59)} tail`, `${'a'.repeat(59)} (auto-generated)`],
+    ['an emoji that fits', `${'a'.repeat(58)}😀 tail`, `${'a'.repeat(58)}😀 (auto-generated)`],
+    ['an emoji the limit would split', `${'a'.repeat(59)}😀 tail`, `${'a'.repeat(59)} (auto-generated)`],
+    ['a line that already ends with the mark', 'wait (auto-generated)', 'wait (auto-generated) (auto-generated)'],
   ])('a request without a title gets the marked first line and stores the same string: %s', async (_case, prompt, title) => {
     const request = requestOf(prompt)
 
@@ -42,7 +42,7 @@ describe('temporary workspace title', () => {
   test('a blank title counts as no title, as in Paseo', async () => {
     const request = requestOf('fix it', { title: '  ' })
 
-    expect(await markTemporaryTitle({ request })).toStrictEqual({ ...request, title: 'fix it …', metadata: { [KEY]: 'fix it …' } })
+    expect(await markTemporaryTitle({ request })).toStrictEqual({ ...request, title: 'fix it (auto-generated)', metadata: { [KEY]: 'fix it (auto-generated)' } })
   })
 
   test('the other fields and the existing metadata are kept and the input is not changed', async () => {
@@ -51,7 +51,7 @@ describe('temporary workspace title', () => {
 
     const result = await markTemporaryTitle({ request })
 
-    expect(result).toStrictEqual({ ...before, title: 'fix it …', metadata: { issue: { id: 7 }, [KEY]: 'fix it …' } })
+    expect(result).toStrictEqual({ ...before, title: 'fix it (auto-generated)', metadata: { issue: { id: 7 }, [KEY]: 'fix it (auto-generated)' } })
     expect(request).toStrictEqual(before)
   })
 
