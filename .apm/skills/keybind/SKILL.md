@@ -25,7 +25,7 @@ Workflow для добавления/изменения клавиатурных
 | `~/Documents/obsidian/yoshintame/projects/proxy-bindings.md` | Shortcuts в third-party приложениях, дёргаемые из Hammerspoon/Karabiner. |
 | `~/Documents/obsidian/yoshintame/areas/keybinds.md` | Индекс area. |
 
-Если документация противоречит этому SKILL.md — vault выигрывает; SKILL.md устарел и его надо обновить.
+Если документация противоречит этому SKILL.md — vault выигрывает; SKILL.md устарел, назови расхождение пользователю.
 
 ## Алгоритм
 
@@ -62,7 +62,7 @@ Workflow для добавления/изменения клавиатурных
 | VSCode whichkey (leader) | `~/.dotfiles/modules/home/vscode/config/settings.json` → поле `whichkey.bindings`. |
 | Proxy bindings (третьи приложения) | `~/.dotfiles/modules/shared/proxy-bindings.yaml`. |
 
-Пути могут устареть — всегда подтверждать `ls`-ом перед чтением. Если нашёл расхождение с этим SKILL.md, сначала чини SKILL.md.
+Пути могут устареть — всегда подтверждать `ls`-ом перед чтением. Если нашёл расхождение с этим SKILL.md, назови его пользователю.
 
 ### 4. Предложить варианты
 
