@@ -930,6 +930,26 @@ describe('pushing the base after a commit', () => {
     expect(serverHead()).toBe(head(clone))
   }, 30_000)
 
+  test('rules that forbid the push while the merge with the server waits stop the merge too', async () => {
+    prepare()
+    pushFromOther('server.txt', 'server\n')
+    const server = serverHead()
+    const { landing } = await holdLandingWhileSigning()
+    const waiting = startCommit(clone)
+    while (run('git', '-C', clone, 'cat-file', '-e', server).code !== 0) await Bun.sleep(20)
+    await Bun.sleep(500)
+    setConfig(NOTES)
+    const before = head(clone)
+    landing.kill('SIGKILL')
+    const result = await waiting
+    write(join(home, 'go'), '')
+    expect(result).toEqual({ code: 0, out: 'main stays local: its rules do not allow the push', err: '' })
+    expect(head(clone)).toBe(before)
+    expect(existsSync(join(clone, 'server.txt'))).toBe(false)
+    expect(git(clone, 'status', '--porcelain')).toBe('')
+    expect(serverHead()).toBe(server)
+  }, 30_000)
+
   test('parallel commits all reach the server', async () => {
     prepare()
     pushFromOther('server.txt', 'server\n')

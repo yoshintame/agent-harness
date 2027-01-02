@@ -282,7 +282,9 @@ function publishBase(root: string, config: Config, attempts = 2): string {
   const server = listed.out.split('\t')[0]
   if (server) {
     fetchServerBase(root, config, server)
-    inTurn(root, 'landing', () => mergeServerBase(root, config, server))
+    inTurn(root, 'landing', () => {
+      if (mayPush()) mergeServerBase(root, config, server)
+    })
   }
   const sha = git(root, ['rev-parse', ref])
   const published = `${base} is on ${remote} as ${sha}`
