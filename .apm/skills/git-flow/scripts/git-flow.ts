@@ -270,6 +270,10 @@ function runAfterCommit(root: string, config: Config): void {
 function publishBase(root: string, config: Config, attempts = 2): string {
   const { base, remote } = config
   const ref = `refs/heads/${base}`
+  const mayPush = () => describeAfterCommit(loadConfig(root), String(base))
+  const refused = `${base} stays local: its rules do not allow the push`
+  if (!mayPush()) return refused
+
   const listed = tryNetwork(root, ['ls-remote', String(remote), ref], ANSWER_TIMEOUT_MS)
   if (!listed.ok) throw new Refusal(listed.err.split('\n')[0] || `${remote} did not answer in time`)
 
@@ -278,15 +282,18 @@ function publishBase(root: string, config: Config, attempts = 2): string {
   const sha = git(root, ['rev-parse', ref])
   const published = `${base} is on ${remote} as ${sha}`
   if (sha === server) return published
+  if (!mayPush()) return refused
 
   const pushed = tryNetwork(root, ['push', '--porcelain', '--no-follow-tags', String(remote), `${sha}:${ref}`], PUSH_TIMEOUT_MS)
   if (pushed.ok) return published
   const rejected = pushed.out.split('\n').find((line) => line.startsWith('!'))
   if (rejected && attempts > 1) return publishBase(root, config, attempts - 1)
-  throw new Refusal(rejected?.split('\t')[2] ?? (pushed.err.split('\n')[0] || 'the push timed out'))
+  if (!rejected) throw new Refusal(pushed.err.split('\n')[0] || 'the push timed out')
+  const remarks = pushed.err.split('\n').filter((line) => /^remote:\s*\S/.test(line))
+  throw new Refusal([rejected.split('\t')[2], ...remarks.map((line) => line.trimEnd())].join('\n'))
 }
 
-function mergeServerBase(root: string, config: Config, server: string, attempts = 5): void {
+function mergeServerBase(root: string, config: Config, server: string): void {
   const { base, remote } = config
   const hasServer = () => tryGit(root, ['cat-file', '-e', `${server}^{commit}`]).ok
   if (!hasServer()) {
@@ -296,18 +303,14 @@ function mergeServerBase(root: string, config: Config, server: string, attempts 
 
   const local = git(root, ['rev-parse', `refs/heads/${base}`])
   if (isAncestor(root, server, local)) return
-  const clone = findBaseClone(root, config)
   const { tree, conflicts } = mergeTrees(root, local, server)
   if (conflicts.length) {
-    throw new Refusal(`conflict with ${remote}/${base} in ${conflicts.join(', ')}; nothing was changed. Run "${mergeCommand(clone, config)}", resolve it, git add the files and run "${USER_GIT} commit --no-edit" there`)
+    throw new Refusal(`conflict with ${remote}/${base} in ${conflicts.join(', ')}; nothing was changed. Run "${mergeCommand(root, config)}", resolve it, git add the files and run "${USER_GIT} commit --no-edit" there`)
   }
 
-  const result = isAncestor(root, local, server) ? server : createMerge(root, tree, [local, server], `Merge remote-tracking branch '${remote}/${base}'`, ANSWER_TIMEOUT_MS)
-  if (!moveBase(root, config, clone, local, result)) {
-    if (attempts > 1) return mergeServerBase(root, config, server, attempts - 1)
-    throw new Refusal(`${base} keeps moving`)
-  }
-  tryGit(root, ['merge', '--ff-only', '--no-overwrite-ignore', result])
+  const result = isAncestor(root, local, server) ? server : createMerge(root, tree, [local, server], `Merge remote-tracking branch '${remote}/${base}'`)
+  const moved = moveBase(root, config, findBaseClone(root, config), local, result, 'the next commit sends it once they are free')
+  if (moved) tryGit(root, ['merge', '--ff-only', '--no-overwrite-ignore', result])
 }
 
 function land(root: string, config: Config, afterCommit = false, attempts = 5): string {
@@ -343,7 +346,7 @@ function land(root: string, config: Config, afterCommit = false, attempts = 5): 
   }
 
   const result = merge_commit ? createMerge(root, tree, [targetSha, head], `Merge branch '${branch}'`) : head
-  if (!moveBase(root, config, clone, targetSha, result)) {
+  if (!moveBase(root, config, clone, targetSha, result, 'then land again')) {
     if (attempts > 1) return land(root, config, afterCommit, attempts - 1)
     throw new Refusal(`${base} keeps moving, land again`)
   }
@@ -371,18 +374,18 @@ function mergeTrees(root: string, ours: string, theirs: string) {
   return { tree, conflicts }
 }
 
-function createMerge(root: string, tree: string, parents: string[], message: string, timeout?: number): string {
+function createMerge(root: string, tree: string, parents: string[], message: string): string {
   const sign = tryGit(root, ['config', '--type=bool', 'commit.gpgsign']).out === 'true' ? ['-S'] : []
-  const created = tryGit(root, ['commit-tree', ...sign, tree, ...parents.flatMap((sha) => ['-p', sha]), '-m', message], timeout)
+  const created = tryGit(root, ['commit-tree', ...sign, tree, ...parents.flatMap((sha) => ['-p', sha]), '-m', message], ANSWER_TIMEOUT_MS)
   if (!created.ok) throw new Refusal(created.err || 'signing the merge timed out')
   return created.out
 }
 
-function moveBase(root: string, { base }: Config, clone: string, from: string, to: string): boolean {
+function moveBase(root: string, { base }: Config, clone: string, from: string, to: string, next: string): boolean {
   const moved = tryGit(clone, ['merge', '--ff-only', '--no-overwrite-ignore', to])
   if (moved.ok) return true
   if (git(root, ['rev-parse', '--verify', `${base}^{commit}`]) !== from) return false
-  throw new Refusal(`${clone} was left as it was; do not move, stash or commit these files yourself, have their owner clear them, then land again: ${moved.err}`)
+  throw new Refusal(`${clone} was left as it was; do not move, stash or commit these files yourself, have their owner clear them, ${next}: ${moved.err}`)
 }
 
 function isAncestor(root: string, ancestor: string, descendant: string): boolean {
