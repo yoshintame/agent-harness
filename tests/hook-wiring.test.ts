@@ -106,3 +106,19 @@ test('Codex shells share the heavy queue settings of Claude Code', () => {
   })
   expect(pick(config.shell_environment_policy.set)).toEqual(pick(env))
 })
+
+test('SessionStart and SubagentStart run the session start hook, subagents only for the types that take the sphere text', () => {
+  const { hooks } = JSON.parse(readFileSync(join(root, 'claude/settings.json'), 'utf8')) as {
+    hooks: Record<string, Group[]>
+  }
+  const runsSessionStart = (group: Group) =>
+    group.hooks.some((hook) => hook.command === '$HOME/.claude/hooks/session-start.sh')
+  expect((hooks.SessionStart ?? []).some(runsSessionStart)).toBe(true)
+  const matchers = (hooks.SubagentStart ?? []).filter(runsSessionStart).map((group) => new RegExp(`^(?:${group.matcher})$`))
+  const types = ['general-purpose', 'lean', 'reviewer', 'Explore', 'Plan', 'fork']
+  expect(types.filter((type) => matchers.some((matcher) => matcher.test(type)))).toEqual([
+    'general-purpose',
+    'lean',
+    'reviewer',
+  ])
+})
