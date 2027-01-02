@@ -887,7 +887,9 @@ function hashCwd(value: string): string {
   return value.replace(/[^a-zA-Z0-9]/g, '-')
 }
 
-function writeV2Workspaces(workspaces: Array<{ title: string | null; workspaceId: string }>): void {
+function writeV2Workspaces(
+  workspaces: Array<{ metadata?: Record<string, unknown>; title: string | null; workspaceId: string }>,
+): void {
   const projectsDir = join(home, '.paseo', 'projects')
   mkdirSync(projectsDir, { recursive: true })
   writeFileSync(join(projectsDir, 'workspaces.v2.json'), JSON.stringify(workspaces))
@@ -920,6 +922,23 @@ test('--feature keeps a manual title from workspaces.v2.json', () => {
 
   expect(result.success, result.stderr).toBe(true)
   expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🔴 test-task']])
+})
+
+test.each([
+  ['replaces the temporary title', 'fix the login redirect …', [['workspace', 'rename', 'wks-1', 'fresh-feature']]],
+  ['keeps a title typed over the temporary one', 'Release planning', []],
+])('--feature %s', (_contract, title, workspaceCalls) => {
+  writeCodexStub()
+  writePaseoStub()
+  writePaseoAgent({ nativeHandle: 'codex-thread-1', workspaceId: 'wks-1' })
+  writeV2Workspaces([
+    { metadata: { 'agentHarness.temporaryTitle': 'fix the login redirect …' }, title, workspaceId: 'wks-1' },
+  ])
+
+  const result = run(['--feature', 'fresh-feature', 'test-task'], { CODEX_THREAD_ID: 'codex-thread-1' })
+
+  expect(result.success, result.stderr).toBe(true)
+  expect(paseoCalls()).toEqual([['agent', 'update', 'agent-1', '--name', '🔴 test-task'], ...workspaceCalls])
 })
 
 test('PASEO_AGENT_ID wins over another agent recorded with the same provider session', () => {

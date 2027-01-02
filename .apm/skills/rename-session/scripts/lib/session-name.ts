@@ -286,22 +286,15 @@ function listPaseoAgents(env: NodeJS.ProcessEnv = process.env): PaseoAgent[] {
     .filter((agent): agent is PaseoAgent => agent !== undefined)
 }
 
-function readWorkspace(workspaceId: string): Record<string, unknown> | undefined {
+export function readWorkspaceTitle(workspaceId: string): string | undefined {
   const projects = join(paseoHome(), 'projects')
   const current = join(projects, 'workspaces.v2.json')
   const records = readJsonArray(existsSync(current) ? current : join(projects, 'workspaces.json'))
-  return records?.filter(isRecord).find((candidate) => candidate.workspaceId === workspaceId)
-}
-
-export function readWorkspaceTitle(workspaceId: string): string | undefined {
-  const workspace = readWorkspace(workspaceId)
+  const workspace = records?.filter(isRecord).find((candidate) => candidate.workspaceId === workspaceId)
   if (workspace === undefined || (workspace.archivedAt !== undefined && workspace.archivedAt !== null)) return undefined
-  return typeof workspace.title === 'string' ? workspace.title.trim() : ''
-}
-
-export function isTemporaryWorkspaceTitle(workspaceId: string, title: string): boolean {
-  const metadata = readWorkspace(workspaceId)?.metadata
-  return isRecord(metadata) && metadata[TEMPORARY_TITLE_KEY] === title
+  const title = typeof workspace.title === 'string' ? workspace.title.trim() : ''
+  const temporaryTitle = isRecord(workspace.metadata) ? workspace.metadata[TEMPORARY_TITLE_KEY] : undefined
+  return title === temporaryTitle ? '' : title
 }
 
 export function applyPaseoTitle(

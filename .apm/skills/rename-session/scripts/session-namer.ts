@@ -13,7 +13,6 @@ import {
   formatSessionName,
   isRecord,
   isStatusName,
-  isTemporaryWorkspaceTitle,
   MAX_VISIBLE_LEN,
   namingJobDir,
   nonEmpty,
@@ -491,8 +490,7 @@ function applyWorkspaceTitle(job: Job, agentWorkspaceId: string | undefined, tit
   if (title === undefined || !isWorkspaceTitle(title)) return 'no title'
   const current = readWorkspaceTitle(workspaceId)
   if (current === undefined) return 'workspace not found'
-  const replaceable = isTemporaryWorkspaceTitle(workspaceId, current) ? '' : current
-  return applyPaseoTitle(replaceable, title, job.promptTitle, () =>
+  return applyPaseoTitle(current, title, job.promptTitle, () =>
     runPaseo(['workspace', 'rename', workspaceId, title]),
   )
 }
