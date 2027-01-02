@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -12,12 +12,16 @@ export interface PersonalFile {
 
 export class Refusal extends Error {}
 
-export function* findPersonalFiles(git: (...args: string[]) => string): Generator<PersonalFile> {
+export function* findPersonalFiles(git: (...args: string[]) => string, onMissing?: (source: string) => void): Generator<PersonalFile> {
   if (!existsSync(PERSONAL_DIR)) return
   const urls = git('config', '--get-regexp', '^remote\\..*\\.url$').split('\n').map((line) => toRepoPath(line.split(' ')[1] ?? ''))
 
   for (const name of readdirSync(PERSONAL_DIR).filter((entry) => entry.endsWith('.toml')).sort()) {
     const source = join(PERSONAL_DIR, name)
+    if (!statSync(source, { throwIfNoEntry: false })) {
+      onMissing?.(source)
+      continue
+    }
     const text = readFileSync(source, 'utf8')
     const rules = parseToml(text, source)
     if (typeof rules.remote !== 'string') throw new Refusal(`${source}: remote must be a pattern such as github.com/owner/*`)

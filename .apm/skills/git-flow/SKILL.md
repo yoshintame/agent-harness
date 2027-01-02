@@ -7,6 +7,8 @@ description: Ветки, коммиты, публикация и слияние 
 
 Правила репозитория лежат в разделе `[git]` файла `.agents/project.toml`, для чужих репозиториев — в `~/.config/agent-harness/projects/<имя>.toml`. Действует только версия из основной ветки; новый файл проверь командой `git-flow.ts check`. Скрипты читают правила сами: режим коммита, подпись и флаги слияния не выбирай.
 
+`after_commit = "land"` сливает каждый коммит в локальную основную ветку. Если `allow` содержит `push`, а `push_deploys` не включён, скрипт сразу отправляет её на сервер.
+
 Аргумент выбирает действие: `start` — «Новая задача» ниже, `commit` — [references/commit.md](references/commit.md), `land`, push, PR и уборка — [references/publish.md](references/publish.md).
 
 ## Новая задача

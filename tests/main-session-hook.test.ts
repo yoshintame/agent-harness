@@ -129,6 +129,14 @@ test('a missing folder, a broken rules file and a sphere name with a path still 
   expectTexts(start(), [role])
 })
 
+test('a dangling link among the rules files leaves the sphere of the next file and no output on stderr', () => {
+  git('remote', 'add', 'origin', 'https://github.com/alpha/app')
+  put('.config/agent-harness/projects/b-alpha.toml', 'remote = "github.com/alpha/*"\nsphere = "private"\n')
+  put('.config/agent-harness/spheres/private.md', 'private rules\n')
+  symlinkSync(join(home, 'gone.toml'), join(home, '.config/agent-harness/projects/a-gone.toml'))
+  expectTexts(start(), [role, { name: 'spheres/private', text: 'private rules' }])
+})
+
 test('files above the Git root come from the outermost folder to the nearest, without the home folder and the repository', () => {
   for (const path of ['CLAUDE.md', 'AGENTS.md', 'dev/work/repo/CLAUDE.md', 'dev/work/repo/AGENTS.md', 'dev/work/repo/src/AGENTS.md']) put(path, `not ${path}\n`)
   const files = ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.claude/AGENTS.md']

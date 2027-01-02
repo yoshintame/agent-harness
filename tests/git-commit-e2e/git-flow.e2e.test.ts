@@ -91,6 +91,17 @@ function setConfig(text: string): void {
   commitFile(clone, '.agents/project.toml', text)
 }
 
+function moveBaseWhileSigning(times: number, subject = ''): void {
+  const program = join(home, 'sign')
+  write(join(home, 'moves'), 'x'.repeat(times))
+  write(
+    program,
+    `#!/bin/bash\nleft=$(cat ${home}/moves)\nif [ -n "$left" ] && grep -q "${subject}" "\${@: -1}"; then\n  printf %s "\${left#x}" > ${home}/moves\n  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\n  echo "$left" > ${clone}/other.txt\n  git -C ${clone} add other.txt\n  git -C ${clone} -c commit.gpgsign=false commit -qm "move $left" >&2\nfi\nexec ssh-keygen "$@"\n`,
+  )
+  chmodSync(program, 0o755)
+  git(clone, 'config', 'gpg.ssh.program', program)
+}
+
 const flow = (repo: string, ...args: string[]) => run('bun', FLOW, '-C', repo, ...args)
 const isSigned = (repo: string, ref = 'HEAD') => git(repo, 'cat-file', 'commit', ref).includes('gpgsig')
 const head = (repo: string) => git(repo, 'rev-parse', 'HEAD')
@@ -152,6 +163,23 @@ describe('repository rules', () => {
     write(join(home, '.config/agent-harness/projects/b.toml'), 'remote = "github.com/acme/*"\n[git]\nbase = "dev"\n')
     write(join(home, '.config/agent-harness/projects/c.toml'), 'remote = "github.com/acme/*"\n[git]\nbase = "wrong"\n')
     expect(flow(clone, 'rules', 'land').out).toStartWith('base: dev\n')
+  })
+
+  test('a dangling link among the personal files is skipped with one warning, a broken file is refused', () => {
+    git(clone, 'remote', 'add', 'origin', 'git@github.com:acme/app.git')
+    const projects = join(home, '.config/agent-harness/projects')
+    write(join(projects, 'b.toml'), 'remote = "github.com/acme/*"\n[git]\nbase = "dev"\n')
+    symlinkSync(join(home, 'gone.toml'), join(projects, 'a.toml'))
+    const warning = `WARNING: skipped ${join(projects, 'a.toml')}, a dangling link; if it covers this repository, a broader rule file may now give it more rights`
+    const rules = flow(clone, 'rules', 'land')
+    expect({ code: rules.code, err: rules.err }).toEqual({ code: 0, err: warning })
+    expect(rules.out).toStartWith('base: dev\n')
+    expect(atomic(clone, 'a.txt', 'a\n')).toEqual({ code: 0, out: '', err: warning })
+
+    write(join(home, 'gone.toml'), 'remote = \n')
+    const refused = flow(clone, 'rules', 'land')
+    expect(refused.code).toBe(1)
+    expect(refused.err).toStartWith(`git-flow: ${join(projects, 'a.toml')}: invalid TOML`)
   })
 
   test('a work branch cannot change its own rules, committed or not', () => {
@@ -421,17 +449,6 @@ describe('landing locally', () => {
   })
 
   describe('while another session moves the base', () => {
-    function moveBaseWhileSigning(times: number): void {
-      const program = join(home, 'sign')
-      write(join(home, 'moves'), 'x'.repeat(times))
-      write(
-        program,
-        `#!/bin/bash\nleft=$(cat ${home}/moves)\nif [ -n "$left" ]; then\n  printf %s "\${left#x}" > ${home}/moves\n  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\n  echo "$left" > ${clone}/other.txt\n  git -C ${clone} add other.txt\n  git -C ${clone} -c commit.gpgsign=false commit -qm "move $left" >&2\nfi\nexec ssh-keygen "$@"\n`,
-      )
-      chmodSync(program, 0o755)
-      git(clone, 'config', 'gpg.ssh.program', program)
-    }
-
     beforeEach(() => {
       addWorktree()
       atomic(worktree, 'a.txt', 'a\n')
@@ -534,10 +551,11 @@ describe('landing locally', () => {
       const before = [...snapshot(), head(worktree)]
       const refused = flow(worktree, 'land')
       expect(refused.code).toBe(1)
-      expect(refused.err).toBe('git-flow: origin/main has commits that main lacks, so a push would be rejected; nothing was changed. Update main from origin first, then land again')
+      expect(refused.err).toBe(`git-flow: origin/main has commits that main lacks, so a push would be rejected; nothing was changed. Run "env -u GIT_CONFIG_GLOBAL git -C "${clone}" merge origin/main", then land again`)
       expect([...snapshot(), head(worktree)]).toEqual(before)
 
-      git(clone, 'merge', '-q', '--ff-only', 'origin/main')
+      const command = /Run "(.*)", then land again/.exec(refused.err)?.[1] ?? ''
+      expect(run('sh', '-c', command).code).toBe(0)
       expect(flow(worktree, 'land').out).toContain('next, without asking: ')
     })
 
@@ -584,6 +602,267 @@ describe('landing locally', () => {
     atomic(worktree, 'a.txt', 'a\n')
     expect(flow(worktree, 'land').err).toContain(`git.commits = "${commits}" is not implemented yet`)
   })
+})
+
+describe('pushing the base after a commit', () => {
+  const PUSHED_NOTES = `${NOTES}allow = ["push"]\n`
+  const LATER = 'WARNING: the commit is in main, but main is not on origin yet, the next commit sends it: '
+  const serverHead = () => git(remote, 'rev-parse', 'refs/heads/main')
+  let other: string
+
+  function prepare(rules = PUSHED_NOTES): void {
+    setConfig(rules)
+    addRemote()
+    addWorktree()
+    other = join(sandbox, 'other')
+    git(sandbox, 'clone', '-q', remote, other)
+  }
+
+  function pushFromOther(name: string, content: string): void {
+    commitFile(other, name, content)
+    git(other, 'push', '-q', 'origin', 'main')
+  }
+
+  function moveServerDuringPush(times: number): void {
+    const hook = join(clone, '.git/hooks/pre-push')
+    write(join(home, 'moves'), 'x'.repeat(times))
+    write(
+      hook,
+      `#!/bin/bash\nleft=$(cat ${home}/moves)\n[ -n "$left" ] || exit 0\nprintf %s "\${left#x}" > ${home}/moves\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\ncd ${other}\ngit pull -q --no-rebase origin main\necho "$left" > "$left.txt"\ngit add .\ngit commit -qm "move $left"\ngit push -q origin main\n`,
+    )
+    chmodSync(hook, 0o755)
+  }
+
+  test('a commit in a work branch is landed and pushed', () => {
+    prepare()
+    git(clone, 'tag', '-a', '-m', 'tag', 'v1')
+    expect(flow(worktree, 'rules', 'commit').out).toEndWith('after the commit: the script merges this branch into main and pushes main to origin')
+    const result = atomic(worktree, 'a.txt', 'a\n')
+    const sha = head(clone)
+    expect(result.err).toBe('')
+    expect(result.out).toEndWith(`landed feature into main as ${sha}\nmain is on origin as ${sha}`)
+    expect(serverHead()).toBe(sha)
+    expect(git(remote, 'tag')).toBe('')
+    expect(git(remote, 'branch', '--format=%(refname:short)')).toBe('main')
+  })
+
+  test('a commit made directly in the base is pushed', () => {
+    prepare()
+    expect(flow(clone, 'rules', 'commit').out).toEndWith('after the commit: the script pushes main to origin')
+    const result = atomic(clone, 'a.txt', 'a\n')
+    expect(result).toEqual({ code: 0, out: `main is on origin as ${head(clone)}`, err: '' })
+    expect(serverHead()).toBe(head(clone))
+  })
+
+  test('a remote without the base branch receives it', () => {
+    prepare()
+    git(remote, 'update-ref', '-d', 'refs/heads/main')
+    expect(atomic(worktree, 'a.txt', 'a\n').err).toBe('')
+    expect(serverHead()).toBe(head(clone))
+  })
+
+  test('commits that only the server has are merged with a signed commit, and work in progress stays', () => {
+    prepare()
+    pushFromOther('server.txt', 'server\n')
+    git(clone, 'fetch', '-q', 'origin')
+    pushFromOther('later.txt', 'later\n')
+    write(join(clone, 'shared.txt'), 'edited by a person\n')
+    const server = serverHead()
+    expect(atomic(worktree, 'a.txt', 'a\n').err).toBe('')
+    expect(serverHead()).toBe(head(clone))
+    expect(head(worktree)).toBe(head(clone))
+    expect(parents(clone)[1]).toBe(server)
+    expect(git(clone, 'log', '-1', '--format=%s')).toBe("Merge remote-tracking branch 'origin/main'")
+    expect(isSigned(clone)).toBe(true)
+    expect(git(clone, 'ls-files')).toBe('.agents/project.toml\na.txt\nlater.txt\nserver.txt\nshared.txt')
+    expect(git(clone, 'status', '--porcelain')).toBe(' M shared.txt')
+  })
+
+  test.each(['a work tree', 'the base'])('a conflict with the server keeps a commit from %s, and the named command resolves it there', (place) => {
+    prepare()
+    const repo = place === 'the base' ? clone : worktree
+    pushFromOther('shared.txt', 'theirs\n')
+    const server = serverHead()
+    const result = atomic(repo, 'shared.txt', 'ours\n')
+    const kept = head(clone)
+    expect(result.code).toBe(0)
+    expect(git(clone, 'show', 'HEAD:shared.txt')).toBe('ours')
+    expect(result.err).toBe(
+      `${LATER}conflict with origin/main in shared.txt; nothing was changed. Run "env -u GIT_CONFIG_GLOBAL git -C "${repo}" merge origin/main", resolve it, git add the files and run "env -u GIT_CONFIG_GLOBAL git commit --no-edit" there`,
+    )
+    expect(serverHead()).toBe(server)
+    expect(git(clone, 'status', '--porcelain')).toBe('')
+
+    expect(run('sh', '-c', /Run "(.*)", resolve it/.exec(result.err)?.[1] ?? '').code).toBe(1)
+    if (repo !== clone) expect(git(clone, 'status', '--porcelain')).toBe('')
+    write(join(repo, 'shared.txt'), 'both\n')
+    git(repo, 'add', 'shared.txt')
+    run('env', '-u', 'GIT_CONFIG_GLOBAL', 'git', '-C', repo, 'commit', '--no-edit')
+    expect(head(clone) === kept).toBe(repo !== clone)
+    expect(atomic(repo, 'b.txt', 'b\n').err).toBe('')
+    expect(serverHead()).toBe(head(clone))
+    expect(git(clone, 'show', 'HEAD:shared.txt')).toBe('both')
+  })
+
+  describe.each([
+    ['push_deploys = true', `${PUSHED_NOTES}push_deploys = true\n`],
+    ['no push right', NOTES],
+    ['via = "pr"', '[git]\nvia = "pr"\nallow = ["push"]\n'],
+  ])('new rules with %s stop the push', (_, rules) => {
+    test('when the landed commit brings them, even if the server is away', () => {
+      prepare()
+      const server = serverHead()
+      git(clone, 'remote', 'set-url', 'origin', join(sandbox, 'absent.git'))
+      const result = atomic(worktree, '.agents/project.toml', rules)
+      expect(result.err).toBe('')
+      expect(result.out).toEndWith(`landed feature into main as ${head(clone)}\nmain stays local: its rules do not allow the push`)
+      expect(serverHead()).toBe(server)
+    })
+
+    test('when the merge with the server brings them', () => {
+      prepare()
+      pushFromOther('.agents/project.toml', rules)
+      const server = serverHead()
+      const result = atomic(worktree, 'a.txt', 'a\n')
+      expect(result.err).toBe('')
+      expect(result.out).toEndWith('\nmain stays local: its rules do not allow the push')
+      expect(parents(clone)[1]).toBe(server)
+      expect(serverHead()).toBe(server)
+    })
+  })
+
+  test('files in the main clone that block the merge with the server are named, and the next commit sends the base once they are free', () => {
+    prepare()
+    pushFromOther('shared.txt', 'theirs\n')
+    write(join(clone, 'shared.txt'), 'edited by a person\n')
+    const result = atomic(worktree, 'a.txt', 'a\n')
+    expect(result.out).toEndWith(`landed feature into main as ${head(clone)}`)
+    expect(result.err).toStartWith(
+      `${LATER}${clone} was left as it was; do not move, stash or commit these files yourself, have their owner clear them, the next commit sends it once they are free: `,
+    )
+    expect(result.err).toContain('\n\tshared.txt\n')
+    expect(readFileSync(join(clone, 'shared.txt'), 'utf8')).toBe('edited by a person\n')
+
+    git(clone, 'restore', 'shared.txt')
+    expect(atomic(worktree, 'b.txt', 'b\n').err).toBe('')
+    expect(serverHead()).toBe(head(clone))
+  })
+
+  test('a refusal of the server is shown with its reasons', () => {
+    prepare()
+    const hook = join(remote, 'hooks/pre-receive')
+    write(hook, '#!/bin/sh\necho "error: file is too big" >&2\necho >&2\necho "see the limits" >&2\nexit 1\n')
+    chmodSync(hook, 0o755)
+    expect(atomic(worktree, 'a.txt', 'a\n').err).toBe(`${LATER}[remote rejected] (pre-receive hook declined)\nremote: error: file is too big\nremote: see the limits`)
+  })
+
+  test('a base that moves during the merge with the server is merged and pushed in the second round', () => {
+    prepare()
+    pushFromOther('server.txt', 'server\n')
+    moveBaseWhileSigning(1, 'Merge remote-tracking')
+    expect(atomic(worktree, 'a.txt', 'a\n').err).toBe('')
+    expect(readFileSync(join(home, 'moves'), 'utf8')).toBe('')
+    expect(serverHead()).toBe(head(clone))
+    expect(head(worktree)).toBe(head(clone))
+    expect(git(clone, 'ls-files')).toBe('.agents/project.toml\na.txt\nother.txt\nserver.txt\nshared.txt')
+  })
+
+  test('a push rejected because the server moved is repeated once', () => {
+    prepare()
+    moveServerDuringPush(1)
+    expect(atomic(worktree, 'a.txt', 'a\n').err).toBe('')
+    expect(serverHead()).toBe(head(clone))
+    expect(git(clone, 'ls-files')).toBe('.agents/project.toml\na.txt\nshared.txt\nx.txt')
+  })
+
+  test('a push rejected twice warns, and the next commit sends everything', () => {
+    prepare()
+    moveServerDuringPush(2)
+    const result = atomic(worktree, 'a.txt', 'a\n')
+    expect(result.code).toBe(0)
+    expect(result.err).toStartWith(`${LATER}[`)
+    expect(result.err).toContain('rejected]')
+    expect(result.err.replaceAll('\nremote: ', '')).not.toContain('\n')
+    expect(readFileSync(join(home, 'moves'), 'utf8')).toBe('')
+    expect(git(clone, 'ls-tree', '--name-only', 'HEAD')).toContain('a.txt')
+    expect(atomic(worktree, 'b.txt', 'b\n').err).toBe('')
+    expect(serverHead()).toBe(head(clone))
+  })
+
+  test.each([
+    ['ssh', 'timed out'],
+    ['http', 'origin did not answer in time'],
+  ])('a silent %s server costs a few seconds and one warning', (scheme, reason) => {
+    prepare()
+    const silent = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
+    git(clone, 'config', 'core.sshCommand', 'ssh -F /dev/null')
+    git(clone, 'remote', 'set-url', 'origin', `${scheme}://127.0.0.1:${silent.port}/repo`)
+    const started = Date.now()
+    const result = atomic(worktree, 'a.txt', 'a\n')
+    silent.stop(true)
+    expect(Date.now() - started).toBeLessThan(20_000)
+    expect(result.code).toBe(0)
+    expect(result.out).toEndWith(`landed feature into main as ${head(clone)}`)
+    expect(result.err).toStartWith(LATER)
+    expect(result.err).toContain(reason)
+    expect(result.err).not.toContain('\n')
+
+    git(clone, 'remote', 'set-url', 'origin', remote)
+    expect(atomic(worktree, 'b.txt', 'b\n').err).toBe('')
+    expect(serverHead()).toBe(head(clone))
+  }, 40_000)
+
+  test.each([
+    ['the landing', 'x', 'WARNING: the commit is kept in feature, but land did not happen: '],
+    ['the merge with the server', 'xx', LATER],
+  ])('a signing key that does not answer during %s costs a few seconds and one warning', (_, signatures, warning) => {
+    prepare()
+    pushFromOther('server.txt', 'server\n')
+    const program = join(home, 'sign')
+    write(join(home, 'signatures'), signatures)
+    write(program, `#!/bin/bash\nleft=$(cat ${home}/signatures)\n[ -n "$left" ] || exec sleep 30\nprintf %s "\${left#x}" > ${home}/signatures\nexec ssh-keygen "$@"\n`)
+    chmodSync(program, 0o755)
+    git(clone, 'config', 'gpg.ssh.program', program)
+    const started = Date.now()
+    const result = atomic(worktree, 'a.txt', 'a\n')
+    expect(Date.now() - started).toBeLessThan(20_000)
+    expect(result.code).toBe(0)
+    expect(git(worktree, 'log', '--format=%s', '--', 'a.txt')).toBe('feat: a.txt')
+    expect(result.err).toBe(`${warning}signing the merge timed out`)
+  }, 40_000)
+
+  test.each([
+    ['without the push right', NOTES],
+    ['where a push deploys', `${PUSHED_NOTES}push_deploys = true\n`],
+  ])('a repository %s lands and sends nothing', (_, rules) => {
+    prepare(rules)
+    const server = serverHead()
+    expect(flow(worktree, 'rules', 'commit').out).toEndWith('after the commit: the script merges this branch into main')
+    const result = atomic(worktree, 'a.txt', 'a\n')
+    expect(result.err).toBe('')
+    expect(result.out).toEndWith(`landed feature into main as ${head(clone)}`)
+    expect(atomic(clone, 'b.txt', 'b\n')).toEqual({ code: 0, out: '', err: '' })
+    expect(serverHead()).toBe(server)
+  })
+
+  test('parallel commits are on the server or kept in their branch with a warning, and the next commit sends the rest', async () => {
+    prepare()
+    const names = ['one', 'two', 'three', 'four']
+    for (const name of names) {
+      git(clone, 'worktree', 'add', '-q', '-b', name, join(sandbox, name))
+      write(join(sandbox, name, `${name}.txt`), name)
+    }
+    const commits = names.map((name) => Bun.spawn([ATOMIC, '-C', join(sandbox, name), `feat: ${name}`, `${name}.txt`], { env, stdout: 'ignore', stderr: 'pipe' }))
+    const errors = await Promise.all(commits.map(({ stderr }) => new Response(stderr).text()))
+    expect(await Promise.all(commits.map(({ exited }) => exited))).toEqual([0, 0, 0, 0])
+    expect(atomic(clone, 'last.txt', 'last\n').err).toBe('')
+    expect(serverHead()).toBe(head(clone))
+    for (const [index, name] of names.entries()) {
+      expect(git(join(sandbox, name), 'log', '--format=%s', '--', `${name}.txt`)).toBe(`feat: ${name}`)
+      const kept = errors[index]?.includes(`WARNING: the commit is kept in ${name}, but land did not happen`)
+      expect(run('git', '-C', remote, 'cat-file', '-e', `main:${name}.txt`).code === 0).toBe(!kept)
+    }
+  }, 30_000)
 })
 
 test.each([
