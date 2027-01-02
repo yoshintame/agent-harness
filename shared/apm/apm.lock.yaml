@@ -1008,9 +1008,9 @@ dependencies:
 - repo_url: yoshintame/agent-harness
   name: agent-harness
   host: github.com
-  resolved_commit: 92ee0a44b7d7832fd9e2c9a63b1df0a0a8b21da2
-  resolved_ref: v1.52.0+92ee0a4
-  version: 1.52.0+92ee0a4
+  resolved_commit: 589c01627ce6199a8848a3f49a4fa4ab342744d0
+  resolved_ref: v1.53.0+589c016
+  version: 1.53.0+589c016
   package_type: apm_package
   deployed_files:
   - .agents/skills/actualize
@@ -1654,10 +1654,10 @@ dependencies:
     .agents/skills/fork-session/scripts/fork-session: sha256:671e1c3422592ec4e500ea560a14ced47b4b4723acc89c2a96513f67eed1c33b
     .agents/skills/git-flow/SKILL.md: sha256:706c5a741c6899d4861146bb1eec03f9e0e0697b160146d94fc102e7d3348826
     .agents/skills/git-flow/references/commit.md: sha256:fc166e0dce0506c11fb1bf9d453afc444aabaa25462daaca72bba8ea5ead77d1
-    .agents/skills/git-flow/references/publish.md: sha256:0dc2b38a37404c427a0d9ff160ce7ffba1bdf1239cc0b0d595e0780517d5eadb
-    .agents/skills/git-flow/scripts/git-commit-atomic: sha256:17c1ac1d43ab2fabe184ebdfef78a813f56a2cd987bcf2ebdcf8655f719ed171
+    .agents/skills/git-flow/references/publish.md: sha256:b95907920f498ab8bbd4fe8b5efd323a565c1b95c8edb1d0246d873f39a77399
+    .agents/skills/git-flow/scripts/git-commit-atomic: sha256:4ae8072383f3e4adb71148abdcef0c1183e903bb55f293191c015491f78582d4
     .agents/skills/git-flow/scripts/git-commit-context: sha256:ab94c97fa164df58cbe33e933c26132c32ce4cb8bdcb0886d7b1db4bfe3b72b7
-    .agents/skills/git-flow/scripts/git-flow.ts: sha256:9785fca702003f7334ca0792b5282455affcbea757aef7445cf2d1b181cdde5c
+    .agents/skills/git-flow/scripts/git-flow.ts: sha256:a372df01ffa1e804e474a52ea25c6850f5c77cd333fcb3aade1493ba2028fee2
     .agents/skills/git-flow/scripts/personal-rules.ts: sha256:3e4420c789919eb287fce3081971a985b817a17bfbef57e4f3cc6dc4cfd71ba0
     .agents/skills/git-review/SKILL.md: sha256:9667fae30e68c5b27d2ec2b90187b292826773b77be77164605740f658ea413e
     .agents/skills/git-review/scripts/git-review.ts: sha256:e55b54a42f630574b4742a94f7d272d4890a7d8ab53791f44b6ac0ca51736e5c
@@ -1858,10 +1858,10 @@ dependencies:
     .claude/skills/fork-session/scripts/fork-session: sha256:671e1c3422592ec4e500ea560a14ced47b4b4723acc89c2a96513f67eed1c33b
     .claude/skills/git-flow/SKILL.md: sha256:706c5a741c6899d4861146bb1eec03f9e0e0697b160146d94fc102e7d3348826
     .claude/skills/git-flow/references/commit.md: sha256:fc166e0dce0506c11fb1bf9d453afc444aabaa25462daaca72bba8ea5ead77d1
-    .claude/skills/git-flow/references/publish.md: sha256:0dc2b38a37404c427a0d9ff160ce7ffba1bdf1239cc0b0d595e0780517d5eadb
-    .claude/skills/git-flow/scripts/git-commit-atomic: sha256:17c1ac1d43ab2fabe184ebdfef78a813f56a2cd987bcf2ebdcf8655f719ed171
+    .claude/skills/git-flow/references/publish.md: sha256:b95907920f498ab8bbd4fe8b5efd323a565c1b95c8edb1d0246d873f39a77399
+    .claude/skills/git-flow/scripts/git-commit-atomic: sha256:4ae8072383f3e4adb71148abdcef0c1183e903bb55f293191c015491f78582d4
     .claude/skills/git-flow/scripts/git-commit-context: sha256:ab94c97fa164df58cbe33e933c26132c32ce4cb8bdcb0886d7b1db4bfe3b72b7
-    .claude/skills/git-flow/scripts/git-flow.ts: sha256:9785fca702003f7334ca0792b5282455affcbea757aef7445cf2d1b181cdde5c
+    .claude/skills/git-flow/scripts/git-flow.ts: sha256:a372df01ffa1e804e474a52ea25c6850f5c77cd333fcb3aade1493ba2028fee2
     .claude/skills/git-flow/scripts/personal-rules.ts: sha256:3e4420c789919eb287fce3081971a985b817a17bfbef57e4f3cc6dc4cfd71ba0
     .claude/skills/git-review/SKILL.md: sha256:9667fae30e68c5b27d2ec2b90187b292826773b77be77164605740f658ea413e
     .claude/skills/git-review/scripts/git-review.ts: sha256:e55b54a42f630574b4742a94f7d272d4890a7d8ab53791f44b6ac0ca51736e5c
@@ -1957,13 +1957,13 @@ dependencies:
     .claude/skills/worktree-open/scripts/link-and-open.ts: sha256:4c7f1cad9409d0fd4872e15bea195d2573903152759982f94245f6b59cc2c5fa
     .claude/skills/youtube-summary/SKILL.md: sha256:2e00a437a8b861dac47d4461f1fb712b9822b5261931ff60c738aa4e50834e52
     .claude/skills/youtube-summary/scripts/yt-transcript: sha256:adadfdfc852ff5abb056507c883f467358ff739e7a652cdf756a5d73d0bd2f98
-  content_hash: sha256:975c759f2699cd41735a70622ae3070c991baabee5daa6967d22049e68a680f2
+  content_hash: sha256:eb6be3f8b774f2c7f2dabd26f5b014d0461684502b4954e184a96087117fed4d
   package_targets:
   - claude
   - codex
   constraint: ^1.0.0
-  resolved_tag: v1.52.0+92ee0a4
-  resolved_at: '2027-01-02T10:15:43+00:00'
+  resolved_tag: v1.53.0+589c016
+  resolved_at: '2027-01-02T12:18:42+00:00'
   declared_license: UNLICENSED
 - repo_url: yoshintame/dbml-viewer
   name: dbml-viewer
@@ -3762,7 +3762,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:0dc2b38a37404c427a0d9ff160ce7ffba1bdf1239cc0b0d595e0780517d5eadb
+  content_hash: sha256:b95907920f498ab8bbd4fe8b5efd323a565c1b95c8edb1d0246d873f39a77399
 - kind: project-relative
   target: claude
   value: .claude/skills/git-flow/scripts/git-commit-atomic
@@ -3771,7 +3771,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:17c1ac1d43ab2fabe184ebdfef78a813f56a2cd987bcf2ebdcf8655f719ed171
+  content_hash: sha256:4ae8072383f3e4adb71148abdcef0c1183e903bb55f293191c015491f78582d4
 - kind: project-relative
   target: claude
   value: .claude/skills/git-flow/scripts/git-commit-context
@@ -3789,7 +3789,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:9785fca702003f7334ca0792b5282455affcbea757aef7445cf2d1b181cdde5c
+  content_hash: sha256:a372df01ffa1e804e474a52ea25c6850f5c77cd333fcb3aade1493ba2028fee2
 - kind: project-relative
   target: claude
   value: .claude/skills/git-flow/scripts/personal-rules.ts
@@ -8406,7 +8406,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:0dc2b38a37404c427a0d9ff160ce7ffba1bdf1239cc0b0d595e0780517d5eadb
+  content_hash: sha256:b95907920f498ab8bbd4fe8b5efd323a565c1b95c8edb1d0246d873f39a77399
 - kind: project-relative
   target: codex
   value: .agents/skills/git-flow/scripts/git-commit-atomic
@@ -8415,7 +8415,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:17c1ac1d43ab2fabe184ebdfef78a813f56a2cd987bcf2ebdcf8655f719ed171
+  content_hash: sha256:4ae8072383f3e4adb71148abdcef0c1183e903bb55f293191c015491f78582d4
 - kind: project-relative
   target: codex
   value: .agents/skills/git-flow/scripts/git-commit-context
@@ -8433,7 +8433,7 @@ deployments:
   owners:
   - yoshintame/agent-harness
   active_owner: yoshintame/agent-harness
-  content_hash: sha256:9785fca702003f7334ca0792b5282455affcbea757aef7445cf2d1b181cdde5c
+  content_hash: sha256:a372df01ffa1e804e474a52ea25c6850f5c77cd333fcb3aade1493ba2028fee2
 - kind: project-relative
   target: codex
   value: .agents/skills/git-flow/scripts/personal-rules.ts
