@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 const SKILLS = resolve(import.meta.dir, '../../.apm/skills')
 const ATOMIC = join(SKILLS, 'git-flow/scripts/git-commit-atomic')
@@ -101,6 +101,56 @@ function moveBaseWhileSigning(times: number, subject = ''): void {
   )
   chmodSync(program, 0o755)
   git(clone, 'config', 'gpg.ssh.program', program)
+}
+
+function addWorktrees(names: string[]): string[] {
+  return names.map((name) => {
+    git(clone, 'worktree', 'add', '-q', '-b', name, join(sandbox, name))
+    return join(sandbox, name)
+  })
+}
+
+async function startCommit(tree: string, name = basename(tree)) {
+  write(join(tree, `${name}.txt`), name)
+  const { stdout, stderr, exited } = Bun.spawn([ATOMIC, '-C', tree, `feat: ${name}`, `${name}.txt`], { env, stdout: 'pipe', stderr: 'pipe' })
+  const [out, err, code] = await Promise.all([new Response(stdout).text(), new Response(stderr).text(), exited])
+  return { code, out: out.trimEnd(), err: err.trimEnd() }
+}
+
+async function holdLandingWhileSigning() {
+  const program = join(home, 'sign')
+  write(program, `#!/bin/bash\nif grep -q "^Merge branch" "\${@: -1}" && mkdir ${home}/held 2>/dev/null; then\n  while [ ! -e ${home}/go ]; do sleep 0.05; done\nfi\nexec ssh-keygen "$@"\n`)
+  chmodSync(program, 0o755)
+  git(clone, 'config', 'gpg.ssh.program', program)
+  const [holder, waiter] = addWorktrees(['holder', 'waiter'])
+  write(join(holder!, 'holder.txt'), 'holder')
+  git(holder!, 'add', '.')
+  git(holder!, 'commit', '-qm', 'feat: holder')
+  const landing = Bun.spawn(['bun', FLOW, '-C', holder!, 'land'], { env, stdout: 'ignore', stderr: 'ignore' })
+  await appears(join(home, 'held'))
+  return { landing, waiter: waiter! }
+}
+
+async function appears(path: string): Promise<void> {
+  while (!existsSync(path)) await Bun.sleep(20)
+}
+
+async function joinsQueue(tree: string): Promise<void> {
+  while (git(tree, 'log', '-1', '--format=%s') !== `feat: ${basename(tree)}`) await Bun.sleep(20)
+  await Bun.sleep(500)
+}
+
+async function expectAllLanded(): Promise<void> {
+  const trees = addWorktrees(['one', 'two', 'three', 'four', 'five'])
+  const names: string[] = []
+  for (const round of ['a', 'b']) {
+    const results = await Promise.all(trees.map((tree) => startCommit(tree, `${basename(tree)}-${round}`)))
+    expect(results.map(({ code, err }) => ({ code, err }))).toEqual(trees.map(() => ({ code: 0, err: '' })))
+    names.push(...trees.map((tree) => `${basename(tree)}-${round}.txt`))
+    expect(git(clone, 'ls-tree', '--name-only', 'HEAD').split('\n')).toEqual(expect.arrayContaining(names))
+    expect(git(clone, 'status', '--porcelain')).toBe('')
+  }
+  expect(readdirSync(join(clone, '.git')).filter((name) => /lock|journal|idx-atomic/.test(name))).toEqual([])
 }
 
 const flow = (repo: string, ...args: string[]) => run('bun', FLOW, '-C', repo, ...args)
@@ -771,7 +821,7 @@ describe('pushing the base after a commit', () => {
       const result = atomic(worktree, 'a.txt', 'a\n')
       expect(result.err).toBe('')
       expect(result.out).toEndWith('\nmain stays local: its rules do not allow the push')
-      expect(parents(clone)[1]).toBe(server)
+      expect(parents(clone)[1] === server).toBe(!rules.includes('via = "pr"'))
       expect(serverHead()).toBe(server)
     })
   })
@@ -890,24 +940,133 @@ describe('pushing the base after a commit', () => {
     expect(serverHead()).toBe(server)
   })
 
-  test('parallel commits are on the server or kept in their branch with a warning, and the next commit sends the rest', async () => {
+  test('a landing does not wait for a push that is still running', async () => {
     prepare()
-    const names = ['one', 'two', 'three', 'four']
-    for (const name of names) {
-      git(clone, 'worktree', 'add', '-q', '-b', name, join(sandbox, name))
-      write(join(sandbox, name, `${name}.txt`), name)
-    }
-    const commits = names.map((name) => Bun.spawn([ATOMIC, '-C', join(sandbox, name), `feat: ${name}`, `${name}.txt`], { env, stdout: 'ignore', stderr: 'pipe' }))
-    const errors = await Promise.all(commits.map(({ stderr }) => new Response(stderr).text()))
-    expect(await Promise.all(commits.map(({ exited }) => exited))).toEqual([0, 0, 0, 0])
+    const hook = join(clone, '.git/hooks/pre-push')
+    write(hook, `#!/bin/bash\ntouch ${home}/pushing\nwhile [ ! -e ${home}/go ]; do sleep 0.05; done\n`)
+    chmodSync(hook, 0o755)
+    const [first, second] = addWorktrees(['one', 'two'])
+    const pushing = startCommit(first!)
+    await appears(join(home, 'pushing'))
+
+    env.GIT_FLOW_WAIT_MS = '300'
+    expect(await startCommit(second!)).toEqual({
+      code: 0,
+      out: expect.stringContaining(`landed two into main as ${head(clone)}`),
+      err: `${LATER}waited 0.3 s for another push in this repository`,
+    })
+    write(join(home, 'go'), '')
+    expect((await pushing).err).toBe('')
+    expect(git(clone, 'status', '--porcelain')).toBe('')
     expect(atomic(clone, 'last.txt', 'last\n').err).toBe('')
     expect(serverHead()).toBe(head(clone))
-    for (const [index, name] of names.entries()) {
-      expect(git(join(sandbox, name), 'log', '--format=%s', '--', `${name}.txt`)).toBe(`feat: ${name}`)
-      const kept = errors[index]?.includes(`WARNING: the commit is kept in ${name}, but land did not happen`)
-      expect(run('git', '-C', remote, 'cat-file', '-e', `main:${name}.txt`).code === 0).toBe(!kept)
-    }
   }, 30_000)
+
+  test('a merge with the server waits for a landing', async () => {
+    prepare()
+    pushFromOther('server.txt', 'server\n')
+    const { landing } = await holdLandingWhileSigning()
+    env.GIT_FLOW_WAIT_MS = '300'
+    expect(atomic(clone, 'a.txt', 'a\n').err).toBe(`${LATER}waited 0.3 s for another landing in this repository`)
+    expect(git(clone, 'ls-files')).not.toContain('server.txt')
+    write(join(home, 'go'), '')
+    await landing.exited
+    expect(atomic(clone, 'last.txt', 'last\n').err).toBe('')
+    expect(serverHead()).toBe(head(clone))
+  }, 30_000)
+
+  test('rules that forbid the push while the merge with the server waits stop the merge too', async () => {
+    prepare()
+    pushFromOther('server.txt', 'server\n')
+    const server = serverHead()
+    const { landing } = await holdLandingWhileSigning()
+    const waiting = startCommit(clone)
+    while (run('git', '-C', clone, 'cat-file', '-e', server).code !== 0) await Bun.sleep(20)
+    await Bun.sleep(500)
+    setConfig(NOTES)
+    const before = head(clone)
+    landing.kill('SIGKILL')
+    const result = await waiting
+    write(join(home, 'go'), '')
+    expect(result).toEqual({ code: 0, out: 'main stays local: its rules do not allow the push', err: '' })
+    expect(head(clone)).toBe(before)
+    expect(existsSync(join(clone, 'server.txt'))).toBe(false)
+    expect(git(clone, 'status', '--porcelain')).toBe('')
+    expect(serverHead()).toBe(server)
+  }, 30_000)
+
+  test('parallel commits all reach the server', async () => {
+    prepare()
+    pushFromOther('server.txt', 'server\n')
+    await expectAllLanded()
+    expect(serverHead()).toBe(head(clone))
+  }, 30_000)
+})
+
+describe('landings into one repository go one at a time', () => {
+  beforeEach(() => {
+    setConfig(NOTES)
+  })
+
+  test('parallel commits from several worktrees all land and leave the main clone clean', async () => {
+    await expectAllLanded()
+  }, 30_000)
+
+  test('a landing killed halfway does not block the next one', async () => {
+    const { landing, waiter } = await holdLandingWhileSigning()
+    const waiting = startCommit(waiter)
+    await joinsQueue(waiter)
+    expect(git(clone, 'ls-files')).not.toContain('waiter.txt')
+    landing.kill('SIGKILL')
+    const result = await waiting
+    write(join(home, 'go'), '')
+    expect(result.err).toBe('')
+    expect(result.out).toContain('landed waiter into main')
+    expect(git(clone, 'status', '--porcelain')).toBe('')
+    expect(flow(join(sandbox, 'holder'), 'land').out).toContain('landed holder into main')
+  }, 30_000)
+
+  test('a landing that waited too long keeps the commit in its branch, and the next one brings it', async () => {
+    const { landing, waiter } = await holdLandingWhileSigning()
+    const before = head(clone)
+    env.GIT_FLOW_WAIT_MS = '300'
+    const result = await startCommit(waiter)
+    const reason = 'waited 0.3 s for another landing in this repository; nothing was changed, the next commit or land tries again'
+    expect(result.code).toBe(0)
+    expect(result.err).toBe(`WARNING: the commit is kept in waiter, but land did not happen: ${reason}`)
+    expect(flow(waiter, 'land')).toEqual({ code: 1, out: '', err: `git-flow: ${reason}` })
+    expect(head(clone)).toBe(before)
+    expect(git(clone, 'status', '--porcelain')).toBe('')
+    expect(git(waiter, 'log', '-1', '--format=%s')).toBe('feat: waiter')
+
+    write(join(home, 'go'), '')
+    expect(await landing.exited).toBe(0)
+    expect(atomic(waiter, 'later.txt', 'later').err).toBe('')
+    expect(git(clone, 'ls-files')).toBe('.agents/project.toml\nholder.txt\nlater.txt\nshared.txt\nwaiter.txt')
+  }, 30_000)
+
+  test('a landing that waited does not follow rules that changed meanwhile', async () => {
+    const { landing, waiter } = await holdLandingWhileSigning()
+    const waiting = startCommit(waiter)
+    await joinsQueue(waiter)
+    setConfig('[git]\nvia = "local"\n')
+    write(join(home, 'go'), '')
+    expect((await waiting).err).toBe(
+      'WARNING: the commit is kept in waiter, but land did not happen: the git rules of this repository have just changed; the next commit or land follows the new ones',
+    )
+    expect(await landing.exited).toBe(0)
+    expect(git(clone, 'ls-files')).not.toContain('waiter.txt')
+  }, 30_000)
+
+  test('a queue that cannot be opened is one clear warning', () => {
+    addWorktree()
+    mkdirSync(join(clone, '.git/git-flow-landing-queue'))
+    const result = atomic(worktree, 'a.txt', 'a\n')
+    expect(result.code).toBe(0)
+    expect(result.err).toBe(
+      `WARNING: the commit is kept in feature, but land did not happen: cannot lock ${clone}/.git/git-flow-landing-queue: unable to open database file; nothing was changed, the next commit or land tries again`,
+    )
+  })
 })
 
 test.each([

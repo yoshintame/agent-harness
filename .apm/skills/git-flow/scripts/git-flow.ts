@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { Database, SQLiteError } from 'bun:sqlite'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
@@ -7,6 +8,7 @@ import { parseArgs } from 'node:util'
 import { findPersonalFiles, parseToml, Refusal } from './personal-rules.ts'
 
 const CONFIG_PATH = '.agents/project.toml'
+const QUEUE_WAIT_MS = { landing: 60_000, push: 15_000 }
 const PUSH_TIMEOUT_MS = 60_000
 const ANSWER_TIMEOUT_MS = 8_000
 const SSH_LIMITS = '-o BatchMode=yes -o ConnectTimeout=5'
@@ -81,7 +83,7 @@ function main(): void {
   if (!config.allow.includes('merge') && !values['user-asked']) {
     throw new Refusal('"merge" is missing from git.allow; show the branch and stop, or pass --user-asked if the user asked to land it')
   }
-  console.log(land(root, config))
+  console.log(landInTurn(root, config))
 }
 
 function loadConfig(root: string, onMissing?: (source: string) => void) {
@@ -254,7 +256,7 @@ function runAfterCommit(root: string, config: Config): void {
       console.log(`pushed ${branch} to ${remote}`)
       return
     }
-    if (branch !== base) console.log(land(root, config, true))
+    if (branch !== base) console.log(landInTurn(root, config, true))
   } catch (error) {
     if (!(error instanceof Refusal)) throw error
     console.error(`WARNING: the commit is kept in ${branch}, but ${after_commit} did not happen: ${error.message}`)
@@ -263,7 +265,7 @@ function runAfterCommit(root: string, config: Config): void {
 
   if (!pushesBase(config)) return
   try {
-    console.log(publishBase(root, config))
+    console.log(inTurn(root, 'push', () => publishBase(root, config)))
   } catch (error) {
     if (!(error instanceof Refusal)) throw error
     console.error(`WARNING: the commit is in ${base}, but ${base} is not on ${remote} yet, the next commit sends it: ${error.message}`)
@@ -281,7 +283,12 @@ function publishBase(root: string, config: Config, attempts = 2): string {
   if (!listed.ok) throw new Refusal(listed.err.split('\n')[0] || `${remote} did not answer in time`)
 
   const server = listed.out.split('\t')[0]
-  if (server) mergeServerBase(root, config, server)
+  if (server) {
+    fetchServerBase(root, config, server)
+    inTurn(root, 'landing', () => {
+      if (mayPush()) mergeServerBase(root, config, server)
+    })
+  }
   const sha = git(root, ['rev-parse', ref])
   const published = `${base} is on ${remote} as ${sha}`
   if (sha === server) return published
@@ -296,14 +303,16 @@ function publishBase(root: string, config: Config, attempts = 2): string {
   throw new Refusal([rejected.split('\t')[2], ...remarks.map((line) => line.trimEnd())].join('\n'))
 }
 
-function mergeServerBase(root: string, config: Config, server: string): void {
-  const { base, remote } = config
+function fetchServerBase(root: string, { base, remote }: Config, server: string): void {
   const hasServer = () => tryGit(root, ['cat-file', '-e', `${server}^{commit}`]).ok
   if (!hasServer()) {
     const fetched = tryNetwork(root, ['fetch', '--quiet', '--no-tags', String(remote), String(base)], PUSH_TIMEOUT_MS)
     if (!hasServer()) throw new Refusal(fetched.err.split('\n')[0] || 'the fetch timed out')
   }
+}
 
+function mergeServerBase(root: string, config: Config, server: string): void {
+  const { base, remote } = config
   const local = git(root, ['rev-parse', `refs/heads/${base}`])
   if (isAncestor(root, server, local)) return
   const { tree, conflicts } = mergeTrees(root, local, server)
@@ -314,6 +323,31 @@ function mergeServerBase(root: string, config: Config, server: string): void {
   const result = isAncestor(root, local, server) ? server : createMerge(root, tree, [local, server], `Merge remote-tracking branch '${remote}/${base}'`)
   const moved = moveBase(root, config, findBaseClone(root, config), local, result, 'the next commit sends it once they are free')
   if (moved) tryGit(root, ['merge', '--ff-only', '--no-overwrite-ignore', result])
+}
+
+function landInTurn(root: string, config: Config, afterCommit = false): string {
+  if (config.via === 'pr') return land(root, config, afterCommit)
+  return inTurn(root, 'landing', () => {
+    if (loadConfig(root).text !== config.text) throw new Refusal('the git rules of this repository have just changed; the next commit or land follows the new ones')
+    return land(root, config, afterCommit)
+  }, '; nothing was changed, the next commit or land tries again')
+}
+
+function inTurn<T>(root: string, queue: keyof typeof QUEUE_WAIT_MS, run: () => T, advice = ''): T {
+  const path = join(git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']), `git-flow-${queue}-queue`)
+  const wait = Number(env.GIT_FLOW_WAIT_MS) || QUEUE_WAIT_MS[queue]
+  let lock: Database | undefined
+  try {
+    lock = new Database(path)
+    for (const step of [`PRAGMA busy_timeout = ${wait}`, 'PRAGMA journal_mode = MEMORY', 'BEGIN EXCLUSIVE']) lock.run(step)
+    return run()
+  } catch (error) {
+    if (!(error instanceof SQLiteError)) throw error
+    const reason = error.code === 'SQLITE_BUSY' ? `waited ${wait / 1000} s for another ${queue} in this repository` : `cannot lock ${path}: ${error.message}`
+    throw new Refusal(`${reason}${advice}`)
+  } finally {
+    lock?.close()
+  }
 }
 
 function land(root: string, config: Config, afterCommit = false, attempts = 5): string {
