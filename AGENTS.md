@@ -154,7 +154,9 @@ meaning. Put a rule where its readers are, not where it is easy to deliver.
   `.agents/project.toml` of the main clone, else in the first matching file of
   `~/.config/agent-harness/projects/` that has it. `git-flow` takes the first one
   with a `[git]` table, and `personal-rules.ts` among its scripts finds the files
-  for both. Texts of private spheres never go into this public repository, and
+  for both. A repository whose git rules come from a personal file must name its
+  sphere in that personal file, because its own file replaces the personal git
+  rules. Texts of private spheres never go into this public repository, and
   neither do their names.
 - **`AGENT_HARNESS_CHILD`.** `executor` and `reviewer` name the role of a separate
   child session; `start-executor.ts` and `run-reviewer.ts` set them. `1` marks a
