@@ -7,6 +7,7 @@ const SKILLS = resolve(import.meta.dir, '../../.apm/skills')
 const ATOMIC = join(SKILLS, 'git-flow/scripts/git-commit-atomic')
 const CONTEXT = join(SKILLS, 'git-flow/scripts/git-commit-context')
 const FLOW = join(SKILLS, 'git-flow/scripts/git-flow.ts')
+const AGENT_CONFIG = resolve(import.meta.dir, '../../claude/agent.gitconfig')
 const NOTES = '[git]\nvia = "local"\nreview = false\nafter_commit = "land"\n'
 
 let sandbox: string
@@ -28,14 +29,14 @@ beforeEach(() => {
     TMPDIR: tmpdir(),
     HOME: home,
     GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: join(home, 'agent.gitconfig'),
+    GIT_CONFIG_GLOBAL: AGENT_CONFIG,
   }
   run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(home, 'key'))
-  write(join(home, 'agent.gitconfig'), '[include]\n\tpath = ~/.gitconfig\n[commit]\n\tgpgsign = false\n')
   write(
-    join(home, '.gitconfig'),
-    `[user]\n\tname = Test\n\temail = test@example.com\n\tsigningkey = ${join(home, 'key.pub')}\n[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n[push]\n\tfollowTags = true\n[init]\n\tdefaultBranch = main\n[includeIf "gitdir:~/unsigned/"]\n\tpath = ~/unsigned.gitconfig\n`,
+    join(home, '.config/git/config'),
+    `[user]\n\tname = Test\n\temail = test@example.com\n\tsigningkey = ${join(home, 'key.pub')}\n[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n[push]\n\tfollowTags = true\n[init]\n\tdefaultBranch = main\n[include]\n\tpath = ~/.gitconfig.local\n`,
   )
+  write(join(home, '.gitconfig.local'), '[includeIf "gitdir:~/unsigned/"]\n\tpath = ~/unsigned.gitconfig\n')
   write(join(home, 'unsigned.gitconfig'), '[commit]\n\tgpgsign = false\n')
   createClone(clone)
 })
@@ -294,6 +295,50 @@ describe('mode and signing', () => {
     expect(refused.code).toBe(2)
     expect(refused.err).toContain('turns signing off')
     expect(head(unsigned)).toBe(before)
+  })
+})
+
+describe('with the agent signing key', () => {
+  beforeEach(() => {
+    run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(home, 'agent-key'))
+    git(clone, 'config', '--file', join(home, '.config/git/config'), 'gpg.ssh.program', '/usr/bin/false')
+    write(
+      join(home, '.config/agent-github/gitconfig'),
+      `[user]\n\tsigningkey = ${join(home, 'agent-key')}\n[gpg "ssh"]\n\tprogram = ssh-keygen\n[commit]\n\tgpgsign = true\n[include]\n\tpath = ~/.gitconfig.local\n`,
+    )
+  })
+
+  function signer(repo: string): string {
+    const signers = join(home, 'signers')
+    write(signers, `agent ${readFileSync(join(home, 'agent-key.pub'), 'utf8')}`)
+    return git(repo, '-c', `gpg.ssh.allowedSignersFile=${signers}`, '-c', 'gpg.ssh.program=ssh-keygen', 'log', '-1', '--format=%G? %GS')
+  }
+
+  test('commits in both modes and a landing merge are signed with it', () => {
+    setConfig(NOTES)
+    addWorktree()
+    commitFile(clone, 'other.txt', 'other\n')
+    expect(signer(clone)).toBe('G agent')
+    expect(atomic(worktree, 'a.txt', 'a\n').code).toBe(0)
+    expect(parents(clone)).toHaveLength(2)
+    expect(signer(clone)).toBe('G agent')
+    expect(signer(worktree)).toBe('G agent')
+    expect(atomic(clone, 'b.txt', 'b\n').code).toBe(0)
+    expect(signer(clone)).toBe('G agent')
+  })
+
+  test('the work config still turns signing off', () => {
+    const unsigned = join(home, 'unsigned/app')
+    createClone(unsigned)
+    expect(atomic(unsigned, 'a.txt', 'a\n').code).toBe(0)
+    expect(isSigned(unsigned)).toBe(false)
+  })
+
+  test('the commands for an unfinished merge keep the agent config', () => {
+    write(join(clone, '.git/MERGE_HEAD'), `${head(clone)}\n`)
+    expect(atomic(clone, 'a.txt', 'a\n').err).toBe(
+      'git-commit-atomic: a merge is in progress; finish it with git add <resolved files> and git commit --no-edit',
+    )
   })
 })
 

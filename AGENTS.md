@@ -57,7 +57,11 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   run is redone, an existing `.zst` is never overwritten). Machine values —
   checkout path, MCP secrets, apm and mise wrappers — stay in dotfiles.
 - `shared/` — used by both Claude Code and Codex: `prompts/` (see "Instruction
-  layers"), `apm/` (global APM manifest and lock), `hooks/`, `tools/`, `telemetry/`
+  layers"), `apm/` (global APM manifest and lock), `hooks/`, `tools/`, `bin/`
+  (dotfiles put it first in `PATH` for the user and agents: `gh` takes the token
+  of the repository owner from `~/.config/agent-github/credential-helper`,
+  without it runs the plain `gh`),
+  `telemetry/`
   (`collector.yaml`: OTLP on 127.0.0.1:4317/4318, file exporters under
   `${env:AGENT_TELEMETRY_DIR}`, which
   the module sets, rotation at 100 MB keeping every old file, and a filter that
@@ -73,7 +77,10 @@ its darwin modules (`darwinModules.default`) for the system-level files.
   values win over `settings.json`, so a value that must survive a broken
   `settings.json` link lives here, and its copy in `settings.json` —
   `cleanupPeriodDays` — is only a fallback for hosts without the module),
-  `agent.gitconfig`, `agents/` (`general-purpose` overrides the built-in
+  `agent.gitconfig` (the global Git config of agents in both clients; includes
+  `~/.config/agent-github/gitconfig`, which dotfiles render with the agents'
+  signing key and GitHub tokens; without that file commits are signed with the
+  user's key), `agents/` (`general-purpose` overrides the built-in
   default subagent; all of them are built, see "Instruction layers"), `hooks/`
   (with `hooks/lib/`), `tools/`.
 - `codex/` — Codex only: `config.harness.toml` (harness keys only: no trust

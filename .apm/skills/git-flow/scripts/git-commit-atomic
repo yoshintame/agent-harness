@@ -72,7 +72,11 @@ USAGE
 }
 
 FLOW="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/git-flow.ts"
-unset GIT_CONFIG_GLOBAL
+USER_GIT=git
+if [ ! -e "$HOME/.config/agent-github/gitconfig" ]; then
+    unset GIT_CONFIG_GLOBAL
+    USER_GIT="env -u GIT_CONFIG_GLOBAL git"
+fi
 MODES=()
 SIGNOFF=0
 GPG_SIGN=()
@@ -116,7 +120,7 @@ if [ -n "$REPO" ]; then
 fi
 
 if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
-    echo "git-commit-atomic: a merge is in progress; finish it with git add <resolved files> and env -u GIT_CONFIG_GLOBAL git commit --no-edit" >&2
+    echo "git-commit-atomic: a merge is in progress; finish it with git add <resolved files> and $USER_GIT commit --no-edit" >&2
     exit 1
 fi
 

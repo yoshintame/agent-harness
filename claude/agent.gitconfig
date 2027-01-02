@@ -4,3 +4,5 @@
 	gpgsign = false
 [tag]
 	gpgsign = false
+[include]
+	path = ~/.config/agent-github/gitconfig

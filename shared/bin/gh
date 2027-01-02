@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+while read -r gh; do
+  [ "$gh" -ef "$0" ] || break
+done < <(type -aP gh)
+if [ -z "$gh" ]; then
+  echo "gh: GitHub CLI is not installed" >&2
+  exit 127
+fi
+
+repo=${GH_REPO:-$(git config --get remote.origin.url || true)}
+previous=
+for argument in "$@"; do
+  case "$previous" in
+    -R | --repo) repo=$argument && break ;;
+    -b | --body | -t | --title) previous= && continue ;;
+  esac
+  case "$argument" in
+    --repo=*) repo=${argument#--repo=} && break ;;
+    -R?*) repo=${argument#-R} && break ;;
+    https://github.com/*/*) repo=$argument ;;
+    repos/[!'{']*/* | /repos/[!'{']*/*) [ "$1" != api ] || repo=${argument#*repos/} ;;
+  esac
+  previous=$argument
+done
+repo=${repo#*github.com[:/]}
+
+credentials=$HOME/.config/agent-github/credential-helper
+if [ "${1:-}" != auth ] && [[ $repo == */* ]] && [ -x "$credentials" ]; then
+  token=$(printf 'path=%s\n' "$repo" | "$credentials" get | sed -n 's/^password=//p')
+  [ -z "$token" ] || export GH_TOKEN="$token"
+fi
+exec "$gh" "$@"

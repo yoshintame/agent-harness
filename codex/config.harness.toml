@@ -7,7 +7,7 @@ project_doc_fallback_filenames = ["CLAUDE.md"]
 memories = false
 
 [shell_environment_policy]
-set = { AGENT_ZSH_COMPAT = "1", HEAVY_DIR = "/tmp/claude-501/heavy", HEAVY_LOG = "/tmp/claude-501/heavy/log.jsonl", HEAVY_TIMEOUT = "1800", HEAVY_ON_TIMEOUT = "fail" }
+set = { AGENT_ZSH_COMPAT = "1", GIT_CONFIG_GLOBAL = "/Users/yoshintame/Development/yoshintame/agent-harness/claude/agent.gitconfig", HEAVY_DIR = "/tmp/claude-501/heavy", HEAVY_LOG = "/tmp/claude-501/heavy/log.jsonl", HEAVY_TIMEOUT = "1800", HEAVY_ON_TIMEOUT = "fail" }
 
 [sandbox_workspace_write]
 network_access = false
