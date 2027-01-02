@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+
+import { markTemporaryTitle } from '../paseo/plugins/session-opener/server/temporary-title'
 
 const hook = join(import.meta.dir, '../shared/hooks/session-title.sh')
 const namer = resolve(import.meta.dir, '../.apm/skills/rename-session/scripts/session-namer.ts')
@@ -19,10 +21,8 @@ let keyFile: string
 let apiRequests: Array<{ body: Record<string, unknown>; headers: Record<string, string> }>
 let apiMode: ApiMode
 let server: ReturnType<typeof Bun.serve>
-let workspaceCreatedMs: number
 
 beforeEach(() => {
-  workspaceCreatedMs = Date.now() - 5_000
   tmp = mkdtempSync(join(tmpdir(), 'session-title-hook-test-'))
   home = join(tmp, 'home')
   bin = join(tmp, 'bin')
@@ -430,146 +430,91 @@ test.each([
   expect(paseoArgs()).toEqual([])
 })
 
-test('a manual Paseo agent name without a status emoji set while the model answers is kept and the title of its fresh workspace is replaced', async () => {
+test('a manual Paseo agent name without a status emoji set while the model answers is kept', async () => {
   writeTranscript([])
-  writeFreshPaseo({ agentTitle: 'почини редирект после логина', workspaceTitle: null })
+  writePaseo('почини редирект после логина', null)
   const job = prepare(claudeInput(), paseoEnv)
-  writeFreshPaseo({ agentTitle: 'Login bug follow-up', workspaceTitle: 'Auth cleanup' })
+  writePaseoAgentTitle('Login bug follow-up')
+  writePaseoWorkspaceTitle('Auth cleanup')
 
   await runJob(job, paseoEnv)
 
   expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({
     status: 'named',
     agent: 'kept-manual',
-    workspace: 'renamed',
+    workspace: 'kept-manual',
   })
   expect(claudeTitles()).toEqual(['🔴 fix-login-redirect'])
-  expect(paseoArgs()).toEqual([['workspace', 'rename', 'wks_example', 'fix-login-redirect']])
+  expect(paseoArgs()).toEqual([])
 })
 
-function afterWorkspace(ms: number): string {
-  return new Date(workspaceCreatedMs + ms).toISOString()
+const agentRename = ['agent', 'update', 'agent-1', '--name', '🔴 fix-login-redirect']
+const workspaceRename = ['workspace', 'rename', 'wks_example', 'fix-login-redirect']
+
+async function writeMarkedWorkspace(prompt: string, title?: string): Promise<void> {
+  const marked = await markTemporaryTitle({
+    request: { firstAgentContext: { attachments: [], prompt }, source: { kind: 'directory', path: '/work/repo' } },
+  })
+  if (marked?.title === undefined) throw new Error('the plugin hook set no title')
+  writePaseoAgentTitle(null)
+  writeV2Workspaces([{ metadata: marked.metadata, title: title ?? marked.title, workspaceId: 'wks_example' }])
 }
 
-function writeFreshPaseo({
-  agentDelayMs = 1_000,
-  agentTitle = null,
-  workspace = { createdAt: afterWorkspace(0) },
-  workspaceTitle = 'Fix login redirect',
-}: {
-  agentDelayMs?: number
-  agentTitle?: string | null
-  workspace?: { createdAt?: string }
-  workspaceTitle?: string | null
-} = {}): void {
-  writeAgentRecord('agent-1', { createdAt: afterWorkspace(agentDelayMs), title: agentTitle })
-  mkdirSync(join(home, '.paseo', 'projects'), { recursive: true })
-  writeV2Workspaces([{ ...workspace, title: workspaceTitle, workspaceId: 'wks_example' }])
-}
-
-function writeAgentRecord(id: string, fields: Record<string, unknown>, file = `${id}.json`): void {
-  const agents = join(home, '.paseo', 'agents', 'project')
-  mkdirSync(agents, { recursive: true })
-  writeFileSync(
-    join(agents, file),
-    JSON.stringify({ id, labels: {}, persistence: {}, runtimeInfo: {}, workspaceId: 'wks_example', ...fields }),
-  )
-}
-
-async function nameFreshClaude(): Promise<Record<string, unknown>> {
-  writeTranscript([])
-  runHook(claudeInput(), paseoEnv)
-  return waitForResult('claude', 'sess-1')
-}
-
-test.each(['claude', 'codex'])('a title Paseo generated for a fresh workspace before the %s job is replaced', async (provider) => {
+test.each([
+  ['claude', 'fix the login redirect\nthe return url is lost', 'fix the login redirect\nthe return url is lost'],
+  ['claude', `${'a'.repeat(59)}😀 tail`, `${'a'.repeat(59)}😀 tail`],
+  ['codex', '/catch-up login redirect', '$catch-up login redirect'],
+])('the temporary title the plugin hook set is replaced: %s, %s', async (provider, typed, received) => {
   writeTranscript([])
   writeRollout()
-  writeFreshPaseo()
+  await writeMarkedWorkspace(typed)
 
-  runHook(provider === 'codex' ? codexInput() : claudeInput(), paseoEnv)
+  runHook(provider === 'codex' ? codexInput(received) : claudeInput(received), paseoEnv)
   const result = await waitForResult(provider, provider === 'codex' ? 'thread-1' : 'sess-1')
 
   expect(result).toMatchObject({ status: 'named', agent: 'renamed', workspace: 'renamed' })
-  expect(paseoArgs()).toEqual([
-    ['agent', 'update', 'agent-1', '--name', '🔴 fix-login-redirect'],
-    ['workspace', 'rename', 'wks_example', 'fix-login-redirect'],
-  ])
+  expect(paseoArgs()).toEqual([agentRename, workspaceRename])
 })
 
-test('a workspace created exactly 10 seconds before its agent is still fresh', async () => {
-  writeFreshPaseo({ agentDelayMs: 10_000 })
-  expect(await nameFreshClaude()).toMatchObject({ workspace: 'renamed' })
-})
-
-test.each([
-  ['a slug title', { workspaceTitle: 'auth-cleanup' }],
-  ['a slug title with a status emoji', { workspaceTitle: '🔴 auth-cleanup' }],
-  ['a workspace older than the limit', { agentDelayMs: 10_001 }],
-  ['a workspace created long after its agent', { agentDelayMs: -3_600_000 }],
-  ['a workspace without a creation time', { workspace: {} }],
-])('a fresh workspace title is not replaced: %s', async (_case, paseo) => {
-  writeFreshPaseo(paseo)
-  expect(await nameFreshClaude()).toMatchObject({ agent: 'renamed', workspace: 'kept-manual' })
-  expect(paseoArgs()).toEqual([['agent', 'update', 'agent-1', '--name', '🔴 fix-login-redirect']])
-})
-
-test.each([
-  [5_000, 'renamed'],
-  [60_000, 'renamed'],
-  [60_001, 'kept-manual'],
-])('the title of a workspace whose job came %d ms after it is %s', async (delayMs, workspace) => {
+test('a user rename of the temporary title before the name arrives is kept', async () => {
+  const prompt = 'fix the login redirect'
   writeTranscript([])
-  writeFreshPaseo()
-  const job = prepare(claudeInput(), paseoEnv)
-  const jobFile = join(job, 'job.json')
-  const prepared = JSON.parse(readFileSync(jobFile, 'utf8'))
-  writeFileSync(jobFile, JSON.stringify({ ...prepared, createdAt: workspaceCreatedMs + delayMs }))
-
-  await runJob(job, paseoEnv)
-
-  expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({ agent: 'renamed', workspace })
-})
-
-test('a new session of the same agent a day later keeps the workspace title', async () => {
-  workspaceCreatedMs = Date.now() - 24 * 60 * 60_000
-  writeFreshPaseo()
-  expect(await nameFreshClaude()).toMatchObject({ agent: 'renamed', workspace: 'kept-manual' })
-})
-
-test('an agent without a creation time leaves the workspace title', async () => {
-  writeFreshPaseo()
-  writeAgentRecord('agent-1', { title: null })
-  expect(await nameFreshClaude()).toMatchObject({ agent: 'renamed', workspace: 'kept-manual' })
-})
-
-test.each(
-  ['first', 'last'].flatMap((position) =>
-    [{}, { archivedAt: '2026-12-24T10:00:03.000Z' }, { background: true }].map((fields) => ({ fields, position })),
-  ),
-)('another agent in the workspace keeps its title: %j', async ({ fields, position }) => {
-  writeFreshPaseo()
-  writeAgentRecord('agent-2', {})
-  const files = readdirSync(join(home, '.paseo', 'agents', 'project'))
-  const [otherFile, ownFile] = position === 'first' ? files : files.reverse()
-  writeAgentRecord('agent-1', { createdAt: afterWorkspace(1_000), title: null }, ownFile)
-  writeAgentRecord('agent-2', { createdAt: afterWorkspace(0), persistence: { nativeHandle: 'other' }, title: 'Other', ...fields }, otherFile)
-
-  expect(await nameFreshClaude()).toMatchObject({ agent: 'renamed', workspace: 'kept-manual' })
-  expect(paseoArgs()).toEqual([['agent', 'update', 'agent-1', '--name', '🔴 fix-login-redirect']])
-})
-
-test('an agent moved to another workspace leaves the title of a workspace fresh for someone else', async () => {
-  writeTranscript([])
-  writeFreshPaseo()
-  const job = prepare(claudeInput(), paseoEnv)
-  writeAgentRecord('agent-1', { createdAt: afterWorkspace(0), title: null, workspaceId: 'wks_other' })
-  writeAgentRecord('agent-2', { createdAt: afterWorkspace(0), persistence: { nativeHandle: 'other' }, title: 'Other' })
+  await writeMarkedWorkspace(prompt)
+  const job = prepare(claudeInput(prompt), paseoEnv)
+  await writeMarkedWorkspace(prompt, 'Auth cleanup')
 
   await runJob(job, paseoEnv)
 
   expect(JSON.parse(readFileSync(join(job, 'result.json'), 'utf8'))).toMatchObject({ agent: 'renamed', workspace: 'kept-manual' })
+  expect(paseoArgs()).toEqual([agentRename])
 })
+
+test.each(['🔴 fix the login redirect …', 'fix the login redirect … later', 'Fix the login redirect …', 'auth-cleanup'])(
+  'a title that only resembles the temporary one is kept: %s',
+  async (title) => {
+    writeTranscript([])
+    await writeMarkedWorkspace('fix the login redirect', title)
+
+    runHook(claudeInput('fix the login redirect'), paseoEnv)
+
+    expect(await waitForResult('claude', 'sess-1')).toMatchObject({ agent: 'renamed', workspace: 'kept-manual' })
+    expect(paseoArgs()).toEqual([agentRename])
+  },
+)
+
+test.each([undefined, null, {}, { other: 'fix the login redirect …' }])(
+  'a marked title without the stored string is kept: %j',
+  async (metadata) => {
+    writeTranscript([])
+    writePaseoAgentTitle(null)
+    writeV2Workspaces([{ metadata, title: 'fix the login redirect …', workspaceId: 'wks_example' }])
+
+    runHook(claudeInput('fix the login redirect'), paseoEnv)
+
+    expect(await waitForResult('claude', 'sess-1')).toMatchObject({ agent: 'renamed', workspace: 'kept-manual' })
+    expect(paseoArgs()).toEqual([agentRename])
+  },
+)
 
 test('a manual Paseo agent name present before the prompt is kept', async () => {
   writeTranscript([])

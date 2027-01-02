@@ -27,7 +27,6 @@ export interface ParsedSessionName {
 
 export interface PaseoAgent {
   child: boolean
-  createdAt?: string
   id: string
   providerId?: string
   title: string
@@ -52,8 +51,7 @@ const SLASH_MENTION_REGEX = /(^|\s)\/(?=[^\s/"']+(?:\s|$))/g
 const PASEO_PARENT_LABEL = 'paseo.parent-agent-id'
 export const PASEO_PROMPT_TITLE_LIMIT = 60
 const CODEX_RENAME_TIMEOUT_MS = 10_000
-const FRESH_WORKSPACE_MS = 10_000
-const FIRST_JOB_MS = 60_000
+const TEMPORARY_TITLE_KEY = 'agentHarness.temporaryTitle'
 
 export function statusFromEmoji(emoji: string): SessionStatus | undefined {
   return Object.values(SessionStatus).find((status) => STATUS_EMOJI[status] === emoji)
@@ -288,25 +286,15 @@ function listPaseoAgents(env: NodeJS.ProcessEnv = process.env): PaseoAgent[] {
     .filter((agent): agent is PaseoAgent => agent !== undefined)
 }
 
-export function isFreshWorkspace(workspaceId: string, agentId: string, jobCreatedAt: number): boolean {
-  const [agent, ...others] = listPaseoAgents().filter((candidate) => candidate.workspaceId === workspaceId)
-  if (agent?.id !== agentId || others.length > 0) return false
-  const workspaceCreatedAt = Date.parse(readString(readWorkspace(workspaceId)?.createdAt) ?? '')
-  if (jobCreatedAt - workspaceCreatedAt > FIRST_JOB_MS) return false
-  return Math.abs(Date.parse(agent.createdAt ?? '') - workspaceCreatedAt) <= FRESH_WORKSPACE_MS
-}
-
-function readWorkspace(workspaceId: string): Record<string, unknown> | undefined {
+export function readWorkspaceTitle(workspaceId: string): string | undefined {
   const projects = join(paseoHome(), 'projects')
   const current = join(projects, 'workspaces.v2.json')
   const records = readJsonArray(existsSync(current) ? current : join(projects, 'workspaces.json'))
-  return records?.filter(isRecord).find((candidate) => candidate.workspaceId === workspaceId)
-}
-
-export function readWorkspaceTitle(workspaceId: string): string | undefined {
-  const workspace = readWorkspace(workspaceId)
+  const workspace = records?.filter(isRecord).find((candidate) => candidate.workspaceId === workspaceId)
   if (workspace === undefined || (workspace.archivedAt !== undefined && workspace.archivedAt !== null)) return undefined
-  return typeof workspace.title === 'string' ? workspace.title.trim() : ''
+  const title = typeof workspace.title === 'string' ? workspace.title.trim() : ''
+  const temporaryTitle = isRecord(workspace.metadata) ? workspace.metadata[TEMPORARY_TITLE_KEY] : undefined
+  return title === temporaryTitle ? '' : title
 }
 
 export function applyPaseoTitle(
@@ -362,7 +350,6 @@ function readPaseoAgentFile(path: string): PaseoAgent | undefined {
     const labels = isRecord(value.labels) ? value.labels : {}
     return {
       child: value.internal === true || PASEO_PARENT_LABEL in labels,
-      createdAt: readString(value.createdAt),
       id,
       providerId: readString(persistence?.nativeHandle) ?? readString(runtimeInfo?.sessionId),
       title: readString(value.title) ?? '',
